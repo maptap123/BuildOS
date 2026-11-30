@@ -1,4 +1,5 @@
 import { chatMember, chatMembers, presentMessages, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
+import { listProposals } from '@/lib/teamChat/proposals'
 import { UUID } from '@/lib/teamChat/types'
 
 const PAGE = 60
@@ -21,12 +22,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (before) query = query.lt('seq', before)
     query = query.order('seq', { ascending: false }).limit(PAGE + 1)
   }
-  const [{ data, error }, members, { data: jobs }, { data: health }] = await Promise.all([
+  const [{ data, error }, members, { data: jobs }, { data: health }, proposals] = await Promise.all([
     query,
     chatMembers(g.admin, g.chat.id),
     g.admin.from('team_chat_fixer_jobs').select('mentioned,status')
       .eq('chat_id', g.chat.id).in('status', ['queued', 'running']),
     g.admin.from('fixer_worker_health').select('seen_at').eq('id', 'team-chat').maybeSingle(),
+    listProposals(g.admin, g.chat.id, g.userId),
   ])
   if (error) return Response.json({ error: 'Could not load messages' }, { status: 503 })
 
@@ -44,6 +46,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     chat: { ...g.chat, muted: g.muted },
     members,
     messages: await presentMessages(g.admin, rows),
+    proposals,
     has_more: hasMore,
     fixer: {
       // Unprompted checks stay invisible — Fixer may decide to say nothing.

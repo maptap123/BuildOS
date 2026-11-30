@@ -1,13 +1,16 @@
 /**
  * What Fixer can look up while taking part in a group chat.
  *
- * Read-only by construction: nothing here writes. Fixer's answer is seen by the
- * whole chat, so a tool is only offered when EVERY member has the permission it
- * needs — checked again on each call, in case membership changed mid-answer.
+ * Lookups only read. The `propose_*` tools save a draft that a person must
+ * approve in the chat; they never change business records. Fixer's answer is seen
+ * by the whole chat, so a tool is only offered when EVERY member can view what it
+ * touches — checked again on each call, in case membership changed mid-answer.
+ * Drafting is only offered when someone asked Fixer by name.
  */
 import type { Admin } from './server'
 import { chatMembers, senderNames } from './server'
-import { UUID } from './types'
+import { ACTIONS, saveProposal } from './proposals'
+import { UUID, type ProposalAction } from './types'
 
 type Params = Record<string, unknown>
 
@@ -93,7 +96,7 @@ const TOOLS: ChatTool[] = [
     parameters: object({ job_id: uuid, status: str }),
     async run(admin, _chat, p) {
       let query = admin.from('tasks')
-        .select('title,status,priority,due_date,completed_at,assignee:assigned_to(full_name),jobs(name)')
+        .select('id,title,status,priority,due_date,completed_at,assignee:assigned_to(full_name),jobs(name)')
         .order('due_date', { nullsFirst: false }).limit(60)
       if (p.job_id) query = query.eq('job_id', id(p.job_id))
       query = p.status ? query.eq('status', term(p.status)) : query.neq('status', 'done')
@@ -140,7 +143,7 @@ const TOOLS: ChatTool[] = [
     parameters: object({ search: str, status: str }),
     async run(admin, _chat, p) {
       let query = admin.from('leads')
-        .select('title,client_name,client_phone,status,source,address,updated_at,assignee:assigned_to(full_name),lead_activities(note,kind,created_at)')
+        .select('id,title,client_name,client_phone,status,source,address,updated_at,assignee:assigned_to(full_name),lead_activities(note,kind,created_at)')
         .order('updated_at', { ascending: false }).limit(10)
         .order('created_at', { referencedTable: 'lead_activities', ascending: false })
         .limit(5, { referencedTable: 'lead_activities' })
@@ -189,30 +192,90 @@ const TOOLS: ChatTool[] = [
   },
 ]
 
-/** The modules every current member can view. Admins (can_manage) can view everything. */
-async function sharedModules(admin: Admin, chatId: string) {
+const percent = { type: 'integer', minimum: 0, maximum: 100 }
+const oneOf = (...values: string[]) => ({ type: 'string', enum: values })
+const DRAFT = 'Drafts a change for a person to approve; nothing changes until they do. '
+
+const PROPOSALS: { name: string; action: ProposalAction; description: string; parameters: Record<string, unknown> }[] = [
+  {
+    name: 'propose_schedule_change', action: 'update_schedule_item',
+    description: DRAFT + 'Move or update an existing schedule item. item_id comes from list_schedule. Giving only start_date keeps the same length. Dates are YYYY-MM-DD. One call per item.',
+    parameters: object({ item_id: uuid, start_date: str, end_date: str, title: str, status: oneOf('not_started', 'in_progress', 'blocked', 'completed', 'delayed'), percent_complete: percent, description: str }, ['item_id']),
+  },
+  {
+    name: 'propose_new_schedule_item', action: 'add_schedule_item',
+    description: DRAFT + 'Add something to a job’s schedule. job_id comes from list_jobs.',
+    parameters: object({ job_id: uuid, title: str, start_date: str, end_date: str, trade: str, type: oneOf('phase', 'milestone'), description: str }, ['job_id', 'title', 'start_date']),
+  },
+  {
+    name: 'propose_new_task', action: 'add_task',
+    description: DRAFT + 'Create a to-do on a job. assignee_name is a BuildOS user’s name.',
+    parameters: object({ job_id: uuid, title: str, assignee_name: str, due_date: str, priority: oneOf('low', 'medium', 'high', 'urgent'), description: str }, ['job_id', 'title']),
+  },
+  {
+    name: 'propose_task_change', action: 'update_task',
+    description: DRAFT + 'Update, reassign or complete an existing to-do. task_id comes from list_tasks.',
+    parameters: object({ task_id: uuid, title: str, status: oneOf('todo', 'in_progress', 'blocked', 'done', 'archived'), assignee_name: str, due_date: str, priority: oneOf('low', 'medium', 'high', 'urgent') }, ['task_id']),
+  },
+  {
+    name: 'propose_daily_log', action: 'add_daily_log',
+    description: DRAFT + 'Write a daily log entry for a job, using only what the team said happened.',
+    parameters: object({ job_id: uuid, log_date: str, work_performed: str, delays: str }, ['job_id', 'log_date', 'work_performed']),
+  },
+  {
+    name: 'propose_lead_note', action: 'add_lead_note',
+    description: DRAFT + 'Add a note, call or meeting to a lead’s timeline. lead_id comes from list_leads.',
+    parameters: object({ lead_id: uuid, note: str, kind: oneOf('note', 'call', 'text', 'meeting') }, ['lead_id', 'note']),
+  },
+]
+
+/** What the current members share: whether all can see a module, and whether anyone can approve a change. */
+async function chatAccess(admin: Admin, chatId: string) {
   const members = await chatMembers(admin, chatId)
-  if (members.length === 0) return () => false
-  const rows = check(await admin.from('user_permissions').select('user_id,module,can_view,can_manage')
-    .in('user_id', members.map(m => m.id))) ?? []
+  const rows = members.length
+    ? check(await admin.from('user_permissions').select('user_id,module,can_view,can_create,can_edit,can_manage')
+        .in('user_id', members.map(m => m.id))) ?? []
+    : []
+  // Admins (can_manage) can do everything.
   const admins = new Set(rows.filter(r => r.module === 'admin' && r.can_manage).map(r => r.user_id))
-  return (module: string) => members.every(m =>
+  const everyone = (module: string) => members.length > 0 && members.every(m =>
     admins.has(m.id) || rows.some(r => r.user_id === m.id && r.module === module && r.can_view))
+  const canDraft = (action: ProposalAction) => {
+    const { module, flag } = ACTIONS[action]
+    // Finding the record to change needs the job list, except for leads.
+    const needs = module === 'leads' ? ['leads'] : [module, 'jobs']
+    return needs.every(everyone) && members.some(m =>
+      admins.has(m.id) || rows.some(r => r.user_id === m.id && r.module === module && r[flag]))
+  }
+  return { everyone, canDraft }
 }
 
-export async function chatToolSchemas(admin: Admin, chatId: string) {
-  const everyone = await sharedModules(admin, chatId)
-  return TOOLS.filter(t => t.needs.every(everyone))
-    .map(({ name, description, parameters }) => ({ name, description, parameters }))
+export interface ChatJobContext {
+  chatId: string
+  fixerJobId: string
+  requestedBy: string | null
+  /** Asked by name. Only then may Fixer draft changes. */
+  mentioned: boolean
 }
 
-export async function runChatTool(admin: Admin, chatId: string, name: string, params: Params) {
-  const tool = TOOLS.find(t => t.name === name)
-  if (!tool) return { error: 'Unknown tool' }
-  const everyone = await sharedModules(admin, chatId)
-  if (!tool.needs.every(everyone)) return { error: 'Not everyone in this chat has access to that information' }
+export async function chatToolSchemas(admin: Admin, chatId: string, mentioned: boolean) {
+  const access = await chatAccess(admin, chatId)
+  return [
+    ...TOOLS.filter(t => t.needs.every(access.everyone)),
+    ...(mentioned ? PROPOSALS.filter(t => access.canDraft(t.action)) : []),
+  ].map(({ name, description, parameters }) => ({ name, description, parameters }))
+}
+
+export async function runChatTool(admin: Admin, context: ChatJobContext, name: string, params: Params) {
+  const lookup = TOOLS.find(t => t.name === name)
+  const proposal = PROPOSALS.find(t => t.name === name)
+  if (!lookup && !proposal) return { error: 'Unknown tool' }
+  const access = await chatAccess(admin, context.chatId)
+  if (lookup && !lookup.needs.every(access.everyone)) return { error: 'Not everyone in this chat has access to that information' }
+  if (proposal && !context.mentioned) return { error: 'Changes can only be drafted when someone asks Fixer by name' }
+  if (proposal && !access.canDraft(proposal.action)) return { error: 'That change isn’t available in this chat because of its members’ permissions' }
   try {
-    return { data: await tool.run(admin, chatId, params) }
+    return { data: lookup ? await lookup.run(admin, context.chatId, params) : await saveProposal(admin, context, proposal!.action, params) }
   } catch (err) {
     return { error: (err as Error).message }
   }

@@ -30,10 +30,31 @@ export interface ChatMessage {
   created_at: string
 }
 
+export type ProposalAction =
+  | 'update_schedule_item' | 'add_schedule_item'
+  | 'add_task' | 'update_task'
+  | 'add_daily_log' | 'add_lead_note'
+
+export type ProposalStatus = 'pending' | 'applying' | 'applied' | 'declined' | 'failed'
+
+/** A change Fixer drafted, shown as a card under its reply. */
+export interface ChatProposal {
+  id: string
+  message_id: string
+  title: string
+  lines: string[]
+  status: ProposalStatus | 'expired'
+  decided_by_name: string | null
+  error: string | null
+  can_approve: boolean
+  can_decline: boolean
+}
+
 export interface ChatDetail {
   chat: { id: string; name: string; fixer_mode: FixerMode; muted: boolean }
   members: ChatPerson[]
   messages: ChatMessage[]
+  proposals: ChatProposal[]
   has_more: boolean
   fixer: { thinking: boolean; online: boolean }
 }

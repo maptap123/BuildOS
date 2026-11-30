@@ -1,8 +1,9 @@
-"""Fixer in BuildOS group chats. Runs Hermes locally with read-only lookup tools.
+"""Fixer in BuildOS group chats. Runs Hermes locally with lookup and draft tools.
 
 BuildOS decides which tools a chat may use and runs every one of them; this
 process holds no database key and exposes no shell, browser, memory or write
-tool to the model. A lost answer is simply expired by BuildOS, so there is no
+tool to the model. The propose_ tools only save drafts that a person approves in
+BuildOS. A lost answer is simply expired by BuildOS, so there is no
 disk state.
 """
 import json
@@ -18,6 +19,8 @@ PATH = '/api/hermes/chat-worker'
 ALLOWED = frozenset({
     'search_chat', 'list_jobs', 'list_schedule', 'list_tasks', 'list_daily_logs',
     'find_contact', 'list_leads', 'get_job_money', 'who_is_clocked_in',
+    'propose_schedule_change', 'propose_new_schedule_item', 'propose_new_task',
+    'propose_task_change', 'propose_daily_log', 'propose_lead_note',
 })
 TIME_LIMIT = 170
 

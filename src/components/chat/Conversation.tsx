@@ -6,6 +6,7 @@ import { useKeyboardViewport } from '@/hooks/useKeyboardViewport'
 import { shrinkPhoto } from '@/lib/logOutbox'
 import { MAX_BODY, type ChatDetail, type ChatMessage, type ChatPerson } from '@/lib/teamChat/types'
 import { ChatSettings } from './ChatSettings'
+import { ProposalCards } from './ProposalCards'
 
 const POLL_MS = 3000
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g
@@ -83,7 +84,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     const newest = fresh.messages.at(-1)?.seq ?? 0
     const arrived = newest > lastSeq.current
     lastSeq.current = Math.max(lastSeq.current, newest)
-    setDetail({ chat: fresh.chat, members: fresh.members, fixer: fresh.fixer })
+    setDetail({ chat: fresh.chat, members: fresh.members, fixer: fresh.fixer, proposals: fresh.proposals })
     if (!after) setHasMore(fresh.has_more)
     setMessages(current => merge(current, fresh.messages))
     setOutgoing(current => current.filter(o => !fresh.messages.some(m => m.id === o.id)))
@@ -131,7 +132,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     } else if (stickToBottom.current) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages, outgoing, detail?.fixer.thinking, viewportHeight])
+  }, [messages, outgoing, detail?.fixer.thinking, detail?.proposals.length, viewportHeight])
 
   async function loadEarlier() {
     const first = messages[0]?.seq
@@ -260,6 +261,13 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                   )}
                   {m.body && <Body text={m.body} mine={mine} />}
                 </div>
+                {m.is_fixer && detail && (
+                  <ProposalCards
+                    chatId={chatId}
+                    proposals={detail.proposals.filter(p => p.message_id === m.id)}
+                    onDecided={() => load().catch(() => {})}
+                  />
+                )}
                 <p className="px-1 pt-0.5 text-[10px] text-gray-400">
                   {new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                 </p>

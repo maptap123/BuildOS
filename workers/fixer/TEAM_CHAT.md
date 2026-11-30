@@ -6,8 +6,12 @@ VPS as its own container, separate from the gateway and the estimate worker.
 - BuildOS queues a job when a message mentions @Fixer, or (chats set to
   "Listens and helps") looks like a question. The worker polls
   `/api/hermes/chat-worker` every 3 seconds.
-- Tools are read-only (`src/lib/teamChat/fixerTools.ts`) and offered only when
+- Lookups are read-only (`src/lib/teamChat/fixerTools.ts`) and offered only when
   every chat member holds the permission. The worker holds no database key.
+- Asked by name, Fixer can also draft schedule, to-do, daily log and lead note
+  changes (`src/lib/teamChat/proposals.ts`). A draft is a card in the chat;
+  BuildOS applies it only when a member with edit/create permission approves, and
+  refuses if the record changed since drafting. Cards expire after 48 hours.
 - Plugins, session history, learned memory and Hermes logging are off for these
   runs, so chat text does not reach other Fixer conversations.
 - The general gateway reads chats only through `list_team_chats` /

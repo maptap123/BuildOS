@@ -130,7 +130,7 @@ export function ChatSettings({ me, people, detail, onClose, onSaved }: Props) {
                 </label>
               ))}
             </div>
-            <p className="mt-1 text-xs text-gray-400">Fixer only looks things up here, and only shares what everyone in the chat is allowed to see.</p>
+            <p className="mt-1 text-xs text-gray-400">Fixer only shares what everyone in the chat is allowed to see. Ask with @Fixer to change the schedule, to-dos, daily logs or lead notes. Nothing changes until someone approves the card.</p>
           </fieldset>
 
           {detail && (
