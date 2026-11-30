@@ -18,6 +18,23 @@ VPS as its own container, separate from the gateway and the estimate worker.
   `read_team_chat`, which require the signed `chat_access` pass BuildOS adds to
   an in-app question. Text-message conversations have no pass.
 
+## Discord and the Hermes app
+
+The `team-chats` Hermes plugin (`team-chats-plugin/` here, installed at
+`/opt/data/plugins/team-chats`) adds `team_chat_search`. It answers only when
+the gateway's own session variables show August's Discord account (their server
+or a DM) or the Hermes desktop app. SMS, BuildOS, other users, cron, delegated
+agents and other profiles are refused. It calls
+`/api/hermes/team-chat-search`, which always reads as the one configured owner.
+
+- Vercel (Production): `FIXER_OWNER_CHAT_KEY`, `FIXER_OWNER_USER_ID`.
+- Plugin `settings.json` (mode 0600, owned by hermes): `url`, `key`,
+  `discord_user_id`, `discord_server_id`.
+- Add `team-chats` to `plugins.enabled` in `config.yaml`, then restart the
+  `gateway-default` and `dashboard` services.
+- Anyone signed in to the Hermes app can search the owner's chats, and an answer
+  posted in a shared Discord channel is visible to whoever can see it.
+
 ## Deploy
 
 Vercel (Production): `FIXER_CHAT_WORKER_KEY` (32+ random characters),

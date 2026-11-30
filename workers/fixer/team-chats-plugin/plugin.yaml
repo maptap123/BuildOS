@@ -1,0 +1,7 @@
+name: team-chats
+version: 1.0.0
+description: BuildOS team chat search for August in Discord or the Hermes app
+kind: standalone
+author: JDC
+provides_tools:
+  - team_chat_search

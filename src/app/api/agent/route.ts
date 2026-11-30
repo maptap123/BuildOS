@@ -727,7 +727,7 @@ export async function POST(request: Request) {
       case 'read_team_chat': {
         const requester = verifyChatAccess(params.chat_access)
         if (!requester) {
-          return NextResponse.json({ error: 'Team chats can only be read for someone asking inside BuildOS. Pass the chat_access value from their latest message; if there is none, tell them to ask Fixer in the BuildOS app.' }, { status: 403 })
+          return NextResponse.json({ error: 'This tool only works for someone asking inside BuildOS, using the chat_access value from their latest message. In Discord or the Hermes app, use the team_chat_search tool instead. If neither is available, tell them to ask Fixer in the BuildOS app.' }, { status: 403 })
         }
         const chats = await readableChats(admin, requester)
         if (tool === 'list_team_chats') return ok({ chats })
