@@ -312,7 +312,7 @@ export const HERMES_TOOLS: Anthropic.Tool[] = [
     description: 'List the BuildOS team group chats the person asking belongs to. Use it when they ask what someone said, what was decided, or about anything discussed in a team chat.',
     input_schema: {
       type: 'object' as const,
-      properties: { chat_access: { type: 'string', description: 'The value inside the [chat_access:...] tag on their latest message. Never repeat it in a reply.' } },
+      properties: { chat_access: { type: 'string', description: 'The chat_access value given in their latest message. Never repeat it in a reply.' } },
       required: ['chat_access'],
     },
   },
@@ -322,7 +322,7 @@ export const HERMES_TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: 'object' as const,
       properties: {
-        chat_access: { type: 'string', description: 'The value inside the [chat_access:...] tag on their latest message. Never repeat it in a reply.' },
+        chat_access: { type: 'string', description: 'The chat_access value given in their latest message. Never repeat it in a reply.' },
         chat_id: { type: 'string', description: 'From list_team_chats' },
         query: { type: 'string', description: 'Only messages containing this text' },
         limit: { type: 'number', description: 'How many of the newest messages (default 60, max 200)' },

@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { askFixer } from './fixerApi'
-import { createChatAccess } from '@/lib/teamChat/hermesAccess'
+import { createChatAccess, readableChats } from '@/lib/teamChat/hermesAccess'
 
 export type HermesChannel = 'app' | 'discord'
 
@@ -21,6 +21,16 @@ export interface HermesContext {
   jobId?: string
   /** Set by the Estimate Builder's own Fixer panel so tools know which estimate is open. */
   estimateId?: string
+}
+
+/**
+ * Lets Fixer read the team chats this person belongs to, and no others. The tag
+ * says how to use it, so Fixer doesn't mistake a team chat for text messages.
+ */
+async function chatAccessTag(admin: ReturnType<typeof createAdminClient>, userId: string) {
+  const chats = await readableChats(admin, userId).catch(() => [])
+  if (chats.length === 0) return ''
+  return `[BuildOS team chats: if this question involves what was said in one, use the BuildOS agent API tools list_team_chats then read_team_chat, passing chat_access:${createChatAccess(userId)}]`
 }
 
 export async function* hermesStream(
@@ -67,8 +77,7 @@ export async function* hermesStream(
   const tags = [
     context.jobId ? `[job:${context.jobId}]` : '',
     context.estimateId ? `[estimate:${context.estimateId}]` : '',
-    // Lets Fixer read the team chats this person belongs to, and no others.
-    `[chat_access:${createChatAccess(userId)}]`,
+    await chatAccessTag(admin, userId),
   ].filter(Boolean).join(' ')
   const content = tags ? `${userMessage} ${tags}` : userMessage
 
