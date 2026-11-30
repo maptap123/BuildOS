@@ -1,7 +1,7 @@
 import { after } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { chatMembers, listReactions, pushChatMessage, repliedTo, senderNames, type Admin } from '@/lib/teamChat/server'
+import { chatMembers, listDone, listReactions, pushChatMessage, repliedTo, senderNames, type Admin } from '@/lib/teamChat/server'
 import { chatToolSchemas, easternDate, runChatTool } from '@/lib/teamChat/fixerTools'
 import { UUID } from '@/lib/teamChat/types'
 
@@ -66,7 +66,15 @@ async function claim(admin: Admin) {
 
   const originals = await repliedTo(admin, [...rows, trigger])
   const names = await senderNames(admin, [...rows, trigger, ...originals.values()])
-  const reactions = await listReactions(admin, job.chat_id, Math.min(...rows.map(r => Number(r.seq))))
+  const oldest = Math.min(...rows.map(r => Number(r.seq)))
+  const [reactions, done] = await Promise.all([
+    listReactions(admin, job.chat_id, oldest),
+    listDone(admin, job.chat_id, oldest),
+  ])
+  const doneBy = (messageId: string) => {
+    const mark = done.find(d => d.message_id === messageId)
+    return mark ? ` [marked done by ${mark.name}]` : ''
+  }
   const quoted = (r: { reply_to_id: string | null; reply_snapshot?: { name: string; text: string } | null }) => {
     const original = r.reply_to_id ? originals.get(r.reply_to_id) : undefined
     const name = original ? (original.is_fixer ? 'Fixer (you)' : names.get(original.sender_id!) ?? 'Former user') : r.reply_snapshot?.name
@@ -86,7 +94,7 @@ async function claim(admin: Admin) {
     timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   })
   const transcript = rows.reverse().map(r =>
-    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}${quoted(r)}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${reactedTo(r.id)}${cardsFor(r.id)}`,
+    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}${quoted(r)}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${reactedTo(r.id)}${doneBy(r.id)}${cardsFor(r.id)}`,
   ).join('\n')
 
   const system = [

@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPush } from '@/lib/push'
-import { UUID, type ChatMessage, type ChatPerson, type ChatReaction } from './types'
+import { UUID, type ChatDone, type ChatMessage, type ChatPerson, type ChatReaction } from './types'
 
 export type Admin = ReturnType<typeof createAdminClient>
 
@@ -143,6 +143,22 @@ export async function listReactions(admin: Admin, chatId: string, fromSeq: numbe
   }
   const names = await senderNames(admin, rows.map(r => ({ sender_id: r.user_id })))
   return rows.map(r => ({ ...r, name: names.get(r.user_id) ?? 'Former user' }))
+}
+
+/** Completed messages from `fromSeq` up to (not including) `beforeSeq`. */
+export async function listDone(admin: Admin, chatId: string, fromSeq: number, beforeSeq = 0): Promise<ChatDone[]> {
+  const rows: { id: string; completed_by: string | null }[] = []
+  for (let page = 0; page < 10; page++) {
+    let query = admin.from('team_chat_messages').select('id,completed_by')
+      .eq('chat_id', chatId).not('completed_at', 'is', null).gte('seq', fromSeq)
+    if (beforeSeq) query = query.lt('seq', beforeSeq)
+    const { data, error } = await query.order('seq', { ascending: false }).range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) break
+  }
+  const names = await senderNames(admin, rows.map(r => ({ sender_id: r.completed_by })))
+  return rows.map(r => ({ message_id: r.id, name: (r.completed_by && names.get(r.completed_by)) || 'Former user' }))
 }
 
 /** Phone notification to everyone else in the chat who hasn't muted it. Never throws. */

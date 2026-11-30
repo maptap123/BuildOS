@@ -8,7 +8,7 @@
  * one can ask Fixer to read a chat they are not in.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { listReactions, repliedTo, senderNames, type Admin } from './server'
+import { listDone, listReactions, repliedTo, senderNames, type Admin } from './server'
 import { UUID } from './types'
 
 const TTL_MS = 20 * 60_000
@@ -57,16 +57,18 @@ export async function readChat(admin: Admin, chatId: string, options: { query?: 
   const rows = (data ?? []).reverse()
   const originals = await repliedTo(admin, rows)
   const names = await senderNames(admin, [...rows, ...originals.values()])
-  const reactions = rows.length
-    // A search returns scattered messages, so only the span they cover is read.
-    ? await listReactions(admin, chatId, Number(rows[0].seq), Number(rows[rows.length - 1].seq) + 1)
-    : []
+  // A search returns scattered messages, so only the span they cover is read.
+  const span = rows.length ? [Number(rows[0].seq), Number(rows[rows.length - 1].seq) + 1] as const : null
+  const [reactions, done] = span
+    ? await Promise.all([listReactions(admin, chatId, ...span), listDone(admin, chatId, ...span)])
+    : [[], []]
   const messages = rows.map(r => {
     const original = r.reply_to_id ? originals.get(r.reply_to_id) : undefined
     const replyingTo = original
       ? { name: original.is_fixer ? 'Fixer' : names.get(original.sender_id!) ?? 'Former user', text: original.body.slice(0, 200) }
       : r.reply_snapshot
     const reacted = reactions.filter(x => x.message_id === r.id).map(x => `${x.emoji} ${x.name}`)
+    const mark = done.find(d => d.message_id === r.id)
     return {
       seq: r.seq,
       from: r.is_fixer ? 'Fixer' : names.get(r.sender_id!) ?? 'Former user',
@@ -75,6 +77,7 @@ export async function readChat(admin: Admin, chatId: string, options: { query?: 
       has_photo: !!r.photo_path,
       ...(replyingTo ? { replying_to: replyingTo } : {}),
       ...(reacted.length ? { reactions: reacted } : {}),
+      ...(mark ? { marked_done_by: mark.name } : {}),
     }
   })
   return { messages, older_available: (data?.length ?? 0) === limit }

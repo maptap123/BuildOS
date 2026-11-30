@@ -46,6 +46,12 @@ export interface ChatReaction {
   emoji: string
 }
 
+/** A message someone marked completed, and who did it. */
+export interface ChatDone {
+  message_id: string
+  name: string
+}
+
 export type ProposalAction =
   | 'update_schedule_item' | 'add_schedule_item'
   | 'add_task' | 'update_task'
@@ -73,6 +79,8 @@ export interface ChatDetail {
   proposals: ChatProposal[]
   /** Every reaction on the messages from the oldest one the viewer has loaded. */
   reactions: ChatReaction[]
+  /** Completed messages, over the same span as the reactions. */
+  done: ChatDone[]
   has_more: boolean
   fixer: { thinking: boolean; online: boolean }
 }

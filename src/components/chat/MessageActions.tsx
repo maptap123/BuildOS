@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef, useState, type ReactNode } from 'react'
-import { Copy, Plus, Reply, SmilePlus } from 'lucide-react'
+import { Check, Copy, Plus, Reply, SmilePlus, Undo2 } from 'lucide-react'
 import { isEmoji, MORE_EMOJI, QUICK_EMOJI } from '@/lib/teamChat/emoji'
 import type { ChatMessage, ChatReaction } from '@/lib/teamChat/types'
 
@@ -9,13 +9,15 @@ const HOLD_MS = 450
 const SWIPE_PX = 56
 
 /**
- * Wraps a bubble with the Google Messages gestures: press and hold for emoji and
- * reply, swipe right to reply. With a mouse, buttons appear beside the bubble
+ * Wraps a bubble with the Google Messages gestures: press and hold for emoji,
+ * reply and mark done, swipe right to reply. With a mouse, buttons appear beside the bubble
  * and right-click opens the same menu.
  */
-export function SwipeToReply({ mine, onReply, onSelect, children }: {
+export function SwipeToReply({ mine, done, onReply, onToggleDone, onSelect, children }: {
   mine: boolean
+  done: boolean
   onReply: () => void
+  onToggleDone: () => void
   onSelect: () => void
   children: ReactNode
 }) {
@@ -38,6 +40,7 @@ export function SwipeToReply({ mine, onReply, onSelect, children }: {
     <div className="hidden shrink-0 items-center self-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 pointer-fine:flex">
       <button onClick={onSelect} aria-label="React" title="React" className="p-1.5 text-gray-400 hover:text-navy-900"><SmilePlus size={16} /></button>
       <button onClick={onReply} aria-label="Reply" title="Reply" className="p-1.5 text-gray-400 hover:text-navy-900"><Reply size={16} /></button>
+      <button onClick={onToggleDone} aria-label={done ? 'Mark not done' : 'Mark done'} title={done ? 'Mark not done' : 'Mark done'} aria-pressed={done} className={`p-1.5 hover:text-navy-900 ${done ? 'text-green-600' : 'text-gray-400'}`}><Check size={16} /></button>
     </div>
   )
 
@@ -121,12 +124,14 @@ export function ReactionChips({ reactions, me, onToggle }: { reactions: ChatReac
   )
 }
 
-export function MessageActions({ message, reactions, me, onReact, onReply, onClose }: {
+export function MessageActions({ message, reactions, done, me, onReact, onReply, onToggleDone, onClose }: {
   message: ChatMessage
   reactions: ChatReaction[]
+  done: boolean
   me: string
   onReact: (emoji: string) => void
   onReply: () => void
+  onToggleDone: () => void
   onClose: () => void
 }) {
   const [more, setMore] = useState(false)
@@ -192,6 +197,9 @@ export function MessageActions({ message, reactions, me, onReact, onReply, onClo
         <div className="mt-2 border-t border-gray-100 pt-1">
           <button onClick={guard(onReply)} className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-2 text-sm font-semibold text-navy-900 hover:bg-gray-50">
             <Reply size={18} /> Reply
+          </button>
+          <button onClick={guard(onToggleDone)} className="flex min-h-[44px] w-full items-center gap-3 rounded-lg px-2 text-sm font-semibold text-navy-900 hover:bg-gray-50">
+            {done ? <><Undo2 size={18} /> Mark not done</> : <><Check size={18} /> Mark done</>}
           </button>
           {message.body && (
             <button

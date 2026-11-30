@@ -1,4 +1,4 @@
-import { chatMember, chatMembers, listReactions, presentMessages, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
+import { chatMember, chatMembers, listDone, listReactions, presentMessages, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
 import { listProposals } from '@/lib/teamChat/proposals'
 import { UUID } from '@/lib/teamChat/types'
 
@@ -38,11 +38,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 
   const newest = rows.length ? Number(rows[rows.length - 1].seq) : 0
 
-  // Reactions change on old messages too, so a poll re-reads them for everything
+  // Reactions and done marks change on old messages too, so a poll re-reads them for everything
   // the viewer has loaded (`from`). Other requests cover just the page returned.
   const oldest = rows.length ? Number(rows[0].seq) : 0
   const from = Number(search.get('from') ?? 0) || (after ? after + 1 : oldest)
-  const reactions = await listReactions(g.admin, g.chat.id, from, before)
+  const [reactions, done] = await Promise.all([
+    listReactions(g.admin, g.chat.id, from, before),
+    listDone(g.admin, g.chat.id, from, before),
+  ])
   if (!before && newest > g.lastReadSeq) {
     await g.admin.from('team_chat_members').update({ last_read_seq: newest })
       .eq('chat_id', g.chat.id).eq('user_id', g.userId).lt('last_read_seq', newest)
@@ -54,6 +57,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     messages: await presentMessages(g.admin, rows),
     proposals,
     reactions,
+    done,
     has_more: hasMore,
     fixer: {
       // Unprompted checks stay invisible — Fixer may decide to say nothing.

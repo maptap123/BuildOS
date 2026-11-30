@@ -1,10 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Bot, ImagePlus, Send, Settings, X } from 'lucide-react'
+import { ArrowLeft, Bot, Check, ImagePlus, Send, Settings, X } from 'lucide-react'
 import { useKeyboardViewport } from '@/hooks/useKeyboardViewport'
 import { shrinkPhoto } from '@/lib/logOutbox'
-import { MAX_BODY, type ChatDetail, type ChatMessage, type ChatPerson, type ChatReaction, type ReplyRef } from '@/lib/teamChat/types'
+import { MAX_BODY, type ChatDetail, type ChatDone, type ChatMessage, type ChatPerson, type ChatReaction, type ReplyRef } from '@/lib/teamChat/types'
 import { ChatSettings } from './ChatSettings'
 import { ProposalCards } from './ProposalCards'
 import { MessageActions, ReactionChips, SwipeToReply } from './MessageActions'
@@ -31,6 +31,12 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]) {
   return changed ? [...byId.values()].sort((a, b) => a.seq - b.seq) : current
 }
 
+/** Swaps in the fresh entries for the messages they cover. */
+function replaceFor<T extends { message_id: string }>(current: T[], fresh: T[]) {
+  const ids = new Set(fresh.map(x => x.message_id))
+  return [...current.filter(x => !ids.has(x.message_id)), ...fresh]
+}
+
 function dayLabel(iso: string) {
   const date = new Date(iso)
   const today = new Date()
@@ -40,9 +46,9 @@ function dayLabel(iso: string) {
   return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-function Body({ text, mine }: { text: string; mine: boolean }) {
+function Body({ text, mine, done }: { text: string; mine: boolean; done?: boolean }) {
   return (
-    <p className="whitespace-pre-wrap break-words text-[15px] md:text-sm leading-snug">
+    <p className={`whitespace-pre-wrap break-words text-[15px] md:text-sm leading-snug ${done ? 'line-through decoration-2 opacity-60' : ''}`}>
       {text.split(URL_PATTERN).map((part, i) => i % 2
         ? <a key={i} href={part} target="_blank" rel="noreferrer" className={`underline ${mine ? 'text-gold-300' : 'text-navy-600'}`}>{part}</a>
         : part)}
@@ -75,7 +81,7 @@ interface Props {
 }
 
 export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
-  const [detail, setDetail] = useState<Omit<ChatDetail, 'messages' | 'has_more' | 'reactions'> | null>(null)
+  const [detail, setDetail] = useState<Omit<ChatDetail, 'messages' | 'has_more' | 'reactions' | 'done'> | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
@@ -84,14 +90,15 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [reactions, setReactions] = useState<ChatReaction[]>([])
+  const [done, setDone] = useState<ChatDone[]>([])
   const [replyingTo, setReplyingTo] = useState<ReplyRef | null>(null)
   const [selected, setSelected] = useState<ChatMessage | null>(null)
   const [jumpTo, setJumpTo] = useState<number | null>(null)
   const [highlight, setHighlight] = useState<number | null>(null)
   const firstSeq = useRef(0)
   const composer = useRef<HTMLTextAreaElement>(null)
-  // Bumped when I react, so a poll that started earlier can't undo it on screen.
-  const reactionEdits = useRef(0)
+  // Bumped when I react or mark done, so an earlier poll can't undo it on screen.
+  const markEdits = useRef(0)
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   const restoreFromBottom = useRef<number | null>(null)
@@ -103,7 +110,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   const load = useCallback(async () => {
     const after = lastSeq.current
     // Re-read a few behind the newest in case two people sent at the same instant.
-    const editsBefore = reactionEdits.current
+    const editsBefore = markEdits.current
     const query = after ? `?after=${Math.max(0, after - 5)}&from=${firstSeq.current}` : ''
     const res = await fetch(`/api/team-chat/${chatId}${query}`, { cache: 'no-store' })
     const data = await res.json().catch(() => ({}))
@@ -117,13 +124,12 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       setHasMore(fresh.has_more)
       firstSeq.current = fresh.messages[0]?.seq ?? 0
     }
-    // The response lists every reaction from the oldest loaded message on, unless
-    // older messages arrived while it was in flight.
-    if (editsBefore === reactionEdits.current) {
-      const ids = new Set(fresh.reactions.map(r => r.message_id))
-      setReactions(current => after && firstSeq.current && !query.endsWith(`from=${firstSeq.current}`)
-        ? [...current.filter(r => !ids.has(r.message_id)), ...fresh.reactions]
-        : fresh.reactions)
+    // The response lists every reaction and done mark from the oldest loaded
+    // message on, unless older messages arrived while it was in flight.
+    if (editsBefore === markEdits.current) {
+      const partial = !!after && !!firstSeq.current && !query.endsWith(`from=${firstSeq.current}`)
+      setReactions(current => partial ? replaceFor(current, fresh.reactions) : fresh.reactions)
+      setDone(current => partial ? replaceFor(current, fresh.done) : fresh.done)
     }
     setMessages(current => merge(current, fresh.messages))
     setOutgoing(current => current.filter(o => !fresh.messages.some(m => m.id === o.id)))
@@ -195,7 +201,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     } else if (stickToBottom.current) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages, outgoing, detail?.fixer.thinking, detail?.proposals.length, reactions.length, viewportHeight])
+  }, [messages, outgoing, detail?.fixer.thinking, detail?.proposals.length, reactions.length, done.length, viewportHeight])
 
   async function loadEarlier() {
     const first = messages[0]?.seq
@@ -209,8 +215,8 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       restoreFromBottom.current = el ? el.scrollHeight - el.scrollTop : null
       setHasMore(data.has_more)
       firstSeq.current = data.messages[0]?.seq ?? firstSeq.current
-      const ids = new Set(data.reactions.map(r => r.message_id))
-      setReactions(current => [...current.filter(r => !ids.has(r.message_id)), ...data.reactions])
+      setReactions(current => replaceFor(current, data.reactions))
+      setDone(current => replaceFor(current, data.done))
       setMessages(current => merge(current, data.messages))
     } catch {
       setError('Could not load earlier messages')
@@ -229,7 +235,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       ...current.filter(r => !(r.message_id === message.id && r.user_id === me)),
       ...(value ? [{ message_id: message.id, user_id: me, name, emoji: value }] : []),
     ])
-    reactionEdits.current++
+    markEdits.current++
     apply(next)
     try {
       const res = await fetch(`/api/team-chat/${chatId}/messages/${message.id}/reaction`, {
@@ -242,7 +248,33 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       apply(mine?.emoji ?? null)
       setError(e instanceof TypeError ? 'No connection' : (e as Error).message)
     } finally {
-      reactionEdits.current++
+      markEdits.current++
+    }
+  }
+
+  async function toggleDone(message: ChatMessage) {
+    const before = done.find(d => d.message_id === message.id) ?? null
+    const name = detail?.members.find(m => m.id === me)?.full_name ?? 'You'
+    const apply = (mark: ChatDone | null) => setDone(current => [
+      ...current.filter(d => d.message_id !== message.id),
+      ...(mark ? [mark] : []),
+    ])
+    markEdits.current++
+    apply(before ? null : { message_id: message.id, name })
+    try {
+      const res = await fetch(`/api/team-chat/${chatId}/messages/${message.id}/done`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ done: !before }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error ?? 'Could not update that message')
+      apply(data.done)
+    } catch (e) {
+      apply(before)
+      setError(e instanceof TypeError ? 'No connection' : (e as Error).message)
+    } finally {
+      markEdits.current++
     }
   }
 
@@ -342,6 +374,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
           const newDay = !previous || new Date(previous.created_at).toDateString() !== new Date(m.created_at).toDateString()
           const mine = m.sender_id === me && !m.is_fixer
           const showName = !mine && (newDay || previous.sender_id !== m.sender_id || previous.is_fixer !== m.is_fixer)
+          const mark = done.find(d => d.message_id === m.id)
           return (
             <div key={m.id} data-seq={m.seq} className={`rounded-lg transition-colors duration-500 ${highlight === m.seq ? 'bg-gold-500/20' : ''}`}>
               {newDay && <p className="py-3 text-center text-[11px] font-semibold text-gray-400">{dayLabel(m.created_at)}</p>}
@@ -351,7 +384,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                     {m.is_fixer && <Bot size={12} className="text-gold-600" />}{m.sender_name}
                   </p>
                 )}
-                <SwipeToReply mine={mine} onReply={() => startReply(m)} onSelect={() => setSelected(m)}>
+                <SwipeToReply mine={mine} done={!!mark} onReply={() => startReply(m)} onToggleDone={() => toggleDone(m)} onSelect={() => setSelected(m)}>
                 <div className={`min-w-0 rounded-2xl px-3 py-2 ${
                   mine ? 'bg-navy-900 text-white' : m.is_fixer ? 'bg-gold-50 border border-gold-500/40 text-navy-900' : 'bg-white border border-border text-navy-900'
                 }`}>
@@ -364,11 +397,11 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                         src={m.photo_url}
                         alt={`Photo from ${m.sender_name}`}
                         onLoad={() => { const el = scroller.current; if (el && stickToBottom.current) el.scrollTop = el.scrollHeight }}
-                        className="mb-1 max-h-72 w-auto rounded-lg"
+                        className={`mb-1 max-h-72 w-auto rounded-lg ${mark ? 'opacity-50' : ''}`}
                       />
                     </a>
                   )}
-                  {m.body && <Body text={m.body} mine={mine} />}
+                  {m.body && <Body text={m.body} mine={mine} done={!!mark} />}
                 </div>
                 </SwipeToReply>
                 <ReactionChips
@@ -383,7 +416,12 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                     onDecided={() => load().catch(() => {})}
                   />
                 )}
-                <p className="px-1 pt-0.5 text-[10px] text-gray-400">
+                <p className="flex items-center gap-1 px-1 pt-0.5 text-[10px] text-gray-400">
+                  {mark && (
+                    <span className="flex items-center gap-0.5 font-semibold text-green-700">
+                      <Check size={11} /> Done by {mark.name.split(' ')[0]} ·
+                    </span>
+                  )}
                   {new Date(m.created_at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                 </p>
               </div>
@@ -489,9 +527,11 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
         <MessageActions
           message={selected}
           reactions={reactions.filter(r => r.message_id === selected.id)}
+          done={done.some(d => d.message_id === selected.id)}
           me={me}
           onReact={emoji => { react(selected, emoji); setSelected(null) }}
           onReply={() => { startReply(selected); setSelected(null) }}
+          onToggleDone={() => { toggleDone(selected); setSelected(null) }}
           onClose={() => setSelected(null)}
         />
       )}
