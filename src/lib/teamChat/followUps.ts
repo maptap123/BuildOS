@@ -323,7 +323,7 @@ export async function runFollowUpTool(admin: Admin, job: Job, name: string, para
     if (job.kind === 'scan' && name === 'stop_following') return { data: await stopFollowing(admin, job.chat_id, params) }
     if (job.kind === 'reply' && (name === 'post_update' || name === 'skip_update')) {
       // The posted line already opens with "<name> replied:".
-      const summary = name === 'post_update' ? clean(params.summary, 300).replace(/^[^:]{0,80}?replieds*:s*/i, '') : ''
+      const summary = name === 'post_update' ? clean(params.summary, 300).replace(/^[^:]{0,80}?\breplied\s*:\s*/i, '') : ''
       if (name === 'post_update' && !summary) return { error: 'summary required' }
       check(await admin.from('team_chat_follow_up_jobs').update({ summary }).eq('id', job.id))
       return { data: { saved: true } }
