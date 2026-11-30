@@ -1,7 +1,7 @@
 import { after } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { chatMembers, pushChatMessage, senderNames, type Admin } from '@/lib/teamChat/server'
+import { chatMembers, listReactions, pushChatMessage, repliedTo, senderNames, type Admin } from '@/lib/teamChat/server'
 import { chatToolSchemas, easternDate, runChatTool } from '@/lib/teamChat/fixerTools'
 import { UUID } from '@/lib/teamChat/types'
 
@@ -56,15 +56,27 @@ async function claim(admin: Admin) {
 
   const [{ data: chat }, { data: rows }, { data: trigger }, members, tools] = await Promise.all([
     admin.from('team_chats').select('name').eq('id', job.chat_id).single(),
-    admin.from('team_chat_messages').select('id,sender_id,is_fixer,body,photo_path,created_at')
+    admin.from('team_chat_messages').select('id,seq,sender_id,is_fixer,body,photo_path,created_at,reply_to_id,reply_snapshot')
       .eq('chat_id', job.chat_id).order('seq', { ascending: false }).limit(HISTORY),
-    admin.from('team_chat_messages').select('sender_id,body').eq('id', job.message_id).single(),
+    admin.from('team_chat_messages').select('sender_id,body,reply_to_id').eq('id', job.message_id).single(),
     chatMembers(admin, job.chat_id),
     chatToolSchemas(admin, job.chat_id, job.mentioned),
   ])
   if (!chat || !rows || !trigger) throw new Error('Chat context unavailable')
 
-  const names = await senderNames(admin, [...rows, trigger])
+  const originals = await repliedTo(admin, [...rows, trigger])
+  const names = await senderNames(admin, [...rows, trigger, ...originals.values()])
+  const reactions = await listReactions(admin, job.chat_id, Math.min(...rows.map(r => Number(r.seq))))
+  const quoted = (r: { reply_to_id: string | null; reply_snapshot?: { name: string; text: string } | null }) => {
+    const original = r.reply_to_id ? originals.get(r.reply_to_id) : undefined
+    const name = original ? (original.is_fixer ? 'Fixer (you)' : names.get(original.sender_id!) ?? 'Former user') : r.reply_snapshot?.name
+    const body = original ? original.body : r.reply_snapshot?.text
+    return name ? ` (replying to ${name}: “${(body || 'a photo').replace(/\s+/g, ' ').slice(0, 200)}”)` : ''
+  }
+  const reactedTo = (messageId: string) => {
+    const list = reactions.filter(x => x.message_id === messageId).map(x => `${x.emoji} ${x.name}`)
+    return list.length ? ` [reactions: ${list.join(', ')}]` : ''
+  }
   const { data: cards } = await admin.from('team_chat_proposals').select('message_id,title,lines,status')
     .eq('chat_id', job.chat_id).in('message_id', rows.map(r => r.id))
   // So Fixer knows what is still waiting and what already happened.
@@ -74,7 +86,7 @@ async function claim(admin: Admin) {
     timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   })
   const transcript = rows.reverse().map(r =>
-    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${cardsFor(r.id)}`,
+    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}${quoted(r)}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${reactedTo(r.id)}${cardsFor(r.id)}`,
   ).join('\n')
 
   const system = [
@@ -95,7 +107,7 @@ async function claim(admin: Admin) {
       : 'Nobody asked you by name. Reply with exactly PASS unless all of these are true: the message is a factual question you can answer from the records, it is not asking a specific person for their opinion, decision or personal knowledge, and nobody has already answered it. When in doubt, PASS.',
   ].join('\n')
 
-  const message = `Recent chat, oldest first:\n${transcript}\n\nRespond to this message from ${names.get(trigger.sender_id!) ?? 'a team member'}:\n${trigger.body}`
+  const message = `Recent chat, oldest first:\n${transcript}\n\nRespond to this message from ${names.get(trigger.sender_id!) ?? 'a team member'}${quoted(trigger)}:\n${trigger.body}`
   return { id: job.id, lease_token: job.lease, mentioned: job.mentioned, system, message, tools }
 }
 

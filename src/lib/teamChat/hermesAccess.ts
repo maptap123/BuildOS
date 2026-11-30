@@ -8,7 +8,7 @@
  * one can ask Fixer to read a chat they are not in.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { senderNames, type Admin } from './server'
+import { listReactions, repliedTo, senderNames, type Admin } from './server'
 import { UUID } from './types'
 
 const TTL_MS = 20 * 60_000
@@ -46,7 +46,7 @@ export async function readableChats(admin: Admin, userId: string) {
 
 export async function readChat(admin: Admin, chatId: string, options: { query?: unknown; limit?: unknown; before?: unknown }) {
   const limit = Math.min(Math.max(Math.trunc(Number(options.limit ?? 60)) || 60, 1), 200)
-  let query = admin.from('team_chat_messages').select('seq,sender_id,is_fixer,body,photo_path,created_at')
+  let query = admin.from('team_chat_messages').select('id,seq,sender_id,is_fixer,body,photo_path,created_at,reply_to_id,reply_snapshot')
     .eq('chat_id', chatId).order('seq', { ascending: false }).limit(limit)
   const search = String(options.query ?? '').replace(/[%_\\]/g, ' ').trim()
   if (search) query = query.ilike('body', `%${search}%`)
@@ -54,13 +54,28 @@ export async function readChat(admin: Admin, chatId: string, options: { query?: 
   if (before > 0) query = query.lt('seq', before)
   const { data, error } = await query
   if (error) throw error
-  const names = await senderNames(admin, data ?? [])
-  const messages = (data ?? []).reverse().map(r => ({
-    seq: r.seq,
-    from: r.is_fixer ? 'Fixer' : names.get(r.sender_id!) ?? 'Former user',
-    at: r.created_at,
-    text: r.body,
-    has_photo: !!r.photo_path,
-  }))
+  const rows = (data ?? []).reverse()
+  const originals = await repliedTo(admin, rows)
+  const names = await senderNames(admin, [...rows, ...originals.values()])
+  const reactions = rows.length
+    // A search returns scattered messages, so only the span they cover is read.
+    ? await listReactions(admin, chatId, Number(rows[0].seq), Number(rows[rows.length - 1].seq) + 1)
+    : []
+  const messages = rows.map(r => {
+    const original = r.reply_to_id ? originals.get(r.reply_to_id) : undefined
+    const replyingTo = original
+      ? { name: original.is_fixer ? 'Fixer' : names.get(original.sender_id!) ?? 'Former user', text: original.body.slice(0, 200) }
+      : r.reply_snapshot
+    const reacted = reactions.filter(x => x.message_id === r.id).map(x => `${x.emoji} ${x.name}`)
+    return {
+      seq: r.seq,
+      from: r.is_fixer ? 'Fixer' : names.get(r.sender_id!) ?? 'Former user',
+      at: r.created_at,
+      text: r.body,
+      has_photo: !!r.photo_path,
+      ...(replyingTo ? { replying_to: replyingTo } : {}),
+      ...(reacted.length ? { reactions: reacted } : {}),
+    }
+  })
   return { messages, older_available: (data?.length ?? 0) === limit }
 }

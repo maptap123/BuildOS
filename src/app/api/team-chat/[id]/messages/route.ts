@@ -10,7 +10,7 @@ const PHOTO_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 
 // Long enough for someone in the chat to answer before Fixer chimes in.
 const AUTO_DELAY_MS = 12_000
 
-/** Send a message (multipart: id, body, photo?). The client-chosen id makes retries safe. */
+/** Send a message (multipart: id, body, photo?, reply_to?). The client-chosen id makes retries safe. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const g = await chatMember((await params).id)
   if (g.response) return g.response
@@ -19,6 +19,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!form) return Response.json({ error: 'Invalid message' }, { status: 400 })
   const id = String(form.get('id') ?? '')
   const body = String(form.get('body') ?? '').trim()
+  const replyTo = String(form.get('reply_to') ?? '') || null
   const photo = form.get('photo')
   const file = photo instanceof File && photo.size > 0 ? photo : null
   if (!UUID.test(id)) return Response.json({ error: 'Message id required' }, { status: 400 })
@@ -36,6 +37,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const already = await existing()
   if (already) return Response.json((await presentMessages(g.admin, [already]))[0])
 
+  let replyingToFixer = false
+  if (replyTo) {
+    const { data: original } = UUID.test(replyTo)
+      ? await g.admin.from('team_chat_messages').select('is_fixer').eq('id', replyTo).eq('chat_id', g.chat.id).maybeSingle()
+      : { data: null }
+    if (!original) return Response.json({ error: 'The message you replied to isn’t in this chat' }, { status: 400 })
+    replyingToFixer = original.is_fixer
+  }
+
   let photoPath: string | null = null
   if (file) {
     photoPath = `${g.chat.id}/${id}.${PHOTO_TYPES[file.type]}`
@@ -45,7 +55,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   const { data, error } = await g.admin.from('team_chat_messages')
-    .insert({ id, chat_id: g.chat.id, sender_id: g.userId, body, photo_path: photoPath })
+    .insert({ id, chat_id: g.chat.id, sender_id: g.userId, body, photo_path: photoPath, reply_to_id: replyTo })
     .select(MESSAGE_FIELDS).single()
   if (error || !data) {
     const raced = error?.code === '23505' ? await existing() : null
@@ -54,7 +64,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   const row = data as MessageRow
 
-  const trigger = fixerTrigger(g.chat.fixer_mode, body)
+  // Replying to one of Fixer's messages is asking Fixer.
+  const trigger = replyingToFixer && body && g.chat.fixer_mode !== 'off' ? 'mention' : fixerTrigger(g.chat.fixer_mode, body)
   if (trigger) {
     // Only the newest unprompted question is worth answering.
     if (trigger === 'auto') {

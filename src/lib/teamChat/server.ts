@@ -1,14 +1,14 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendPush } from '@/lib/push'
-import { UUID, type ChatMessage, type ChatPerson } from './types'
+import { UUID, type ChatMessage, type ChatPerson, type ChatReaction } from './types'
 
 export type Admin = ReturnType<typeof createAdminClient>
 
 export const PHOTO_BUCKET = 'team-chat'
 const PHOTO_URL_SECONDS = 60 * 60 * 24
 
-export const MESSAGE_FIELDS = 'id,seq,sender_id,is_fixer,body,photo_path,created_at'
+export const MESSAGE_FIELDS = 'id,seq,sender_id,is_fixer,body,photo_path,created_at,reply_to_id,reply_snapshot'
 
 export interface MessageRow {
   id: string
@@ -18,6 +18,8 @@ export interface MessageRow {
   body: string
   photo_path: string | null
   created_at: string
+  reply_to_id: string | null
+  reply_snapshot: { name: string; text: string } | null
 }
 
 /** Signed-in, active BuildOS user. */
@@ -72,8 +74,23 @@ export async function senderNames(admin: Admin, rows: { sender_id: string | null
   return new Map((data ?? []).map(u => [u.id as string, (u.full_name as string | null) ?? 'Unnamed']))
 }
 
+/** The originals that these messages reply to. */
+export async function repliedTo(admin: Admin, rows: { reply_to_id: string | null }[]) {
+  const ids = [...new Set(rows.map(r => r.reply_to_id).filter((id): id is string => !!id))]
+  const found: { id: string; seq: number; sender_id: string | null; is_fixer: boolean; body: string }[] = []
+  // In batches: a long id list would overflow the request URL.
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await admin.from('team_chat_messages')
+      .select('id,seq,sender_id,is_fixer,body').in('id', ids.slice(i, i + 100))
+    if (error) throw error
+    found.push(...(data ?? []))
+  }
+  return new Map(found.map(m => [m.id, m]))
+}
+
 export async function presentMessages(admin: Admin, rows: MessageRow[]): Promise<ChatMessage[]> {
-  const names = await senderNames(admin, rows)
+  const originals = await repliedTo(admin, rows)
+  const names = await senderNames(admin, [...rows, ...originals.values()])
   const paths = rows.map(r => r.photo_path).filter((p): p is string => !!p)
   const urls = new Map<string, string>()
   if (paths.length) {
@@ -89,7 +106,43 @@ export async function presentMessages(admin: Admin, rows: MessageRow[]): Promise
     body: r.body,
     photo_url: r.photo_path ? urls.get(r.photo_path) ?? null : null,
     created_at: r.created_at,
+    reply: replyRef(r, originals, names),
   }))
+}
+
+function replyRef(
+  row: MessageRow,
+  originals: Awaited<ReturnType<typeof repliedTo>>,
+  names: Map<string, string>,
+): ChatMessage['reply'] {
+  const original = row.reply_to_id ? originals.get(row.reply_to_id) : undefined
+  if (original) {
+    return {
+      id: original.id,
+      seq: Number(original.seq),
+      name: original.is_fixer ? 'Fixer' : (original.sender_id && names.get(original.sender_id)) || 'Former user',
+      text: original.body ? original.body.slice(0, 200) : 'Photo',
+    }
+  }
+  return row.reply_snapshot ? { id: null, seq: null, ...row.reply_snapshot } : null
+}
+
+/** Reactions on messages from `fromSeq` up to (not including) `beforeSeq`. */
+export async function listReactions(admin: Admin, chatId: string, fromSeq: number, beforeSeq = 0): Promise<ChatReaction[]> {
+  const rows: { message_id: string; user_id: string; emoji: string }[] = []
+  // The API caps a response at 1000 rows, and a long history can pass that.
+  for (let page = 0; page < 10; page++) {
+    let query = admin.from('team_chat_reactions').select('message_id,user_id,emoji')
+      .eq('chat_id', chatId).gte('message_seq', fromSeq)
+    if (beforeSeq) query = query.lt('message_seq', beforeSeq)
+    const { data, error } = await query.order('message_seq', { ascending: false }).order('created_at')
+      .order('user_id').range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    rows.push(...(data ?? []))
+    if ((data?.length ?? 0) < 1000) break
+  }
+  const names = await senderNames(admin, rows.map(r => ({ sender_id: r.user_id })))
+  return rows.map(r => ({ ...r, name: names.get(r.user_id) ?? 'Former user' }))
 }
 
 /** Phone notification to everyone else in the chat who hasn't muted it. Never throws. */

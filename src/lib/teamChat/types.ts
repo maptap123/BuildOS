@@ -28,6 +28,22 @@ export interface ChatMessage {
   body: string
   photo_url: string | null
   created_at: string
+  reply: ReplyRef | null
+}
+
+/** The message being answered. `seq` is null when it isn't in this chat. */
+export interface ReplyRef {
+  id: string | null
+  seq: number | null
+  name: string
+  text: string
+}
+
+export interface ChatReaction {
+  message_id: string
+  user_id: string
+  name: string
+  emoji: string
 }
 
 export type ProposalAction =
@@ -55,6 +71,8 @@ export interface ChatDetail {
   members: ChatPerson[]
   messages: ChatMessage[]
   proposals: ChatProposal[]
+  /** Every reaction on the messages from the oldest one the viewer has loaded. */
+  reactions: ChatReaction[]
   has_more: boolean
   fixer: { thinking: boolean; online: boolean }
 }

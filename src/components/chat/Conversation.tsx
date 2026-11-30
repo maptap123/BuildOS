@@ -4,9 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ArrowLeft, Bot, ImagePlus, Send, Settings, X } from 'lucide-react'
 import { useKeyboardViewport } from '@/hooks/useKeyboardViewport'
 import { shrinkPhoto } from '@/lib/logOutbox'
-import { MAX_BODY, type ChatDetail, type ChatMessage, type ChatPerson } from '@/lib/teamChat/types'
+import { MAX_BODY, type ChatDetail, type ChatMessage, type ChatPerson, type ChatReaction, type ReplyRef } from '@/lib/teamChat/types'
 import { ChatSettings } from './ChatSettings'
 import { ProposalCards } from './ProposalCards'
+import { MessageActions, ReactionChips, SwipeToReply } from './MessageActions'
 
 const POLL_MS = 3000
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g
@@ -17,6 +18,7 @@ interface Outgoing {
   photo: Blob | null
   preview: string | null
   failed: string | null
+  reply: ReplyRef | null
 }
 
 function merge(current: ChatMessage[], incoming: ChatMessage[]) {
@@ -48,6 +50,21 @@ function Body({ text, mine }: { text: string; mine: boolean }) {
   )
 }
 
+/** The message being answered, shown inside the bubble. Tapping it jumps there. */
+function Quote({ reply, mine, onClick }: { reply: ReplyRef; mine: boolean; onClick?: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={!onClick}
+      className={`mb-1.5 block w-full rounded-lg border-l-4 border-gold-500 px-2 py-1 text-left ${mine ? 'bg-white/10' : 'bg-navy-900/5'}`}
+    >
+      <span className={`block text-[11px] font-semibold ${mine ? 'text-gold-300' : 'text-navy-600'}`}>{reply.name}</span>
+      <span className={`line-clamp-2 break-words text-xs ${mine ? 'text-white/80' : 'text-gray-600'}`}>{reply.text}</span>
+    </button>
+  )
+}
+
 interface Props {
   chatId: string
   me: string
@@ -58,7 +75,7 @@ interface Props {
 }
 
 export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
-  const [detail, setDetail] = useState<Omit<ChatDetail, 'messages' | 'has_more'> | null>(null)
+  const [detail, setDetail] = useState<Omit<ChatDetail, 'messages' | 'has_more' | 'reactions'> | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [outgoing, setOutgoing] = useState<Outgoing[]>([])
@@ -66,6 +83,15 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null)
   const [error, setError] = useState('')
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [reactions, setReactions] = useState<ChatReaction[]>([])
+  const [replyingTo, setReplyingTo] = useState<ReplyRef | null>(null)
+  const [selected, setSelected] = useState<ChatMessage | null>(null)
+  const [jumpTo, setJumpTo] = useState<number | null>(null)
+  const [highlight, setHighlight] = useState<number | null>(null)
+  const firstSeq = useRef(0)
+  const composer = useRef<HTMLTextAreaElement>(null)
+  // Bumped when I react, so a poll that started earlier can't undo it on screen.
+  const reactionEdits = useRef(0)
   const scroller = useRef<HTMLDivElement>(null)
   const stickToBottom = useRef(true)
   const restoreFromBottom = useRef<number | null>(null)
@@ -77,7 +103,9 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   const load = useCallback(async () => {
     const after = lastSeq.current
     // Re-read a few behind the newest in case two people sent at the same instant.
-    const res = await fetch(`/api/team-chat/${chatId}${after ? `?after=${Math.max(0, after - 5)}` : ''}`, { cache: 'no-store' })
+    const editsBefore = reactionEdits.current
+    const query = after ? `?after=${Math.max(0, after - 5)}&from=${firstSeq.current}` : ''
+    const res = await fetch(`/api/team-chat/${chatId}${query}`, { cache: 'no-store' })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error ?? 'Could not load this chat')
     const fresh = data as ChatDetail
@@ -85,7 +113,18 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     const arrived = newest > lastSeq.current
     lastSeq.current = Math.max(lastSeq.current, newest)
     setDetail({ chat: fresh.chat, members: fresh.members, fixer: fresh.fixer, proposals: fresh.proposals })
-    if (!after) setHasMore(fresh.has_more)
+    if (!after) {
+      setHasMore(fresh.has_more)
+      firstSeq.current = fresh.messages[0]?.seq ?? 0
+    }
+    // The response lists every reaction from the oldest loaded message on, unless
+    // older messages arrived while it was in flight.
+    if (editsBefore === reactionEdits.current) {
+      const ids = new Set(fresh.reactions.map(r => r.message_id))
+      setReactions(current => after && firstSeq.current && !query.endsWith(`from=${firstSeq.current}`)
+        ? [...current.filter(r => !ids.has(r.message_id)), ...fresh.reactions]
+        : fresh.reactions)
+    }
     setMessages(current => merge(current, fresh.messages))
     setOutgoing(current => current.filter(o => !fresh.messages.some(m => m.id === o.id)))
     if (arrived) onChanged()
@@ -123,6 +162,30 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     } catch { /* private mode */ }
   }
 
+  // Scroll to a quoted message, loading earlier pages until it is on screen.
+  const loadingEarlier = useRef(false)
+  useEffect(() => {
+    if (jumpTo === null) return
+    const target = scroller.current?.querySelector(`[data-seq="${jumpTo}"]`)
+    if (target) {
+      stickToBottom.current = false
+      target.scrollIntoView({ block: 'center' })
+      setHighlight(jumpTo)
+      setJumpTo(null)
+    } else if (hasMore && (messages[0]?.seq ?? 0) > jumpTo) {
+      loadEarlier()
+    } else {
+      setJumpTo(null)
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpTo, messages])
+
+  useEffect(() => {
+    if (highlight === null) return
+    const timer = setTimeout(() => setHighlight(null), 1800)
+    return () => clearTimeout(timer)
+  }, [highlight])
+
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
@@ -132,18 +195,60 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     } else if (stickToBottom.current) {
       el.scrollTop = el.scrollHeight
     }
-  }, [messages, outgoing, detail?.fixer.thinking, detail?.proposals.length, viewportHeight])
+  }, [messages, outgoing, detail?.fixer.thinking, detail?.proposals.length, reactions.length, viewportHeight])
 
   async function loadEarlier() {
     const first = messages[0]?.seq
-    if (!first) return
-    const res = await fetch(`/api/team-chat/${chatId}?before=${first}`, { cache: 'no-store' })
-    if (!res.ok) { setError('Could not load earlier messages'); return }
-    const data = await res.json() as ChatDetail
-    const el = scroller.current
-    restoreFromBottom.current = el ? el.scrollHeight - el.scrollTop : null
-    setHasMore(data.has_more)
-    setMessages(current => merge(current, data.messages))
+    if (!first || loadingEarlier.current) return
+    loadingEarlier.current = true
+    try {
+      const res = await fetch(`/api/team-chat/${chatId}?before=${first}`, { cache: 'no-store' })
+      if (!res.ok) throw new Error()
+      const data = await res.json() as ChatDetail
+      const el = scroller.current
+      restoreFromBottom.current = el ? el.scrollHeight - el.scrollTop : null
+      setHasMore(data.has_more)
+      firstSeq.current = data.messages[0]?.seq ?? firstSeq.current
+      const ids = new Set(data.reactions.map(r => r.message_id))
+      setReactions(current => [...current.filter(r => !ids.has(r.message_id)), ...data.reactions])
+      setMessages(current => merge(current, data.messages))
+    } catch {
+      setError('Could not load earlier messages')
+      setJumpTo(null)
+    } finally {
+      loadingEarlier.current = false
+    }
+  }
+
+  async function react(message: ChatMessage, emoji: string) {
+    const mine = reactions.find(r => r.message_id === message.id && r.user_id === me)
+    // Tapping the same emoji again takes it back.
+    const next = mine?.emoji === emoji ? null : emoji
+    const name = detail?.members.find(m => m.id === me)?.full_name ?? 'You'
+    const apply = (value: string | null) => setReactions(current => [
+      ...current.filter(r => !(r.message_id === message.id && r.user_id === me)),
+      ...(value ? [{ message_id: message.id, user_id: me, name, emoji: value }] : []),
+    ])
+    reactionEdits.current++
+    apply(next)
+    try {
+      const res = await fetch(`/api/team-chat/${chatId}/messages/${message.id}/reaction`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emoji: next }),
+      })
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save your reaction')
+    } catch (e) {
+      apply(mine?.emoji ?? null)
+      setError(e instanceof TypeError ? 'No connection' : (e as Error).message)
+    } finally {
+      reactionEdits.current++
+    }
+  }
+
+  function startReply(message: ChatMessage) {
+    setReplyingTo({ id: message.id, seq: message.seq, name: message.sender_name, text: message.body || 'Photo' })
+    composer.current?.focus()
   }
 
   async function deliver(item: Outgoing) {
@@ -151,6 +256,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
     const form = new FormData()
     form.set('id', item.id)
     form.set('body', item.body)
+    if (item.reply?.id) form.set('reply_to', item.reply.id)
     if (item.photo) form.set('photo', new File([item.photo], 'photo.jpg', { type: item.photo.type || 'image/jpeg' }))
     try {
       const res = await fetch(`/api/team-chat/${chatId}/messages`, { method: 'POST', body: form })
@@ -170,7 +276,8 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   function submit() {
     const body = draft.trim()
     if (!body && !photo) return
-    const item: Outgoing = { id: crypto.randomUUID(), body, photo: photo?.blob ?? null, preview: photo?.preview ?? null, failed: null }
+    const item: Outgoing = { id: crypto.randomUUID(), body, photo: photo?.blob ?? null, preview: photo?.preview ?? null, failed: null, reply: replyingTo }
+    setReplyingTo(null)
     stickToBottom.current = true
     setOutgoing(current => [...current, item])
     updateDraft('')
@@ -236,7 +343,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
           const mine = m.sender_id === me && !m.is_fixer
           const showName = !mine && (newDay || previous.sender_id !== m.sender_id || previous.is_fixer !== m.is_fixer)
           return (
-            <div key={m.id}>
+            <div key={m.id} data-seq={m.seq} className={`rounded-lg transition-colors duration-500 ${highlight === m.seq ? 'bg-gold-500/20' : ''}`}>
               {newDay && <p className="py-3 text-center text-[11px] font-semibold text-gray-400">{dayLabel(m.created_at)}</p>}
               <div className={`flex flex-col ${mine ? 'items-end' : 'items-start'} ${showName ? 'mt-3' : 'mt-1'}`}>
                 {showName && (
@@ -244,9 +351,11 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                     {m.is_fixer && <Bot size={12} className="text-gold-600" />}{m.sender_name}
                   </p>
                 )}
-                <div className={`max-w-[85%] md:max-w-[70%] rounded-2xl px-3 py-2 ${
+                <SwipeToReply mine={mine} onReply={() => startReply(m)} onSelect={() => setSelected(m)}>
+                <div className={`min-w-0 rounded-2xl px-3 py-2 ${
                   mine ? 'bg-navy-900 text-white' : m.is_fixer ? 'bg-gold-50 border border-gold-500/40 text-navy-900' : 'bg-white border border-border text-navy-900'
                 }`}>
+                  {m.reply && <Quote reply={m.reply} mine={mine} onClick={m.reply.seq === null ? undefined : () => setJumpTo(m.reply!.seq)} />}
                   {m.photo_url && (
                     <a href={m.photo_url} target="_blank" rel="noreferrer">
                       {/* Signed storage links, so next/image has nothing to optimize. */}
@@ -261,6 +370,12 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                   )}
                   {m.body && <Body text={m.body} mine={mine} />}
                 </div>
+                </SwipeToReply>
+                <ReactionChips
+                  reactions={reactions.filter(r => r.message_id === m.id)}
+                  me={me}
+                  onToggle={emoji => react(m, emoji)}
+                />
                 {m.is_fixer && detail && (
                   <ProposalCards
                     chatId={chatId}
@@ -280,13 +395,14 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
             <div className="max-w-[85%] md:max-w-[70%] rounded-2xl bg-navy-900 px-3 py-2 text-white opacity-70">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {o.preview && <img src={o.preview} alt="Photo being sent" className="mb-1 max-h-72 w-auto rounded-lg" />}
+              {o.reply && <Quote reply={o.reply} mine />}
               {o.body && <Body text={o.body} mine />}
             </div>
             {o.failed ? (
               <p className="px-1 py-1 text-xs text-red-600">
                 {o.failed}.{' '}
                 <button onClick={() => deliver(o)} className="font-semibold underline">Retry</button>{' · '}
-                <button onClick={() => { updateDraft(o.body); setOutgoing(c => c.filter(x => x.id !== o.id)) }} className="underline">Remove</button>
+                <button onClick={() => { updateDraft(o.body); setReplyingTo(o.reply); setOutgoing(c => c.filter(x => x.id !== o.id)) }} className="underline">Remove</button>
               </p>
             ) : <p className="px-1 pt-0.5 text-[10px] text-gray-400">Sending…</p>}
           </div>
@@ -302,6 +418,15 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       {/* Composer */}
       <div className="shrink-0 border-t border-border bg-white px-2 py-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {error && <p className="px-1 pb-1 text-xs text-red-600">{error}</p>}
+        {replyingTo && (
+          <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-gold-500 bg-surface py-1.5 pl-2 pr-1">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-navy-900">Replying to {replyingTo.name}</p>
+              <p className="truncate text-xs text-gray-500">{replyingTo.text}</p>
+            </div>
+            <button onClick={() => setReplyingTo(null)} aria-label="Cancel reply" className="p-1.5 text-gray-500"><X size={14} /></button>
+          </div>
+        )}
         {photo && (
           <div className="relative mb-2 ml-1 inline-block">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -331,6 +456,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
             </button>
           )}
           <textarea
+            ref={composer}
             value={draft}
             onChange={e => updateDraft(e.target.value)}
             onKeyDown={e => {
@@ -349,7 +475,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
           <button
             onClick={submit}
             // Keeps the phone keyboard open after sending.
-            onPointerDown={e => e.preventDefault()}
+            onMouseDown={e => e.preventDefault()}
             disabled={!draft.trim() && !photo}
             aria-label="Send"
             className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full bg-gold-500 text-navy-900 disabled:opacity-40"
@@ -358,6 +484,17 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
           </button>
         </div>
       </div>
+
+      {selected && (
+        <MessageActions
+          message={selected}
+          reactions={reactions.filter(r => r.message_id === selected.id)}
+          me={me}
+          onReact={emoji => { react(selected, emoji); setSelected(null) }}
+          onReply={() => { startReply(selected); setSelected(null) }}
+          onClose={() => setSelected(null)}
+        />
+      )}
 
       {settingsOpen && detail && (
         <ChatSettings
