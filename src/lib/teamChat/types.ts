@@ -73,7 +73,7 @@ export interface ChatProposal {
 }
 
 export interface ChatDetail {
-  chat: { id: string; name: string; fixer_mode: FixerMode; muted: boolean }
+  chat: { id: string; name: string; fixer_mode: FixerMode; muted: boolean; follow_replies: boolean }
   members: ChatPerson[]
   messages: ChatMessage[]
   proposals: ChatProposal[]

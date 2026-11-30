@@ -389,3 +389,60 @@ export async function searchRecordEmails(admin: Admin, subject: EmailSubject, wo
     emails: matches.slice(0, 12),
   }
 }
+
+// ─── New mail, for team chat follow-ups ──────────────────────────────────────
+
+/**
+ * Sender and time of everything the company mailboxes received since `since`
+ * from outside the company. No subjects or bodies. `complete` is false when a
+ * mailbox could not be read to the end.
+ */
+export async function listReceivedSince(admin: Admin, since: string) {
+  if (!isGraphConfigured()) throw new Error('Email is not connected')
+  const mailboxes = await listMailboxes(admin)
+  const messages = new Map<string, { id: string; mailbox: string; from: string; from_name: string; received_at: string }>()
+  let complete = true
+  await Promise.all(mailboxes.map(async owner => {
+    try {
+      const found = await graphList(
+        `/users/${encodeURIComponent(owner.address)}/messages?$filter=receivedDateTime ge ${since}&$select=internetMessageId,from,receivedDateTime,isDraft&$top=100`,
+        10,
+      )
+      if (found.length >= 1000) complete = false
+      for (const msg of found) {
+        const from = addr(msg.from)
+        if (msg.isDraft || !msg.internetMessageId || !from || isTeamMailbox(from) || !msg.receivedDateTime) continue
+        messages.set(msg.internetMessageId, {
+          id: msg.internetMessageId, mailbox: owner.address, from,
+          from_name: msg.from?.emailAddress?.name ?? '', received_at: msg.receivedDateTime,
+        })
+      }
+    } catch (e) {
+      if (!isSkippableMailbox(e)) complete = false
+    }
+  }))
+  return { messages: [...messages.values()], complete }
+}
+
+/** One received email's new text and attachment names, or null when it is gone. */
+export async function readReceivedEmail(mailbox: string, internetMessageId: string) {
+  const base = `/users/${encodeURIComponent(mailbox)}/messages`
+  const filter = encodeURIComponent(`internetMessageId eq '${internetMessageId.replace(/'/g, "''")}'`)
+  const [msg] = await graphList(`${base}?$filter=${filter}&$select=id,hasAttachments,${SELECT}&$top=1`, 1) as (GraphMessage & { id?: string; hasAttachments?: boolean })[]
+  if (!msg) return null
+  let attachments: string[] = []
+  if (msg.hasAttachments && msg.id) {
+    const res = await graphFetch(`${base}/${encodeURIComponent(msg.id)}/attachments?$select=name,isInline`)
+    if (res.ok) {
+      const json = await res.json() as { value?: { name?: string; isInline?: boolean }[] }
+      attachments = (json.value ?? []).filter(a => !a.isInline && a.name).map(a => a.name!).slice(0, 10)
+    }
+  }
+  return {
+    from: `${msg.from?.emailAddress?.name ?? ''} <${addr(msg.from)}>`,
+    subject: msg.subject?.trim() ?? '',
+    text: cleanBody(msg).slice(0, 3000),
+    received_at: msg.receivedDateTime ?? new Date().toISOString(),
+    attachments,
+  }
+}

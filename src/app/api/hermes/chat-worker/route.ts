@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { chatMembers, listDone, listReactions, pushChatMessage, repliedTo, senderNames, type Admin } from '@/lib/teamChat/server'
 import { chatToolSchemas, easternDate, runChatTool } from '@/lib/teamChat/fixerTools'
+import { claimFollowUp, findFollowUpJob, finishFollowUp, runFollowUpTool } from '@/lib/teamChat/followUps'
 import { UUID } from '@/lib/teamChat/types'
 
 // Email and QuickBooks lookups can take a while.
@@ -134,9 +135,30 @@ export async function POST(request: Request) {
 
   try {
     if (body.action === 'claim') {
-      return Response.json({ job: await claim(admin) }, { headers: { 'Cache-Control': 'no-store' } })
+      // Questions from people come first; follow-up work fills the quiet.
+      const next = await claim(admin) ?? await claimFollowUp(admin).catch(err => {
+        console.error('[team-chat follow-ups]', err)
+        return null
+      })
+      return Response.json({ job: next }, { headers: { 'Cache-Control': 'no-store' } })
     }
     if (!UUID.test(body.id ?? '') || !UUID.test(body.lease ?? '')) return Response.json({ error: 'Invalid request' }, { status: 400 })
+
+    const params = body.params && typeof body.params === 'object' ? body.params : {}
+    const follow = await findFollowUpJob(admin, body.id, body.lease)
+    if (follow) {
+      if (body.action === 'tool') {
+        const name = String(body.name ?? '')
+        const own = await runFollowUpTool(admin, follow, name, params)
+        // A scan may also look names up, with the same permission checks as any chat lookup.
+        if (own) return Response.json(own)
+        if (follow.kind !== 'scan' || !['list_leads', 'search_chat'].includes(name)) return Response.json({ error: 'Unknown tool' })
+        return Response.json(await runChatTool(admin, { chatId: follow.chat_id, fixerJobId: follow.id, requestedBy: null, mentioned: false }, name, params))
+      }
+      if (body.action !== 'complete' && body.action !== 'fail') return Response.json({ error: 'Unknown action' }, { status: 400 })
+      await finishFollowUp(admin, follow, body.action === 'complete')
+      return Response.json({ saved: true })
+    }
 
     const { data: job } = await admin.from('team_chat_fixer_jobs')
       .select('id,chat_id,mentioned,team_chat_messages!inner(sender_id),team_chats!inner(fixer_mode)')
@@ -147,7 +169,6 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'tool') {
-      const params = body.params && typeof body.params === 'object' ? body.params : {}
       return Response.json(await runChatTool(admin, {
         chatId: job.chat_id,
         fixerJobId: job.id,

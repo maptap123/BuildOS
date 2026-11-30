@@ -24,6 +24,7 @@ export function ChatSettings({ me, people, detail, onClose, onSaved }: Props) {
   const [name, setName] = useState(detail?.chat.name ?? '')
   const [mode, setMode] = useState<FixerMode>(detail?.chat.fixer_mode ?? 'auto')
   const [muted, setMuted] = useState(detail?.chat.muted ?? false)
+  const [follow, setFollow] = useState(detail?.chat.follow_replies ?? false)
   const [selected, setSelected] = useState(() => new Set(initialMembers))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -64,7 +65,7 @@ export function ChatSettings({ me, people, detail, onClose, onSaved }: Props) {
     }
     const url = `/api/team-chat/${detail.chat.id}`
     await send(url, 'PATCH', {
-      name, fixer_mode: mode, muted,
+      name, fixer_mode: mode, muted, follow_replies: follow,
       add_member_ids: [...selected].filter(id => !initialMembers.includes(id)),
     })
     for (const id of initialMembers.filter(id => !selected.has(id))) {
@@ -132,6 +133,16 @@ export function ChatSettings({ me, people, detail, onClose, onSaved }: Props) {
             </div>
             <p className="mt-1 text-xs text-gray-400">Fixer only shares what everyone in the chat is allowed to see. Ask with @Fixer, or reply to one of its messages, to change the schedule, to-dos, daily logs or lead notes. Nothing changes until someone approves the card.</p>
           </fieldset>
+
+          {detail && mode !== 'off' && (
+            <label className="flex gap-3 text-sm text-navy-900">
+              <input type="checkbox" className="mt-1" checked={follow} onChange={e => setFollow(e.target.checked)} />
+              <span>
+                <span className="block font-semibold">Reply updates</span>
+                <span className="block text-xs text-gray-500">Fixer notes who this chat is waiting on and posts a short line when they email back. Ask “@Fixer who are you watching?” to see the list.</span>
+              </span>
+            </label>
+          )}
 
           {detail && (
             <label className="flex items-center gap-3 text-sm text-navy-900 min-h-[32px]">

@@ -41,12 +41,12 @@ export async function chatMember(chatId: string) {
   if (!UUID.test(chatId)) return notFound
   const { data: member } = await base.admin
     .from('team_chat_members')
-    .select('muted,last_read_seq,team_chats!inner(id,name,fixer_mode)')
+    .select('muted,last_read_seq,team_chats!inner(id,name,fixer_mode,follow_replies)')
     .eq('chat_id', chatId)
     .eq('user_id', base.userId)
     .maybeSingle()
   if (!member) return notFound
-  const chat = member.team_chats as unknown as { id: string; name: string; fixer_mode: 'off' | 'mention' | 'auto' }
+  const chat = member.team_chats as unknown as { id: string; name: string; fixer_mode: 'off' | 'mention' | 'auto'; follow_replies: boolean }
   return { ...base, chat, muted: member.muted as boolean, lastReadSeq: Number(member.last_read_seq) }
 }
 

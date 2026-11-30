@@ -74,7 +74,16 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const body = await request.json().catch(() => null)
   if (!body) return Response.json({ error: 'Invalid request' }, { status: 400 })
 
-  const updates: Record<string, string> = {}
+  const updates: Record<string, string | number | boolean> = {}
+  if (typeof body.follow_replies === 'boolean' && body.follow_replies !== g.chat.follow_replies) {
+    updates.follow_replies = body.follow_replies
+    if (body.follow_replies) {
+      // Start from now rather than working back through old messages.
+      const { data: latest } = await g.admin.from('team_chat_messages').select('seq')
+        .eq('chat_id', g.chat.id).order('seq', { ascending: false }).limit(1).maybeSingle()
+      updates.followups_scanned_seq = Number(latest?.seq ?? 0)
+    }
+  }
   if (body.name !== undefined) {
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     if (!name || name.length > 80) return Response.json({ error: 'Name must be 1–80 characters' }, { status: 400 })

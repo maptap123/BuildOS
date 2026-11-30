@@ -8,8 +8,10 @@
  * Drafting is only offered when someone asked Fixer by name.
  */
 import type { Admin } from './server'
-import { chatMembers, senderNames } from './server'
-import { ACTIONS, saveProposal } from './proposals'
+import { senderNames } from './server'
+import { saveProposal } from './proposals'
+import { chatPermissions } from './access'
+import { followUp, stopFollowing, listFollowUps, FOLLOW_UP_PARAMETERS } from './followUps'
 import { leadAddresses, searchRecordEmails } from '@/lib/leads/emailSync'
 import { searchQuickBooks } from '@/lib/quickbooks/lookup'
 import { UUID, type ProposalAction } from './types'
@@ -74,6 +76,35 @@ async function emailSubject(admin: Admin, p: Params) {
 const cents = (n: number) => Math.round(n * 100) / 100
 
 const TOOLS: ChatTool[] = [
+  {
+    name: 'list_follow_ups',
+    description: 'Who Fixer is watching for email from for this chat, and what the team is waiting on.',
+    needs: ['leads', 'jobs'],
+    parameters: object({}),
+    async run(admin, chatId) {
+      return listFollowUps(admin, chatId)
+    },
+  },
+  {
+    name: 'follow_up_with',
+    description: 'Start watching for email from a person or company, so this chat is told when they reply. Use when asked to watch, follow or let the team know.',
+    needs: ['leads', 'jobs'],
+    askedOnly: true,
+    parameters: FOLLOW_UP_PARAMETERS,
+    async run(admin, chatId, p) {
+      return followUp(admin, chatId, p)
+    },
+  },
+  {
+    name: 'stop_following',
+    description: 'Stop watching for email from someone, when asked to.',
+    needs: ['leads', 'jobs'],
+    askedOnly: true,
+    parameters: object({ name: str }, ['name']),
+    async run(admin, chatId, p) {
+      return stopFollowing(admin, chatId, p)
+    },
+  },
   {
     name: 'search_email',
     description: 'Search the company Outlook mailboxes for email with a client or vendor: to or from their address, or their name in the subject. Give exactly one of lead_id (from list_leads), job_id (from list_jobs) or vendor name. Optional query: words the email must contain.',
@@ -353,27 +384,6 @@ const PROPOSALS: { name: string; action: ProposalAction; description: string; pa
   },
 ]
 
-/** What the current members share: whether all can see a module, and whether anyone can approve a change. */
-async function chatAccess(admin: Admin, chatId: string) {
-  const members = await chatMembers(admin, chatId)
-  const rows = members.length
-    ? check(await admin.from('user_permissions').select('user_id,module,can_view,can_create,can_edit,can_manage')
-        .in('user_id', members.map(m => m.id))) ?? []
-    : []
-  // Admins (can_manage) can do everything.
-  const admins = new Set(rows.filter(r => r.module === 'admin' && r.can_manage).map(r => r.user_id))
-  const everyone = (module: string) => members.length > 0 && members.every(m =>
-    admins.has(m.id) || rows.some(r => r.user_id === m.id && r.module === module && r.can_view))
-  const canDraft = (action: ProposalAction) => {
-    const { module, flag } = ACTIONS[action]
-    // Finding the record to change needs the job list, except for leads.
-    const needs = module === 'leads' ? ['leads'] : [module, 'jobs']
-    return needs.every(everyone) && members.some(m =>
-      admins.has(m.id) || rows.some(r => r.user_id === m.id && r.module === module && r[flag]))
-  }
-  return { everyone, canDraft }
-}
-
 export interface ChatJobContext {
   chatId: string
   fixerJobId: string
@@ -383,7 +393,7 @@ export interface ChatJobContext {
 }
 
 export async function chatToolSchemas(admin: Admin, chatId: string, mentioned: boolean) {
-  const access = await chatAccess(admin, chatId)
+  const access = await chatPermissions(admin, chatId)
   return [
     ...TOOLS.filter(t => (mentioned || !t.askedOnly) && t.needs.every(access.everyone)),
     ...(mentioned ? PROPOSALS.filter(t => access.canDraft(t.action)) : []),
@@ -394,7 +404,7 @@ export async function runChatTool(admin: Admin, context: ChatJobContext, name: s
   const lookup = TOOLS.find(t => t.name === name)
   const proposal = PROPOSALS.find(t => t.name === name)
   if (!lookup && !proposal) return { error: 'Unknown tool' }
-  const access = await chatAccess(admin, context.chatId)
+  const access = await chatPermissions(admin, context.chatId)
   if (lookup && !lookup.needs.every(access.everyone)) return { error: 'Not everyone in this chat has access to that information' }
   if (lookup?.askedOnly && !context.mentioned) return { error: 'That lookup is only available when someone asks Fixer by name' }
   if (proposal && !context.mentioned) return { error: 'Changes can only be drafted when someone asks Fixer by name' }

@@ -20,6 +20,7 @@ ALLOWED = frozenset({
     'search_chat', 'list_jobs', 'list_schedule', 'list_tasks', 'list_daily_logs',
     'find_contact', 'list_leads', 'get_job_money', 'who_is_clocked_in',
     'search_email', 'search_quickbooks', 'list_job_costs', 'get_lead', 'list_estimates', 'list_documents',
+    'list_follow_ups', 'follow_up_with', 'stop_following', 'post_update', 'skip_update',
     'propose_schedule_change', 'propose_new_schedule_item', 'propose_new_task',
     'propose_task_change', 'propose_daily_log', 'propose_lead_note',
 })

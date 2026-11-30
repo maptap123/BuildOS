@@ -24,6 +24,16 @@ VPS as its own container, separate from the gateway and the estimate worker.
   `read_team_chat`, which require the signed `chat_access` pass BuildOS adds to
   an in-app question. Text-message conversations have no pass.
 
+## Reply updates (follow-ups)
+
+Per chat (`follow_replies`, in chat settings). `src/lib/teamChat/followUps.ts`
+runs inside the worker's claim request, about every 3 minutes per chat: a `scan`
+job has Fixer note who new messages show the team is waiting on, and BuildOS
+lists new company-mailbox senders. A match makes a `reply` job; Fixer writes one
+line or skips it, and BuildOS posts it as a reply to the original message. Email
+text is fetched for that job and not stored. A follow-up lasts 14 days from its
+last mention. Only email is watched. If the worker is down, nothing is checked.
+
 ## Discord and the Hermes app
 
 The `team-chats` Hermes plugin (`team-chats-plugin/` here, installed at
