@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server'
 import { timingSafeEqual, randomUUID, createHash } from 'crypto'
 import { BACKGROUND_TOOLS, canUseBackground, UUID } from '@/lib/hermes/background'
 import { canonicalJson } from '@/lib/hermes/requestPayload'
+import { readChat, readableChats, verifyChatAccess } from '@/lib/teamChat/hermesAccess'
 import { findLinePricing } from '@/lib/estimates/linePricing'
 import { mergeCostTypeRows } from '@/lib/estimates/costBreakdown'
 import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
@@ -77,6 +78,9 @@ export const maxDuration = 60
  * QuickBooks changes — propose only; an approver approves in BuildOS before anything is sent:
  *   propose_quickbooks_change        { entity, action, entity_id?, data?, send_to?, reason?, requested_by_name?, job_id? }
  *   list_quickbooks_change_requests  { request_id?, status?, limit? }
+ *
+ *   list_team_chats        { chat_access }
+ *   read_team_chat         { chat_access, chat_id, query?, limit?, before? }
  */
 export async function POST(request: Request) {
   const admin = createAdminClient()
@@ -716,6 +720,23 @@ export async function POST(request: Request) {
         return ok({ results, query: q })
       }
 
+      // ─── TEAM CHAT ──────────────────────────────────────────────────────
+      // Reading the team's group chats. `chat_access` is the signed pass BuildOS
+      // attaches to an in-app question; it limits reads to that person's chats.
+      case 'list_team_chats':
+      case 'read_team_chat': {
+        const requester = verifyChatAccess(params.chat_access)
+        if (!requester) {
+          return NextResponse.json({ error: 'Team chats can only be read for someone asking inside BuildOS. Pass the chat_access value from their latest message; if there is none, tell them to ask Fixer in the BuildOS app.' }, { status: 403 })
+        }
+        const chats = await readableChats(admin, requester)
+        if (tool === 'list_team_chats') return ok({ chats })
+        if (!chats.some(c => c.chat_id === params.chat_id)) {
+          return NextResponse.json({ error: 'That chat is not available to this person, or Fixer is switched off in it' }, { status: 403 })
+        }
+        return ok(await readChat(admin, String(params.chat_id), params))
+      }
+
       // ─── ESTIMATING ─────────────────────────────────────────────────────
       // Fixer prices new work from JDC's own past estimates rather than market
       // rates: find the comparables, build from their lines, write the result.
@@ -939,6 +960,7 @@ export async function POST(request: Request) {
             'list_budget','get_budget_summary','list_change_orders','create_change_order','list_actuals',
             'list_daily_logs','create_daily_log',
             'find_comparable_estimates','find_line_pricing','add_estimate_lines',
+            'list_team_chats','read_team_chat',
             'search_across_jobs',
             'propose_quickbooks_change','list_quickbooks_change_requests',
           ],

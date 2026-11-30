@@ -7,7 +7,7 @@ import {
   Briefcase, DollarSign, Calendar, CheckSquare, FileText, LogOut,
   ChevronDown, ShieldCheck, Clock, Folder, Users, Target, TrendingUp,
   HardHat, BarChart3, ClipboardList,
-  Home, Grid3X3, Palette, Gauge, LayoutTemplate,
+  Home, Grid3X3, Palette, Gauge, LayoutTemplate, MessagesSquare,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useJob } from '@/hooks/useJob'
@@ -16,6 +16,8 @@ import { JobPickerSheet, DesktopJobPanel } from '@/components/jobs'
 import { HermesChatPanel } from '@/components/hermes/HermesChatPanel'
 import { LogDraftSync } from '@/components/logs/LogDraftSync'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { UnreadBadge, useUnreadChats } from '@/components/chat/ChatNavIcon'
+import { disablePush } from '@/lib/teamChat/pushClient'
 import { ActiveJobProvider, useActiveJob } from '@/contexts/ActiveJobContext'
 import { SelectedJobHeaderActions } from '@/components/jobs/SelectedJobHeaderActions'
 import type { Job } from '@/types'
@@ -42,6 +44,7 @@ function isGroup(item: NavItem): item is NavGroup {
 
 // ── Desktop grouped nav ──────────────────────────────────────────────────────
 const DESKTOP_NAV: NavItem[] = [
+  { key: 'chat',     label: 'Chat',     icon: MessagesSquare },
   { key: 'owners',   label: 'Owners',   icon: Gauge     },
   { key: 'leads',    label: 'Leads',    icon: Target    },
   { key: 'jobs',     label: 'Jobs',     icon: Briefcase },
@@ -182,12 +185,15 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   useEffect(() => { setOpenGroup(null) }, [pathname])
 
   const { can, isAdmin } = usePermissions()
+  const unreadChats = useUnreadChats()
+  const inChat = segments[0] === 'chat'
 
   const canManageOffice = isAdmin() || can('jobs', 'create') || can('jobs', 'edit')
   const canViewBudget = isAdmin() || can('budget', 'view')
 
   function canUseNav(key: NavKey): boolean {
-    if (key === 'home' || key === 'more') return true
+    // Everyone can chat; each chat is limited to its own members.
+    if (key === 'home' || key === 'more' || key === 'chat') return true
     if (key === 'owners') return can('owners', 'view') // not implied by admin
     if (key === 'time-clock') return isAdmin() || can('time_clock', 'view') || can('jobs', 'view')
     if (key === 'jobs') return isAdmin() || can('jobs', 'view')
@@ -209,6 +215,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   async function signOut() {
+    await disablePush()
     const supabase = createClient()
     await supabase.auth.signOut()
     router.push('/login')
@@ -217,6 +224,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   // ── Desktop tab routing ───────────────────────────────────────────────────
   function tabHref(key: string): string {
     if (key === 'owners')     return '/owners'
+    if (key === 'chat')       return '/chat'
     if (key === 'leads')      return '/leads'
     if (key === 'jobs')       return '/jobs'
     if (key === 'finance')    return '/finance'
@@ -235,6 +243,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   function isActiveDesktop(key: string): boolean {
     if (key === 'owners')     return pathname.startsWith('/owners')
+    if (key === 'chat')       return inChat
     if (key === 'leads')      return pathname.startsWith('/leads')
     if (key === 'jobs')       return pathname === '/jobs' || (!!urlJobId && segments.length === 2)
     if (key === 'finance')    return pathname.startsWith('/finance')
@@ -387,7 +396,10 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
                     : 'border-transparent text-gray-500 hover:text-navy-900 hover:border-gray-300'
                 }`}
               >
-                <TabIcon size={15} />
+                <span className="relative inline-flex">
+                  <TabIcon size={15} />
+                  {item.key === 'chat' && <UnreadBadge count={unreadChats} />}
+                </span>
                 {item.label}
               </Link>
             )
@@ -433,6 +445,16 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
           </button>
           <SelectedJobHeaderActions jobId={headerJobId} />
           <div className="flex items-center gap-1 shrink-0">
+            <Link
+              href="/chat"
+              aria-label={unreadChats ? `Chat, ${unreadChats} unread` : 'Chat'}
+              className="min-h-[44px] min-w-[40px] inline-flex items-center justify-center text-[#4d6a9a] hover:text-white transition-colors"
+            >
+              <span className="relative inline-flex">
+                <MessagesSquare size={20} />
+                <UnreadBadge count={unreadChats} />
+              </span>
+            </Link>
             <NotificationBell variant="dark" />
             <button
               onClick={signOut}
@@ -503,8 +525,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
         />
       )}
 
-      {/* Fixer float button — every screen, both viewports */}
-      <HermesChatPanel />
+      {/* Fixer float button — every screen except Chat, where it would cover the
+          send button and Fixer is already in the conversation */}
+      {!inChat && <HermesChatPanel />}
 
       {/* Offline log drafts: retry pending sends on app open / reconnect */}
       <LogDraftSync />

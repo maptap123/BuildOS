@@ -36,6 +36,7 @@ export async function updateSession(request: NextRequest) {
     path.startsWith('/appt/') ||
     path.startsWith('/selections/') ||
     path.startsWith('/auth/') ||
+    path === '/sw.js' || // browsers re-fetch the service worker without a page session
     path === '/welcome'
 
   // API routes handle their own 401 — don't redirect them to /login

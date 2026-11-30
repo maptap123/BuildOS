@@ -139,7 +139,7 @@ function newId() {
 }
 
 /** Downscale + re-encode to JPEG. Falls back to the original if the browser can't decode it. */
-async function shrinkPhoto(blob: Blob, maxEdge = MAX_EDGE, quality = JPEG_QUALITY): Promise<Blob> {
+export async function shrinkPhoto(blob: Blob, maxEdge = MAX_EDGE, quality = JPEG_QUALITY): Promise<Blob> {
   try {
     const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' })
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height))

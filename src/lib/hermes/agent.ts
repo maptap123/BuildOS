@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { askFixer } from './fixerApi'
+import { createChatAccess } from '@/lib/teamChat/hermesAccess'
 
 export type HermesChannel = 'app' | 'discord'
 
@@ -66,6 +67,8 @@ export async function* hermesStream(
   const tags = [
     context.jobId ? `[job:${context.jobId}]` : '',
     context.estimateId ? `[estimate:${context.estimateId}]` : '',
+    // Lets Fixer read the team chats this person belongs to, and no others.
+    `[chat_access:${createChatAccess(userId)}]`,
   ].filter(Boolean).join(' ')
   const content = tags ? `${userMessage} ${tags}` : userMessage
 
