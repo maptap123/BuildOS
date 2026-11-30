@@ -140,6 +140,15 @@ async function checkMail(admin: Admin, chatId: string) {
     .select('id,name,addresses,since,mail_checked_at,reported_at')
     .eq('chat_id', chatId).is('closed_at', null).gt('expires_at', new Date(now).toISOString())) ?? []
   if (!open.length) return
+  // An address added to BuildOS after someone was listed still gets picked up.
+  for (const follow of open.filter(f => !f.addresses.length)) {
+    follow.addresses = await addressesFor(admin, follow.name)
+    if (follow.addresses.length) {
+      // Look again from the start, now that there is something to match.
+      follow.mail_checked_at = null
+      check(await admin.from('team_chat_follow_ups').update({ addresses: follow.addresses }).eq('id', follow.id))
+    }
+  }
   // Overlap the last check: mail can show up in a mailbox a while after its timestamp.
   const from = (f: typeof open[number]) => Math.max(
     Date.parse(f.since),
