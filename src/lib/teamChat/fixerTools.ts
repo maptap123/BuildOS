@@ -10,6 +10,8 @@
 import type { Admin } from './server'
 import { chatMembers, senderNames } from './server'
 import { ACTIONS, saveProposal } from './proposals'
+import { leadAddresses, searchRecordEmails } from '@/lib/leads/emailSync'
+import { searchQuickBooks } from '@/lib/quickbooks/lookup'
 import { UUID, type ProposalAction } from './types'
 
 type Params = Record<string, unknown>
@@ -20,6 +22,8 @@ interface ChatTool {
   /** Permission modules every member needs `can_view` on. */
   needs: string[]
   parameters: Record<string, unknown>
+  /** Reaches outside BuildOS records, so only when someone asked Fixer by name. */
+  askedOnly?: boolean
   run: (admin: Admin, chatId: string, params: Params) => Promise<unknown>
 }
 
@@ -44,7 +48,127 @@ function check<T>({ data, error }: { data: T; error: unknown }): T {
   return data
 }
 
+/** Who an email search is about, taken from a record and never from free text. */
+async function emailSubject(admin: Admin, p: Params) {
+  if (p.lead_id) {
+    const lead = check(await admin.from('leads').select('client_name,client_email').eq('id', id(p.lead_id)).single())!
+    return { name: lead.client_name, addresses: leadAddresses(lead.client_email) }
+  }
+  if (p.job_id) {
+    const jobId = id(p.job_id)
+    const job = check(await admin.from('jobs').select('client_name,client_email').eq('id', jobId).single())!
+    const linked = check(await admin.from('contacts').select('email').eq('job_id', jobId).limit(5)) ?? []
+    const named = job.client_name
+      ? check(await admin.from('contacts').select('email').ilike('full_name', term(job.client_name)).limit(5)) ?? []
+      : []
+    const addresses = [job.client_email, ...[...linked, ...named].map(c => c.email)].flatMap(leadAddresses)
+    return { name: job.client_name, addresses: [...new Set(addresses)] }
+  }
+  const q = term(p.vendor)
+  if (q.length < 3) throw new Error('Give a lead_id, a job_id or a vendor name')
+  const vendors = check(await admin.from('vendors').select('name,contact_name,email').ilike('name', `%${q}%`).limit(3)) ?? []
+  if (!vendors.length) throw new Error('No vendor by that name in BuildOS')
+  return { name: vendors[0].name as string, addresses: vendors.flatMap(v => leadAddresses(v.email)) }
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
 const TOOLS: ChatTool[] = [
+  {
+    name: 'search_email',
+    description: 'Search the company Outlook mailboxes for email with a client or vendor: to or from their address, or their name in the subject. Give exactly one of lead_id (from list_leads), job_id (from list_jobs) or vendor name. Optional query: words the email must contain.',
+    needs: ['leads', 'jobs', 'vendors'],
+    askedOnly: true,
+    parameters: object({ lead_id: uuid, job_id: uuid, vendor: str, query: str }),
+    async run(admin, _chat, p) {
+      const words = term(p.query).split(/\s+/).filter(Boolean)
+      return searchRecordEmails(admin, await emailSubject(admin, p), words)
+    },
+  },
+  {
+    name: 'search_quickbooks',
+    description: 'Look up a customer or vendor in QuickBooks, live, by part of their name (a last name works best): balances, estimates, invoices, payments received and vendor bills. Works even when there is no BuildOS job.',
+    needs: ['finance', 'budget', 'jobs'],
+    askedOnly: true,
+    parameters: object({ name: str }, ['name']),
+    async run(admin, _chat, p) {
+      return searchQuickBooks(admin, p.name)
+    },
+  },
+  {
+    name: 'list_job_costs',
+    description: 'Individual costs pulled from QuickBooks (who was paid, how much, when, for what), newest first, for one job, one vendor, or both.',
+    needs: ['finance', 'budget', 'jobs'],
+    parameters: object({ job_id: uuid, vendor: str }),
+    async run(admin, _chat, p) {
+      const vendor = term(p.vendor)
+      if (!p.job_id && !vendor) throw new Error('Give a job_id or a vendor name')
+      let query = admin.from('actuals')
+        .select('incurred_date,vendor_name,amount,status,description,invoice_number,qb_item_name,jobs(name)', { count: 'exact' })
+        .order('incurred_date', { ascending: false }).limit(60)
+      if (p.job_id) query = query.eq('job_id', id(p.job_id))
+      if (vendor) query = query.ilike('vendor_name', `%${vendor}%`)
+      const { data, error, count } = await query
+      const costs = check({ data, error }) ?? []
+      return { matching_costs: count, shown: costs.length, shown_total: cents(costs.reduce((s, c) => s + Number(c.amount ?? 0), 0)), costs }
+    },
+  },
+  {
+    name: 'get_lead',
+    description: 'Everything on one lead: details and its timeline of notes, calls, texts, meetings and logged emails. lead_id comes from list_leads.',
+    needs: ['leads'],
+    parameters: object({ lead_id: uuid }, ['lead_id']),
+    async run(admin, _chat, p) {
+      const leadId = id(p.lead_id)
+      const [lead, timeline] = await Promise.all([
+        admin.from('leads').select('title,client_name,client_email,client_phone,source,status,estimated_value,notes,address,created_at,updated_at,converted_job_id,assignee:assigned_to(full_name)').eq('id', leadId).single(),
+        admin.from('lead_activities').select('kind,note,created_at,email_subject,email_direction').eq('lead_id', leadId).order('created_at', { ascending: false }).limit(60),
+      ])
+      return { lead: check(lead), timeline: (check(timeline) ?? []).map(a => ({ ...a, note: String(a.note ?? '').slice(0, 800) })) }
+    },
+  },
+  {
+    name: 'list_estimates',
+    description: 'BuildOS estimates for a job or lead, or matching a name: status, scope, price from their lines, and whether the client answered.',
+    needs: ['estimates', 'jobs', 'leads'],
+    parameters: object({ job_id: uuid, lead_id: uuid, search: str }),
+    async run(admin, _chat, p) {
+      let query = admin.from('estimates')
+        .select('id,title,job_name,client_name,status,version,scope_text,created_at,updated_at,client_approved_at,client_rejected_at')
+        .order('updated_at', { ascending: false }).limit(8)
+      const q = term(p.search)
+      if (p.job_id) query = query.eq('job_id', id(p.job_id))
+      else if (p.lead_id) query = query.eq('lead_id', id(p.lead_id))
+      else if (q) query = query.or(['title', 'job_name', 'client_name'].map(f => `${f}.ilike.%${q}%`).join(','))
+      else throw new Error('Give a job_id, lead_id or name')
+      const estimates = check(await query) ?? []
+      return Promise.all(estimates.map(async ({ id: estimateId, scope_text, ...estimate }) => {
+        const lines = check(await admin.from('estimate_lines').select('quantity,unit_cost,markup_pct').eq('estimate_id', estimateId).limit(1000)) ?? []
+        return {
+          ...estimate,
+          scope: String(scope_text ?? '').slice(0, 800),
+          line_count: lines.length,
+          price_from_lines: cents(lines.reduce((s, l) => s + Number(l.quantity ?? 0) * Number(l.unit_cost ?? 0) * (1 + Number(l.markup_pct ?? 0) / 100), 0)),
+        }
+      }))
+    },
+  },
+  {
+    name: 'list_documents',
+    description: 'Names of files saved on a job or lead (you cannot open them). Optional search by file name.',
+    needs: ['documents', 'jobs', 'leads'],
+    parameters: object({ job_id: uuid, lead_id: uuid, search: str }),
+    async run(admin, _chat, p) {
+      const q = term(p.search)
+      if (!p.job_id && !p.lead_id && !q) throw new Error('Give a job_id, lead_id or file name')
+      let query = admin.from('documents').select('file_name,folder,module,created_at,jobs(name)')
+        .order('created_at', { ascending: false }).limit(50)
+      if (p.job_id) query = query.eq('job_id', id(p.job_id))
+      if (p.lead_id) query = query.eq('related_record_id', id(p.lead_id))
+      if (q) query = query.ilike('file_name', `%${q}%`)
+      return check(await query)
+    },
+  },
   {
     name: 'search_chat',
     description: 'Search earlier messages in THIS chat by keyword.',
@@ -261,7 +385,7 @@ export interface ChatJobContext {
 export async function chatToolSchemas(admin: Admin, chatId: string, mentioned: boolean) {
   const access = await chatAccess(admin, chatId)
   return [
-    ...TOOLS.filter(t => t.needs.every(access.everyone)),
+    ...TOOLS.filter(t => (mentioned || !t.askedOnly) && t.needs.every(access.everyone)),
     ...(mentioned ? PROPOSALS.filter(t => access.canDraft(t.action)) : []),
   ].map(({ name, description, parameters }) => ({ name, description, parameters }))
 }
@@ -272,6 +396,7 @@ export async function runChatTool(admin: Admin, context: ChatJobContext, name: s
   if (!lookup && !proposal) return { error: 'Unknown tool' }
   const access = await chatAccess(admin, context.chatId)
   if (lookup && !lookup.needs.every(access.everyone)) return { error: 'Not everyone in this chat has access to that information' }
+  if (lookup?.askedOnly && !context.mentioned) return { error: 'That lookup is only available when someone asks Fixer by name' }
   if (proposal && !context.mentioned) return { error: 'Changes can only be drafted when someone asks Fixer by name' }
   if (proposal && !access.canDraft(proposal.action)) return { error: 'That change isn’t available in this chat because of its members’ permissions' }
   try {

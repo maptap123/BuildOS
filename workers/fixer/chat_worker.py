@@ -19,6 +19,7 @@ PATH = '/api/hermes/chat-worker'
 ALLOWED = frozenset({
     'search_chat', 'list_jobs', 'list_schedule', 'list_tasks', 'list_daily_logs',
     'find_contact', 'list_leads', 'get_job_money', 'who_is_clocked_in',
+    'search_email', 'search_quickbooks', 'list_job_costs', 'get_lead', 'list_estimates', 'list_documents',
     'propose_schedule_change', 'propose_new_schedule_item', 'propose_new_task',
     'propose_task_change', 'propose_daily_log', 'propose_lead_note',
 })
@@ -43,7 +44,7 @@ def post(body):
         'Content-Type': 'application/json',
     })
     try:
-        with urllib.request.build_opener(NoRedirect).open(request, timeout=30) as response:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=65) as response:
             return json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code == 409:

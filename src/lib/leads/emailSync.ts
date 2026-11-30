@@ -313,3 +313,79 @@ export async function findMessage(mailbox: string, internetMessageId: string, se
   const json = await res.json() as { value?: FullMessage[] }
   return json.value?.[0] ?? null
 }
+
+// ─── Searching mail about one client or vendor ───────────────────────────────
+
+export interface EmailSubject {
+  /** The client's or vendor's own addresses, from their BuildOS record. */
+  addresses: string[]
+  /** Their name, also matched against subject lines. */
+  name: string | null
+}
+
+/**
+ * Recent company-mailbox email to or from one client or vendor, or naming them
+ * in the subject. The caller takes the addresses and name from a record, so this
+ * can't be used to browse a mailbox. Read-only; nothing is stored.
+ */
+export async function searchRecordEmails(admin: Admin, subject: EmailSubject, words: string[] = []) {
+  if (!isGraphConfigured()) throw new Error('Email is not connected')
+  const [mailboxes, { data: team, error }] = await Promise.all([
+    listMailboxes(admin),
+    admin.from('users').select('email,full_name'),
+  ])
+  if (error) throw new Error('Email search failed')
+
+  // A teammate's own address would match their whole mailbox, so it never counts.
+  const teamAddresses = new Set((team ?? []).map(u => String(u.email ?? '').toLowerCase()))
+  const addresses = subject.addresses.filter(a => !isTeamMailbox(a) && !teamAddresses.has(a)).slice(0, 4)
+  const surname = (full: string | null) => (full ?? '').replace(/[^\p{L} '-]/gu, ' ').trim().split(/\s+/).at(-1)?.toLowerCase() ?? ''
+  const teamSurnames = new Set((team ?? []).map(u => surname(u.full_name)))
+  const last = surname(subject.name)
+  const searches = [
+    ...addresses.map(a => `participants:${a}`),
+    ...(last.length >= 3 && !teamSurnames.has(last) ? [`subject:${last}`] : []),
+  ]
+  if (!searches.length) throw new Error('That record has no email address or distinctive name to search for')
+
+  const found = new Map<string, { msg: GraphMessage; mailbox: string }>()
+  const unread = new Set<string>()
+  await Promise.all(mailboxes.map(async owner => {
+    for (const search of searches) {
+      try {
+        const messages = await graphList(
+          `/users/${encodeURIComponent(owner.address)}/messages?$search=${encodeURIComponent(`"${search}"`)}&$select=${SELECT}&$top=25`,
+          1,
+        )
+        for (const msg of messages) {
+          if (!msg.isDraft && msg.internetMessageId) found.set(msg.internetMessageId, { msg, mailbox: owner.address })
+        }
+      } catch (e) {
+        if (!isSkippableMailbox(e)) throw new Error(describeGraphError(e))
+        unread.add(owner.address)
+        break
+      }
+    }
+  }))
+
+  const when = (m: GraphMessage) => m.sentDateTime ?? m.receivedDateTime ?? ''
+  const wanted = words.map(w => w.toLowerCase())
+  const matches = [...found.values()]
+    .map(({ msg, mailbox }) => ({
+      date: when(msg),
+      from: addr(msg.from),
+      to: [...(msg.toRecipients ?? []), ...(msg.ccRecipients ?? [])].map(addr).filter(Boolean).join(', '),
+      subject: msg.subject?.trim() ?? '',
+      text: cleanBody(msg).slice(0, 1500),
+      found_in_mailbox: mailbox,
+    }))
+    .filter(m => wanted.every(w => `${m.subject} ${m.text}`.toLowerCase().includes(w)))
+    .sort((a, b) => b.date.localeCompare(a.date))
+  return {
+    searched_for: searches,
+    mailboxes_searched: mailboxes.length - unread.size,
+    mailboxes_unavailable: unread.size,
+    total_found: matches.length,
+    emails: matches.slice(0, 12),
+  }
+}

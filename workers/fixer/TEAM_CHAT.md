@@ -8,6 +8,12 @@ VPS as its own container, separate from the gateway and the estimate worker.
   `/api/hermes/chat-worker` every 3 seconds.
 - Lookups are read-only (`src/lib/teamChat/fixerTools.ts`) and offered only when
   every chat member holds the permission. The worker holds no database key.
+- Email (`search_email`) and live QuickBooks (`search_quickbooks`) work only
+  when asked by name. Email searches the company mailboxes for one client or
+  vendor taken from a BuildOS record; it can't browse a mailbox. Personal Gmail
+  and text messages are not searched. Both are read-only.
+- A new tool name must also be added to `ALLOWED` in `chat_worker.py`, and the
+  worker updated **before** BuildOS offers it.
 - Asked by name, Fixer can also draft schedule, to-do, daily log and lead note
   changes (`src/lib/teamChat/proposals.ts`). A draft is a card in the chat;
   BuildOS applies it only when a member with edit/create permission approves, and
