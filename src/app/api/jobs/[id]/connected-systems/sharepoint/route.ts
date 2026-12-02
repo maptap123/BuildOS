@@ -28,6 +28,13 @@ async function authorize(admin: Admin) {
   return { user }
 }
 
+/** Graph search hits don't always carry the folder facet, so fall back to "no file facet and no extension". */
+function isFolderLike(r: SPDriveItem) {
+  if (r.folder) return true
+  if (r.file) return false
+  return !/\.[A-Za-z0-9]{1,6}$/.test(r.name)
+}
+
 function toFolder(item: SPDriveItem) {
   const parent = item.parentReference?.path ?? ''
   return {
@@ -142,12 +149,12 @@ export async function GET(req: Request) {
     if (params.get('debug')) {
       return NextResponse.json({
         queries,
-        statuses: settled.map(r => r.status === 'fulfilled' ? { hits: r.value.length, folders: r.value.filter(h => h.resource.folder).length, sample: r.value.slice(0, 3).map(h => `${h.resource.name} | folder=${!!h.resource.folder}`) } : { error: String(r.reason).slice(0, 300) }),
+        statuses: settled.map(r => r.status === 'fulfilled' ? { hits: r.value.length, folders: r.value.filter(h => isFolderLike(h.resource)).length, sample: r.value.slice(0, 4).map(h => `${h.resource.name} | folder=${!!h.resource.folder} file=${!!h.resource.file} | ${h.resource.parentReference?.path ?? ''}`) } : { error: String(r.reason).slice(0, 300) }),
       })
     }
     const seen = new Map<string, { score: number; folder: ReturnType<typeof toFolder> }>()
     for (const r of ok) for (const h of r.value) {
-      if (!h.resource.folder || seen.has(h.resource.id)) continue
+      if (!isFolderLike(h.resource) || seen.has(h.resource.id)) continue
       const hay = `${h.resource.name} ${h.resource.parentReference?.path ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
       const nameHay = h.resource.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
       const score = words.filter(w => hay.includes(w)).length * 2 + words.filter(w => nameHay.includes(w)).length
