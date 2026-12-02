@@ -41,7 +41,7 @@ function toFolder(item: SPDriveItem) {
     id: item.id,
     name: item.name,
     web_url: item.webUrl,
-    path: parent ? `${parent}/${item.name}` : item.name,
+    path: (parent ? `${parent}/${item.name}` : item.name).replace(/^\/drives\/[^/]+\/root:\/?/, ''),
     drive_id: item.parentReference?.driveId ?? null,
   }
 }
@@ -146,12 +146,6 @@ export async function GET(req: Request) {
       throw new Error(why?.reason instanceof Error ? why.reason.message : 'Search failed')
     }
 
-    if (params.get('debug')) {
-      return NextResponse.json({
-        queries,
-        statuses: settled.map(r => r.status === 'fulfilled' ? { hits: r.value.length, folders: r.value.filter(h => isFolderLike(h.resource)).length, sample: r.value.slice(0, 4).map(h => `${h.resource.name} | folder=${!!h.resource.folder} file=${!!h.resource.file} | ${h.resource.parentReference?.path ?? ''}`) } : { error: String(r.reason).slice(0, 300) }),
-      })
-    }
     const seen = new Map<string, { score: number; folder: ReturnType<typeof toFolder> }>()
     for (const r of ok) for (const h of r.value) {
       if (!isFolderLike(h.resource) || seen.has(h.resource.id)) continue
