@@ -78,8 +78,27 @@ export async function GET(req: Request) {
   const q = new URL(req.url).searchParams.get('search')?.trim() ?? ''
   if (q.length < 2) return NextResponse.json({ folders: [] })
   try {
-    const hits = await searchSharePointDriveItems(q, 40)
-    const folders = hits.filter(h => h.resource.folder).map(h => toFolder(h.resource))
+    // Graph search treats "-" as NOT and punctuation as noise, so normalize to plain words.
+    const words = q.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w.length >= 2)
+    if (!words.length) return NextResponse.json({ folders: [] })
+    const queries = Array.from(new Set([words.join(' '), ...words.filter(w => w.length >= 3)])).slice(0, 4)
+
+    const settled = await Promise.allSettled(queries.map(s => searchSharePointDriveItems(s, 100)))
+    const ok = settled.filter((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof searchSharePointDriveItems>>> => r.status === 'fulfilled')
+    if (!ok.length) {
+      const why = settled.find(r => r.status === 'rejected') as PromiseRejectedResult | undefined
+      throw new Error(why?.reason instanceof Error ? why.reason.message : 'Search failed')
+    }
+
+    const seen = new Map<string, { score: number; folder: ReturnType<typeof toFolder> }>()
+    for (const r of ok) for (const h of r.value) {
+      if (!h.resource.folder || seen.has(h.resource.id)) continue
+      const hay = `${h.resource.name} ${h.resource.parentReference?.path ?? ''}`.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+      const nameHay = h.resource.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+      const score = words.filter(w => hay.includes(w)).length * 2 + words.filter(w => nameHay.includes(w)).length
+      if (score > 0) seen.set(h.resource.id, { score, folder: toFolder(h.resource) })
+    }
+    const folders = [...seen.values()].sort((a, b) => b.score - a.score).slice(0, 25).map(x => x.folder)
     return NextResponse.json({ folders })
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Search failed' }, { status: 502 })
