@@ -256,9 +256,10 @@ function PageEditor({
   /** Linking a folder needs a saved page, so a brand-new one is created on the spot (name required). */
   async function ensureCreated(): Promise<string | null> {
     if (pageId) return pageId
-    if (!name.trim()) { setError('Give the page a name first.'); return null }
+    // No name yet is fine: save a placeholder draft now, and the folder's name fills in after linking.
     const res = await fetch(`/api/leads/${leadId}/proposal-pages`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload(), name: name.trim() || 'Untitled proposal page' }),
     })
     if (!res.ok) { setError(await readError(res, 'Failed to create')); return null }
     const id = (await res.json()).id as string
@@ -322,6 +323,10 @@ function PageEditor({
     const j = res.ok ? await res.json() : { folder: null }
     setFolder(j.folder)
     setFolderFiles(null)
+    if (j.folder && !name.trim()) {
+      const last = decodeURIComponent((j.folder.path ?? '').split('/').filter(Boolean).pop() ?? '')
+      if (last) setName(last)
+    }
     await onChanged()
     if (j.folder) await loadFolderFiles(pageId)
   }
