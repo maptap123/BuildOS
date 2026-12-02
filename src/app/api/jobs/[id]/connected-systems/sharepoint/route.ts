@@ -99,7 +99,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const admin = createAdminClient()
   const auth = await authorize(admin)
   if (auth.error) return auth.error
-  const who = auth.user!.id
 
   let body: { action?: string; url?: string; link_id?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) }
@@ -108,7 +107,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (body.action === 'url' || body.action === 'select') {
       if (!body.url?.trim()) return NextResponse.json({ error: 'A folder link is required.' }, { status: 400 })
       const item = await resolveFolderByUrl(body.url.trim())
-      await linkFolder(admin, id, item, `user:${who}`)
+      await linkFolder(admin, id, item, 'admin')
       return NextResponse.json({ ok: true, folder: toFolder(item) })
     }
 
@@ -119,7 +118,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!link) return NextResponse.json({ error: 'Link not found' }, { status: 404 })
 
       if (body.action === 'reject') {
-        await admin.from('job_external_links').update({ status: 'rejected', matched_by: `user:${who}` }).eq('id', link.id)
+        await admin.from('job_external_links').update({ status: 'rejected', matched_by: 'admin' }).eq('id', link.id)
         const { count } = await admin.from('job_external_links').select('id', { count: 'exact', head: true })
           .eq('job_id', id).eq('provider', 'sharepoint').in('status', ['candidate', 'linked'])
         if (!count) await admin.from('jobs').update({ documents_sync_status: 'not_linked' }).eq('id', id)
@@ -128,7 +127,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
       // Approve: re-resolve from the stored URL so the job gets a verified drive ID.
       const item = await resolveFolderByUrl(link.external_url)
-      await linkFolder(admin, id, item, `user:${who}`)
+      await linkFolder(admin, id, item, 'admin')
       return NextResponse.json({ ok: true, folder: toFolder(item) })
     }
 
