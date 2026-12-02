@@ -232,7 +232,9 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     if (key === 'time-clock') return '/time-clock'
     if (key === 'vendors')    return '/vendors'
     if (key === 'contacts')   return '/contacts'
-    if (key === 'documents')  return '/documents'
+    // With a job selected, Documents shows only that job's documents (+ its linked OneDrive folder);
+    // with "All Jobs" it opens the company-wide file center.
+    if (key === 'documents')  return effectiveJobId ? `/jobs/${effectiveJobId}/documents` : '/documents'
     if (key === 'templates')  return '/templates'
     // Stay on the remembered job until the user picks another (or "All Jobs")
     if (effectiveJobId) return `/jobs/${effectiveJobId}/${key}`
@@ -251,7 +253,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     if (key === 'time-clock') return pathname.startsWith('/time-clock')
     if (key === 'vendors')    return pathname.startsWith('/vendors')
     if (key === 'contacts')   return pathname.startsWith('/contacts')
-    if (key === 'documents')  return pathname.startsWith('/documents')
+    if (key === 'documents')  return pathname.startsWith('/documents') || (!!urlJobId && pathname.startsWith(`/jobs/${urlJobId}/documents`))
     if (key === 'templates')  return pathname.startsWith('/templates')
     if (effectiveJobId && pathname.startsWith(`/jobs/${effectiveJobId}/${key}`)) return true
     if (!urlJobId) return key !== 'budget' && key !== 'profitability' && !!ALL_JOBS_ROUTES[key] && pathname.startsWith(ALL_JOBS_ROUTES[key])
