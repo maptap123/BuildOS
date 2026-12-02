@@ -165,7 +165,7 @@ export async function listDone(admin: Admin, chatId: string, fromSeq: number, be
 export async function pushChatMessage(
   admin: Admin,
   chat: { id: string; name: string },
-  message: { senderId: string | null; senderName: string; body: string },
+  message: { senderId: string | null; senderName: string; body: string; mentioned?: string[] },
 ) {
   try {
     const { data } = await admin
@@ -174,13 +174,25 @@ export async function pushChatMessage(
       .eq('chat_id', chat.id)
       .eq('muted', false)
       .eq('users.is_active', true)
-    const recipients = (data ?? []).map(r => r.user_id as string).filter(id => id !== message.senderId)
+    const mentioned = (message.mentioned ?? []).filter(id => id !== message.senderId)
+    const recipients = (data ?? []).map(r => r.user_id as string)
+      .filter(id => id !== message.senderId && !mentioned.includes(id))
+    const text = message.body ? message.body.slice(0, 180) : 'Sent a photo'
     await sendPush(admin, recipients, {
       title: `${message.senderName} · ${chat.name}`,
-      body: message.body ? message.body.slice(0, 180) : 'Sent a photo',
+      body: text,
       url: `/chat/${chat.id}`,
       tag: `chat-${chat.id}`,
     })
+    // Being named reaches you even when the chat is muted.
+    if (mentioned.length) {
+      await sendPush(admin, mentioned, {
+        title: `${message.senderName} mentioned you · ${chat.name}`,
+        body: text,
+        url: `/chat/${chat.id}`,
+        tag: `chat-${chat.id}`,
+      })
+    }
   } catch (err) {
     console.error('[team-chat] push failed', err)
   }

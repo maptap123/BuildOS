@@ -5,6 +5,7 @@ import { ArrowLeft, Bot, Check, ImagePlus, Send, Settings, X } from 'lucide-reac
 import { useKeyboardViewport } from '@/hooks/useKeyboardViewport'
 import { shrinkPhoto } from '@/lib/logOutbox'
 import { MAX_BODY, type ChatDetail, type ChatDone, type ChatMessage, type ChatPerson, type ChatReaction, type ReplyRef } from '@/lib/teamChat/types'
+import { mentionHandle, splitMentions } from '@/lib/teamChat/mentions'
 import { ChatSettings } from './ChatSettings'
 import { ProposalCards } from './ProposalCards'
 import { MessageActions, ReactionChips, SwipeToReply } from './MessageActions'
@@ -46,12 +47,14 @@ function dayLabel(iso: string) {
   return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-function Body({ text, mine, done }: { text: string; mine: boolean; done?: boolean }) {
+function Body({ text, mine, done, people }: { text: string; mine: boolean; done?: boolean; people: ChatPerson[] }) {
   return (
     <p className={`whitespace-pre-wrap break-words text-[15px] md:text-sm leading-snug ${done ? 'line-through decoration-2 opacity-60' : ''}`}>
       {text.split(URL_PATTERN).map((part, i) => i % 2
         ? <a key={i} href={part} target="_blank" rel="noreferrer" className={`underline ${mine ? 'text-gold-300' : 'text-navy-600'}`}>{part}</a>
-        : part)}
+        : splitMentions(part, people).map((piece, j) => piece.mention
+          ? <span key={`${i}-${j}`} className={`font-semibold ${mine ? 'text-gold-300' : 'text-navy-600'}`}>{piece.text}</span>
+          : piece.text))}
     </p>
   )
 }
@@ -328,6 +331,32 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
   }
 
   const fixerOn = detail && detail.chat.fixer_mode !== 'off'
+  const members = detail?.members ?? []
+
+  // The @word being typed at the cursor, if any.
+  const [caret, setCaret] = useState(0)
+  const mentionQuery = /(^|\s)@([\w'-]*)$/.exec(draft.slice(0, caret))
+  const query = mentionQuery?.[2].toLowerCase() ?? null
+  const suggestions: { key: string; label: string; insert: string }[] = query === null ? [] : [
+    ...members
+      .filter(p => p.id !== me)
+      .filter(p => p.full_name.toLowerCase().split(/\s+/).some(w => w.startsWith(query)))
+      .map(p => ({ key: p.id, label: p.full_name, insert: mentionHandle(p, members) })),
+    ...(fixerOn && 'fixer'.startsWith(query) ? [{ key: 'fixer', label: 'Fixer', insert: 'Fixer' }] : []),
+  ].slice(0, 6)
+
+  function pickMention(insert: string) {
+    if (!mentionQuery) return
+    const start = caret - mentionQuery[2].length - 1
+    const next = `${draft.slice(0, start)}@${insert} ${draft.slice(caret)}`
+    const pos = start + insert.length + 2
+    updateDraft(next)
+    setCaret(pos)
+    requestAnimationFrame(() => {
+      composer.current?.focus()
+      composer.current?.setSelectionRange(pos, pos)
+    })
+  }
 
   return (
     <div
@@ -401,7 +430,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
                       />
                     </a>
                   )}
-                  {m.body && <Body text={m.body} mine={mine} done={!!mark} />}
+                  {m.body && <Body text={m.body} mine={mine} done={!!mark} people={members} />}
                 </div>
                 </SwipeToReply>
                 <ReactionChips
@@ -434,7 +463,7 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {o.preview && <img src={o.preview} alt="Photo being sent" className="mb-1 max-h-72 w-auto rounded-lg" />}
               {o.reply && <Quote reply={o.reply} mine />}
-              {o.body && <Body text={o.body} mine />}
+              {o.body && <Body text={o.body} mine people={members} />}
             </div>
             {o.failed ? (
               <p className="px-1 py-1 text-xs text-red-600">
@@ -456,6 +485,23 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
       {/* Composer */}
       <div className="shrink-0 border-t border-border bg-white px-2 py-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         {error && <p className="px-1 pb-1 text-xs text-red-600">{error}</p>}
+        {suggestions.length > 0 && (
+          <div className="mb-2 overflow-hidden rounded-lg border border-border bg-white shadow-sm">
+            {suggestions.map(s => (
+              <button
+                key={s.key}
+                type="button"
+                // Keeps the keyboard and cursor in the message box.
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => pickMention(s.insert)}
+                className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm text-navy-900 hover:bg-surface"
+              >
+                {s.key === 'fixer' ? <Bot size={14} className="text-gold-600" /> : <span className="text-gray-400">@</span>}
+                {s.label}
+              </button>
+            ))}
+          </div>
+        )}
         {replyingTo && (
           <div className="mb-2 flex items-start gap-2 rounded-lg border-l-4 border-gold-500 bg-surface py-1.5 pl-2 pr-1">
             <div className="min-w-0 flex-1">
@@ -496,8 +542,14 @@ export function Conversation({ chatId, me, people, onBack, onChanged }: Props) {
           <textarea
             ref={composer}
             value={draft}
-            onChange={e => updateDraft(e.target.value)}
+            onChange={e => { updateDraft(e.target.value); setCaret(e.target.selectionStart) }}
+            onSelect={e => setCaret(e.currentTarget.selectionStart)}
             onKeyDown={e => {
+              if (suggestions.length && (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey))) {
+                e.preventDefault()
+                pickMention(suggestions[0].insert)
+                return
+              }
               // Enter sends with a real keyboard; on phones it makes a new line.
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
                 e.preventDefault()

@@ -1,5 +1,6 @@
 import { after } from 'next/server'
-import { chatMember, presentMessages, pushChatMessage, PHOTO_BUCKET, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
+import { findMentions } from '@/lib/teamChat/mentions'
+import { chatMember, chatMembers, presentMessages, pushChatMessage, PHOTO_BUCKET, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
 import { fixerTrigger } from '@/lib/teamChat/triggers'
 import { MAX_BODY, UUID } from '@/lib/teamChat/types'
 
@@ -81,7 +82,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (jobError) console.error('[team-chat] could not queue Fixer', jobError)
   }
 
-  after(() => pushChatMessage(g.admin, g.chat, { senderId: g.userId, senderName: g.userName, body }))
+  const mentioned = body ? findMentions(body, await chatMembers(g.admin, g.chat.id)).map(p => p.id) : []
+  after(() => pushChatMessage(g.admin, g.chat, { senderId: g.userId, senderName: g.userName, body, mentioned }))
 
   return Response.json((await presentMessages(g.admin, [row]))[0], { status: 201 })
 }
