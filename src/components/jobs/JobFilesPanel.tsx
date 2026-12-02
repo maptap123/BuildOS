@@ -127,6 +127,9 @@ function VisibilityBadge({
 
 export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, bare = false }: Props) {
   const apiBase = apiBaseProp ?? `/api/jobs/${jobId}`
+  // Bare (lead) mode opens subfolders in place; trail is the path below the linked folder.
+  const [trail, setTrail] = useState<{ id: string; name: string }[]>([])
+  const folderId = trail.length ? trail[trail.length - 1].id : null
   const [files, setFiles]         = useState<JobFile[]>([])
   const [linked, setLinked]       = useState(false)
   const [isAdmin, setIsAdmin]     = useState(false)
@@ -146,7 +149,7 @@ export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, b
     setError(null)
     setFileListError(null)
     try {
-      const res = await fetch(`${apiBase}/files`)
+      const res = await fetch(`${apiBase}/files${folderId ? `?folder=${encodeURIComponent(folderId)}` : ''}`)
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? `Error ${res.status}`)
@@ -166,7 +169,7 @@ export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, b
       setLoading(false)
       setRefreshing(false)
     }
-  }, [apiBase])
+  }, [apiBase, folderId])
 
   useEffect(() => { fetchFiles() }, [fetchFiles])
 
@@ -261,6 +264,19 @@ export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, b
               )}
             </div>
           )}
+          {bare && trail.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1 text-xs">
+              <button type="button" onClick={() => setTrail([])} className="text-gold-700 hover:underline">All files</button>
+              {trail.map((t, i) => (
+                <span key={t.id} className="flex items-center gap-1">
+                  <span className="text-gray-300">/</span>
+                  {i === trail.length - 1
+                    ? <span className="font-semibold text-navy-800">{t.name}</span>
+                    : <button type="button" onClick={() => setTrail(trail.slice(0, i + 1))} className="text-gold-700 hover:underline">{t.name}</button>}
+                </span>
+              ))}
+            </div>
+          )}
           {linked && (
             files.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-6 text-gray-400 text-sm gap-2">
@@ -279,6 +295,7 @@ export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, b
                           file={f}
                           apiBase={apiBase}
                           hideVisibility={bare}
+                          onOpenFolder={bare ? (() => setTrail(t => [...t, { id: f.id, name: f.name }])) : undefined}
                           isAdmin={isAdmin}
                           updatingId={updating}
                           onVisibilityChange={updateVisibility}
@@ -413,6 +430,7 @@ function FileRow({
   file,
   apiBase,
   hideVisibility,
+  onOpenFolder,
   isAdmin,
   updatingId,
   onVisibilityChange,
@@ -420,6 +438,8 @@ function FileRow({
   file: JobFile
   apiBase: string
   hideVisibility: boolean
+  /** When set, clicking a folder calls this instead of opening it in OneDrive. */
+  onOpenFolder?: () => void
   isAdmin: boolean
   updatingId: string | null
   onVisibilityChange: (id: string, v: Visibility) => void
@@ -437,6 +457,11 @@ function FileRow({
       }
 
       <div className="flex-1 min-w-0">
+        {file.isFolder && onOpenFolder ? (
+          <button type="button" onClick={onOpenFolder} className="text-sm font-medium text-navy-800 hover:text-gold-600 truncate block max-w-full text-left transition-colors" title="Open folder">
+            {file.name}
+          </button>
+        ) : (
         <a
           href={downloadHref}
           target="_blank"
@@ -446,6 +471,7 @@ function FileRow({
         >
           {file.name}
         </a>
+        )}
         {(file.size || file.lastModified) && (
           <p className="text-[11px] text-gray-400">
             {[formatBytes(file.size), formatDate(file.lastModified)].filter(Boolean).join(' · ')}

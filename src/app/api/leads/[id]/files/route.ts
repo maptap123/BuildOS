@@ -3,15 +3,18 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import {
-  listSharePointFolderContents,
-  listSharePointFolderContentsByUrl,
+  listFolderWithinRoot,
+  resolveFolderByUrl,
   type SPDriveItem,
 } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
 
 type Params = { params: Promise<{ id: string }> }
 
-/** Files in the lead's linked SharePoint/OneDrive folder. Same response shape as the job files endpoint. */
-export async function GET(_req: Request, { params }: Params) {
+/**
+ * Files in the lead's linked SharePoint/OneDrive folder; ?folder={itemId} opens a subfolder
+ * (only if it sits inside the linked folder). Same response shape as the job files endpoint.
+ */
+export async function GET(req: Request, { params }: Params) {
   const { id } = await params
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -36,14 +39,21 @@ export async function GET(_req: Request, { params }: Params) {
     return NextResponse.json({ linked: false, files: [], syncStatus: 'not_linked', ...meta })
   }
 
+  const folder = new URL(req.url).searchParams.get('folder')
   let items: SPDriveItem[] | null = null
+  let currentFolderId: string | null = null
   let fileListError: string | null = null
-  if (lead.sharepoint_drive_item_id) {
-    try { items = await listSharePointFolderContents(lead.sharepoint_drive_item_id as string) } catch { /* fall back to the URL */ }
-  }
-  if (!items) {
-    try { items = (await listSharePointFolderContentsByUrl(lead.sharepoint_folder_url as string)).items }
-    catch (e) { fileListError = e instanceof Error ? e.message : 'SharePoint fetch failed' }
+  try {
+    let root = lead.sharepoint_drive_item_id as string | null
+    if (!root) {
+      const item = await resolveFolderByUrl(lead.sharepoint_folder_url as string)
+      root = `${item.parentReference?.driveId}!${item.id}`
+    }
+    const listed = await listFolderWithinRoot(root, folder)
+    items = listed.items
+    currentFolderId = listed.folderId
+  } catch (e) {
+    fileListError = e instanceof Error ? e.message : 'SharePoint fetch failed'
   }
   if (!items) {
     return NextResponse.json({ linked: false, files: [], syncStatus: 'linked', fileListError, ...meta })
@@ -60,5 +70,5 @@ export async function GET(_req: Request, { params }: Params) {
     lastModified: item.lastModifiedDateTime ?? null,
     visibility: 'all' as const,
   }))
-  return NextResponse.json({ linked: true, files, syncStatus: 'linked', ...meta })
+  return NextResponse.json({ linked: true, files, folderId: currentFolderId, syncStatus: 'linked', ...meta })
 }

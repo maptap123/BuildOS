@@ -212,6 +212,51 @@ export async function listSharePointFolderContents(
   return items
 }
 
+/** One drive item by composite parts, with the fields needed to compute its path. */
+export async function getDriveItem(driveId: string, itemId: string): Promise<SPDriveItem> {
+  const res = await graphFetch(`/drives/${driveId}/items/${itemId}?$select=id,name,webUrl,size,file,folder,parentReference,lastModifiedDateTime`)
+  if (!res.ok) throw new Error(`SharePoint item lookup failed (${res.status})`)
+  return (await res.json()) as SPDriveItem
+}
+
+function splitComposite(compositeId: string) {
+  const sep = compositeId.lastIndexOf('!')
+  if (sep === -1) throw new Error('Folder ID has no driveId (missing "!")')
+  return { driveId: compositeId.slice(0, sep), itemId: compositeId.slice(sep + 1) }
+}
+
+function fullPathOf(item: SPDriveItem) {
+  return `${item.parentReference?.path ?? ''}/${item.name}`
+}
+
+/**
+ * Lists the linked folder, or one of its subfolders. A subfolder is only allowed if it really sits
+ * inside the linked root (checked against SharePoint's own paths), so a caller can't read elsewhere.
+ */
+export async function listFolderWithinRoot(rootComposite: string, folderId?: string | null): Promise<{ items: SPDriveItem[]; folderId: string }> {
+  const root = splitComposite(rootComposite)
+  if (!folderId || folderId === root.itemId) {
+    return { items: await listSharePointFolderContents(rootComposite), folderId: root.itemId }
+  }
+  if (!/^[A-Za-z0-9_\-=.$!]+$/.test(folderId)) throw new Error('Invalid folder')
+  const [rootItem, target] = await Promise.all([getDriveItem(root.driveId, root.itemId), getDriveItem(root.driveId, folderId)])
+  const rootPath = fullPathOf(rootItem)
+  const targetPath = fullPathOf(target)
+  if (!target.folder || !(targetPath === rootPath || targetPath.startsWith(rootPath + '/'))) {
+    throw new Error('That folder is not inside the linked folder')
+  }
+  return { items: await listSharePointFolderContents(`${root.driveId}!${folderId}`), folderId }
+}
+
+/** True if the file really lives somewhere inside the linked root folder. */
+export async function isItemInsideRoot(rootComposite: string, itemId: string): Promise<{ ok: boolean; driveId: string }> {
+  const root = splitComposite(rootComposite)
+  const [rootItem, item] = await Promise.all([getDriveItem(root.driveId, root.itemId), getDriveItem(root.driveId, itemId)])
+  const rootPath = fullPathOf(rootItem)
+  const parent = item.parentReference?.path ?? ''
+  return { ok: !item.folder && (parent === rootPath || parent.startsWith(rootPath + '/')), driveId: root.driveId }
+}
+
 /**
  * Fetches a SharePoint file's raw bytes via the Graph /content endpoint.
  * @microsoft.graph.downloadUrl is only available for personal OneDrive, not SharePoint;
