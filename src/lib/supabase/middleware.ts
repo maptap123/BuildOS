@@ -33,6 +33,7 @@ export async function updateSession(request: NextRequest) {
   const isPublicRoute =
     path.startsWith('/co/') ||
     path.startsWith('/proposals/') ||
+    path.startsWith('/p/') || // customer proposal pages (token-authenticated)
     path.startsWith('/appt/') ||
     path.startsWith('/selections/') ||
     path.startsWith('/auth/') ||

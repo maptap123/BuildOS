@@ -805,6 +805,7 @@ export type NotificationType =
   | 'task_assigned'
   | 'task_blocked'
   | 'log_missing'
+  | 'proposal_page_comment'
 
 export interface Notification {
   id: string

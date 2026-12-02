@@ -17,6 +17,7 @@ export type NotificationType =
   | 'schedule_declined'
   | 'schedule_question'
   | 'qb_change_pending'
+  | 'proposal_page_comment'
 
 /**
  * Types that get a text as well as the in-app bell: something is stuck and the

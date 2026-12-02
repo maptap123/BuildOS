@@ -34,6 +34,7 @@ import { createClient } from '@/lib/supabase/client'
 import { AddLeadModal } from './AddLeadModal'
 import { AddressDialog } from '@/components/ui/AddressDialog'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
+import { ProposalPagesCard } from '@/components/leads/ProposalPagesCard'
 import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import type {
@@ -630,6 +631,9 @@ export function LeadDetailClient({
               <p className="text-sm text-gray-400 italic">No folder linked. Link the SharePoint folder for this lead; it carries over to the job when you convert.</p>
             )}
           </div>
+
+          {/* Proposal pages */}
+          <ProposalPagesCard leadId={lead.id} canEdit={permissions.can_edit} />
 
           {/* Attachments */}
           <div className={card}>
