@@ -139,6 +139,12 @@ export async function GET(req: Request) {
       throw new Error(why?.reason instanceof Error ? why.reason.message : 'Search failed')
     }
 
+    if (params.get('debug')) {
+      return NextResponse.json({
+        queries,
+        statuses: settled.map(r => r.status === 'fulfilled' ? { hits: r.value.length, folders: r.value.filter(h => h.resource.folder).length, sample: r.value.slice(0, 3).map(h => `${h.resource.name} | folder=${!!h.resource.folder}`) } : { error: String(r.reason).slice(0, 300) }),
+      })
+    }
     const seen = new Map<string, { score: number; folder: ReturnType<typeof toFolder> }>()
     for (const r of ok) for (const h of r.value) {
       if (!h.resource.folder || seen.has(h.resource.id)) continue
