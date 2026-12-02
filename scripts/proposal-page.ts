@@ -126,10 +126,12 @@ async function main() {
   if (cmd === 'comments') {
     const page = await findPage(a)
     const { data } = await sb.from('proposal_page_comments').select('*').eq('page_id', page.id).order('created_at')
+    const photos = (c: { attachments?: string[] | null }) =>
+      (c.attachments ?? []).map(p => `\n       photo: ${sb.storage.from('proposal-assets').getPublicUrl(p).data.publicUrl}`).join('')
     const roots = (data ?? []).filter(c => !c.parent_id)
     roots.forEach((c, i) => {
-      console.log(`#${i + 1}${c.resolved ? ' (resolved)' : ''} ${c.author_name}${c.is_staff ? ' [JDC]' : ''}: ${c.body}   @ ${c.anchor_path ?? '?'}`)
-      for (const r of (data ?? []).filter(x => x.parent_id === c.id)) console.log(`     ↳ ${r.author_name}${r.is_staff ? ' [JDC]' : ''}: ${r.body}`)
+      console.log(`#${i + 1}${c.resolved ? ' (resolved)' : ''} ${c.author_name}${c.is_staff ? ' [JDC]' : ''}: ${c.body}   @ ${c.anchor_path ?? '?'}${photos(c)}`)
+      for (const r of (data ?? []).filter(x => x.parent_id === c.id)) console.log(`     ↳ ${r.author_name}${r.is_staff ? ' [JDC]' : ''}: ${r.body}${photos(r)}`)
     })
     if (!roots.length) console.log('No comments yet.')
     return

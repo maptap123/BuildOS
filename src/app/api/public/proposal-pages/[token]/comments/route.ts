@@ -9,6 +9,8 @@ import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ token: string }> }
 
+const BUCKET = 'proposal-assets'
+
 function clean(value: unknown, max: number): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : ''
 }
@@ -38,11 +40,15 @@ export async function GET(_req: Request, { params }: Params) {
 
   const { data, error } = await admin
     .from('proposal_page_comments')
-    .select('id, parent_id, author_name, is_staff, body, anchor_path, anchor_x, anchor_y, page_x, page_y, resolved, created_at')
+    .select('id, parent_id, author_name, is_staff, body, anchor_path, anchor_x, anchor_y, page_x, page_y, resolved, created_at, attachments')
     .eq('page_id', page.id)
     .order('created_at', { ascending: true })
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json({ comments: data ?? [] })
+  const comments = (data ?? []).map(c => ({
+    ...c,
+    attachments: ((c.attachments as string[] | null) ?? []).map(p => admin.storage.from(BUCKET).getPublicUrl(p).data.publicUrl),
+  }))
+  return NextResponse.json({ comments })
 }
 
 export async function POST(request: Request, { params }: Params) {
@@ -59,7 +65,14 @@ export async function POST(request: Request, { params }: Params) {
 
   const text = clean(body.body, 2000)
   const authorName = staff ? staff.name : clean(body.author_name, 80)
-  if (!text) return NextResponse.json({ error: 'Write a comment first.' }, { status: 400 })
+
+  // Photos were uploaded separately; accept only paths inside this page's own comment folder.
+  const pathRe = new RegExp(`^comments/${page.id}/[0-9a-f-]{36}\\.(jpg|png|gif|webp)$`)
+  const attachments = (Array.isArray(body.attachments) ? body.attachments : [])
+    .filter((p): p is string => typeof p === 'string' && pathRe.test(p))
+    .slice(0, 3)
+
+  if (!text && attachments.length === 0) return NextResponse.json({ error: 'Write a comment first.' }, { status: 400 })
   if (!authorName) return NextResponse.json({ error: 'Please add your name.' }, { status: 400 })
 
   // A reply inherits its thread; only a root comment carries a position.
@@ -81,6 +94,7 @@ export async function POST(request: Request, { params }: Params) {
     author_name: authorName,
     is_staff: Boolean(staff),
     body: text,
+    attachments,
     anchor_path: parentId || !/^[\d.]*$/.test(anchorPath) ? null : anchorPath,
     anchor_x: parentId ? null : num(body.anchor_x, 0, 1),
     anchor_y: parentId ? null : num(body.anchor_y, 0, 1),
@@ -105,7 +119,7 @@ export async function POST(request: Request, { params }: Params) {
       userIds: targets,
       type: 'proposal_page_comment',
       title: `${authorName} commented on “${page.name}”`,
-      body: text.slice(0, 200),
+      body: (text || '').slice(0, 200) + (attachments.length ? `${text ? ' ' : ''}(+${attachments.length} photo${attachments.length > 1 ? 's' : ''})` : ''),
       link: `/leads/${page.lead_id}`,
     })
   }
@@ -137,7 +151,17 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!page || !staff) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   const id = new URL(request.url).searchParams.get('id')
-  if (!id) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Invalid request' }, { status: 400 })
+
+  // Remove the photos of this comment and (for a thread) its replies along with the rows.
+  const { data: doomed } = await admin
+    .from('proposal_page_comments')
+    .select('attachments')
+    .eq('page_id', page.id)
+    .or(`id.eq.${id},parent_id.eq.${id}`)
+  const files = (doomed ?? []).flatMap(r => (r.attachments as string[] | null) ?? [])
+  if (files.length) await admin.storage.from(BUCKET).remove(files)
+
   const { error } = await admin.from('proposal_page_comments').delete().eq('id', id).eq('page_id', page.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

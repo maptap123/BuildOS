@@ -41,6 +41,14 @@ export const COMMENT_LAYER_JS = String.raw`
     '.pp-tag{background:#14213d;color:#fff;border-radius:4px;padding:0 5px;font-size:10px;margin-left:4px}',
     '.pp-body{white-space:pre-wrap;word-break:break-word;margin-top:2px}',
     '.pp-err{color:#b91c1c;font-size:12px;margin-top:6px}',
+    '.pp-thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
+    '.pp-thumb{position:relative;width:64px;height:64px;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb;background:#f3f4f6}',
+    '.pp-thumb img{width:100%;height:100%;object-fit:cover;display:block}',
+    '.pp-thumb button{position:absolute;top:2px;right:2px;width:20px;height:20px;border:0;border-radius:50%;background:rgba(20,33,61,.85);color:#fff;font:700 13px/20px system-ui,sans-serif;cursor:pointer;padding:0}',
+    '.pp-thumb.pp-busy:after{content:"...";position:absolute;inset:0;background:rgba(255,255,255,.7);text-align:center;font:700 18px/64px system-ui,sans-serif}',
+    '.pp-photos{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}',
+    '.pp-photos a{display:block;width:96px;height:96px;border-radius:8px;overflow:hidden;border:1px solid #e5e7eb}',
+    '.pp-photos img{width:100%;height:100%;object-fit:cover;display:block}',
     'body.pp-mode,body.pp-mode *{cursor:crosshair!important}',
     '@media print{#pp-pins,#pp-ui{display:none!important}}'
   ].join('');
@@ -169,15 +177,93 @@ export const COMMENT_LAYER_JS = String.raw`
   }
   function remember(name) { try { localStorage.setItem('pp-name', name); } catch (e) {} }
 
+  // Photos are shrunk in the browser (max 1600px, JPEG) so a phone picture is a few hundred KB.
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.naturalWidth * s));
+        c.height = Math.max(1, Math.round(img.naturalHeight * s));
+        var g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { b ? resolve(b) : reject(new Error('Could not read that photo.')); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        reject(new Error('That photo type is not supported. Try a JPG or PNG.'));
+      };
+      img.src = url;
+    });
+  }
+  function uploadPhoto(file) {
+    return shrink(file).then(function (blob) {
+      var fd = new FormData();
+      fd.append('file', blob, 'photo.jpg');
+      return fetch(API + '/upload', { method: 'POST', body: fd }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok) throw new Error(j.error || 'Upload failed');
+          return j;
+        });
+      });
+    });
+  }
+  function photosOf(m) {
+    if (!m.attachments || !m.attachments.length) return null;
+    var wrap = h('div', 'pp-photos');
+    m.attachments.forEach(function (u) {
+      var a = h('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener';
+      var im = h('img'); im.src = u; im.alt = 'Attached photo'; im.loading = 'lazy';
+      a.appendChild(im); wrap.appendChild(a);
+    });
+    return wrap;
+  }
+
   function form(placeholder, label, onSend, onCancel) {
     var wrap = h('div');
     var name = nameField();
     if (name) wrap.appendChild(name);
     var ta = h('textarea'); ta.placeholder = placeholder; ta.maxLength = 2000;
     wrap.appendChild(ta);
+    var photos = [], pending = 0;
+    var thumbs = h('div', 'pp-thumbs'); thumbs.style.display = 'none';
+    wrap.appendChild(thumbs);
     var err = h('div', 'pp-err'); err.style.display = 'none';
     wrap.appendChild(err);
     var row = h('div', 'pp-row');
+    var file = h('input'); file.type = 'file'; file.accept = 'image/*'; file.style.display = 'none';
+    var attach = h('button', 'pp-btn pp-ghost', 'Add photo'); attach.type = 'button';
+    attach.style.marginRight = 'auto';
+    attach.addEventListener('click', function () { file.click(); });
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0];
+      file.value = '';
+      if (!f) return;
+      if (photos.length + pending >= 3) { err.textContent = 'You can attach up to 3 photos.'; err.style.display = 'block'; return; }
+      err.style.display = 'none';
+      var box = h('div', 'pp-thumb pp-busy'); thumbs.style.display = 'flex'; thumbs.appendChild(box);
+      pending++; send.disabled = true;
+      uploadPhoto(f).then(function (j) {
+        pending--; box.className = 'pp-thumb';
+        var im = h('img'); im.src = j.url; box.appendChild(im);
+        var x = h('button', '', 'x'); x.type = 'button'; x.title = 'Remove';
+        var entry = j.path; photos.push(entry);
+        x.addEventListener('click', function () {
+          photos = photos.filter(function (p) { return p !== entry; }); box.remove();
+          if (!photos.length && !pending) thumbs.style.display = 'none';
+        });
+        box.appendChild(x);
+      }).catch(function (e) {
+        pending--; box.remove();
+        if (!photos.length && !pending) thumbs.style.display = 'none';
+        err.textContent = e.message; err.style.display = 'block';
+      }).then(function () { if (!pending) send.disabled = false; });
+    });
+    row.appendChild(file); row.appendChild(attach);
     if (onCancel) {
       var cancel = h('button', 'pp-btn pp-ghost', 'Cancel'); cancel.type = 'button';
       cancel.addEventListener('click', onCancel); row.appendChild(cancel);
@@ -188,10 +274,10 @@ export const COMMENT_LAYER_JS = String.raw`
       var nm = name ? name.value.trim() : '';
       err.style.display = 'none';
       if (name && !nm) { err.textContent = 'Please add your name.'; err.style.display = 'block'; return; }
-      if (!text) { err.textContent = 'Write a comment first.'; err.style.display = 'block'; return; }
+      if (!text && !photos.length) { err.textContent = 'Write a comment first.'; err.style.display = 'block'; return; }
       if (name) remember(nm);
       send.disabled = true;
-      onSend(nm, text).catch(function (e) {
+      onSend(nm, text, photos.slice()).catch(function (e) {
         send.disabled = false; err.textContent = e.message; err.style.display = 'block';
       });
     });
@@ -204,8 +290,8 @@ export const COMMENT_LAYER_JS = String.raw`
     closePop();
     var pop = h('div', 'pp-pop');
     pop.appendChild(h('div', 'pp-meta', 'New comment'));
-    pop.appendChild(form('What would you like to say about this spot?', 'Post', function (nm, text) {
-      var body = { author_name: nm, body: text };
+    pop.appendChild(form('What would you like to say about this spot?', 'Post', function (nm, text, photos) {
+      var body = { author_name: nm, body: text, attachments: photos };
       for (var k in anchor) body[k] = anchor[k];
       return api('POST', API, body).then(function () { closePop(); return load(); });
     }, closePop));
@@ -225,11 +311,13 @@ export const COMMENT_LAYER_JS = String.raw`
       meta.appendChild(h('b', '', m.author_name));
       if (m.is_staff) meta.appendChild(h('span', 'pp-tag', 'JDC'));
       meta.appendChild(document.createTextNode('  ' + when(m.created_at)));
-      box.appendChild(meta); box.appendChild(h('div', 'pp-body', m.body));
+      box.appendChild(meta);
+      if (m.body) box.appendChild(h('div', 'pp-body', m.body));
+      var ph = photosOf(m); if (ph) box.appendChild(ph);
       pop.appendChild(box);
     });
-    pop.appendChild(form('Reply…', 'Reply', function (nm, text) {
-      return api('POST', API, { author_name: nm, body: text, parent_id: id }).then(function () {
+    pop.appendChild(form('Reply…', 'Reply', function (nm, text, photos) {
+      return api('POST', API, { author_name: nm, body: text, attachments: photos, parent_id: id }).then(function () {
         return load().then(function () { openThread(id); });
       });
     }, null));
