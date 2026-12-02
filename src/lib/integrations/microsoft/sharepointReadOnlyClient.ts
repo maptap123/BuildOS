@@ -129,6 +129,16 @@ export async function listSharePointFolderContentsByUrl(
   return { items, compositeId }
 }
 
+/** The root folder of the company SharePoint site's document library (SHAREPOINT_SITE_URL). */
+export async function getSiteRootFolder(): Promise<SPDriveItem> {
+  const siteUrl = process.env.SHAREPOINT_SITE_URL
+  if (!siteUrl) throw new Error('SHAREPOINT_SITE_URL is not configured')
+  const u = new URL(siteUrl)
+  const res = await graphFetch(`/sites/${u.hostname}:${u.pathname.replace(/\/$/, '')}:/drive/root?$select=id,name,webUrl,folder,parentReference`)
+  if (!res.ok) throw new Error(`Cannot open the SharePoint site (${res.status}): ${await res.text()}`)
+  return (await res.json()) as SPDriveItem
+}
+
 /**
  * Resolve any SharePoint / OneDrive folder URL (including "Copy link" sharing URLs)
  * to its drive item. Throws if the URL is not a folder or the app cannot read it.

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 type Folder = { id: string; name: string; web_url: string; path: string }
+type Crumb = { composite: string; name: string }
 export type SPCandidate = { id: string; display_name: string; external_url: string | null; external_path?: string | null }
 
 /** Link a job to a SharePoint / OneDrive folder: review auto-match candidates, search, or paste a link. */
@@ -15,6 +16,9 @@ export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }:
   const endpoint = `/api/jobs/${jobId}/connected-systems/sharepoint`
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Folder[] | null>(null)
+  const [trail, setTrail] = useState<Crumb[] | null>(null)
+  const [kids, setKids] = useState<(Folder & { composite: string })[] | null>(null)
+  const [filter, setFilter] = useState('')
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -30,6 +34,18 @@ export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }:
       if (!res.ok) throw new Error(json.error ?? 'Could not save.')
       onDone()
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not save.') }
+    finally { setBusy(false) }
+  }
+
+  async function openFolder(next: Crumb[]) {
+    const target = next[next.length - 1]
+    setBusy(true); setError(null); setFilter('')
+    try {
+      const res = await fetch(`${endpoint}?browse=${encodeURIComponent(target.composite)}&name=${encodeURIComponent(target.name)}`, { cache: 'no-store' })
+      const json = await res.json()
+      if (!res.ok) throw new Error(json.error ?? 'Could not open folder.')
+      setTrail(next); setKids(json.folders ?? [])
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not open folder.') }
     finally { setBusy(false) }
   }
 
@@ -79,6 +95,39 @@ export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }:
             ))}
           </section>
         )}
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Browse folders</h3>
+          {!trail && <button type="button" disabled={busy} onClick={() => void openFolder([{ composite: 'root', name: 'Documents' }])} className={btn}>Browse job folders</button>}
+          {trail && (
+            <div className="border rounded-lg overflow-hidden">
+              <div className="bg-gray-50 px-3 py-2 text-xs flex flex-wrap items-center gap-1">
+                {trail.map((t, i) => (
+                  <span key={t.composite} className="flex items-center gap-1">
+                    {i > 0 && <span className="text-gray-400">/</span>}
+                    {i === trail.length - 1
+                      ? <span className="font-semibold">{t.name}</span>
+                      : <button type="button" disabled={busy} className="underline" onClick={() => void openFolder(trail.slice(0, i + 1))}>{t.name}</button>}
+                  </span>
+                ))}
+                <button type="button" className="ml-auto text-gray-500 underline" onClick={() => { setTrail(null); setKids(null) }}>Close browser</button>
+              </div>
+              <div className="px-3 pt-2">
+                <input className={field} placeholder="Filter this list…" value={filter} onChange={e => setFilter(e.target.value)} />
+              </div>
+              <div className="max-h-64 overflow-auto p-2 space-y-1">
+                {busy && !kids && <p className="text-sm text-gray-500 px-1">Loading…</p>}
+                {kids && !kids.length && <p className="text-sm text-gray-500 px-1">No subfolders here.</p>}
+                {kids?.filter(k => k.name.toLowerCase().includes(filter.trim().toLowerCase())).map(k => (
+                  <div key={k.id} className="flex items-center justify-between gap-2 rounded px-2 py-1.5 hover:bg-gray-50">
+                    <button type="button" disabled={busy} onClick={() => void openFolder([...trail, { composite: k.composite, name: k.name }])} className="text-sm text-left truncate min-w-0 flex-1" title="Open this folder">📁 {k.name}</button>
+                    <button type="button" disabled={busy} onClick={() => post({ action: 'select', url: k.web_url })} className={`${btn} shrink-0`}>Select</button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
 
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Search folders</h3>

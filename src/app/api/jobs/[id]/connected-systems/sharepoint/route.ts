@@ -3,6 +3,8 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   searchSharePointDriveItems,
+  listSharePointFolderChildren,
+  getSiteRootFolder,
   resolveFolderByUrl,
   type SPDriveItem,
 } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
@@ -75,7 +77,37 @@ export async function GET(req: Request) {
   const auth = await authorize(admin)
   if (auth.error) return auth.error
 
-  const q = new URL(req.url).searchParams.get('search')?.trim() ?? ''
+  const params = new URL(req.url).searchParams
+
+  // Browse mode: ?browse=root or ?browse={driveId}!{itemId} → that folder's subfolders.
+  const browse = params.get('browse')
+  if (browse) {
+    try {
+      let driveId: string, folderId: string, name = 'Documents'
+      if (browse === 'root') {
+        const root = await getSiteRootFolder()
+        driveId = root.parentReference?.driveId ?? ''
+        folderId = root.id
+      } else {
+        if (!/^[A-Za-z0-9!_\-=.$]+$/.test(browse) || !browse.includes('!')) {
+          return NextResponse.json({ error: 'Invalid folder' }, { status: 400 })
+        }
+        const sep = browse.lastIndexOf('!')
+        driveId = browse.slice(0, sep); folderId = browse.slice(sep + 1)
+        name = params.get('name') ?? ''
+      }
+      if (!driveId) throw new Error('Could not determine the document library.')
+      const kids = await listSharePointFolderChildren(driveId, folderId, true)
+      const folders = kids
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
+        .map(k => ({ ...toFolder(k), composite: `${driveId}!${k.id}` }))
+      return NextResponse.json({ current: { composite: `${driveId}!${folderId}`, name }, folders })
+    } catch (e) {
+      return NextResponse.json({ error: e instanceof Error ? e.message : 'Could not open folder' }, { status: 502 })
+    }
+  }
+
+  const q = params.get('search')?.trim() ?? ''
   if (q.length < 2) return NextResponse.json({ folders: [] })
   try {
     // Graph search treats "-" as NOT and punctuation as noise, so normalize to plain words.
