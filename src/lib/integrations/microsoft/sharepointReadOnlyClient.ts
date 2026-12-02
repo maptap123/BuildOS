@@ -130,6 +130,26 @@ export async function listSharePointFolderContentsByUrl(
 }
 
 /**
+ * Resolve any SharePoint / OneDrive folder URL (including "Copy link" sharing URLs)
+ * to its drive item. Throws if the URL is not a folder or the app cannot read it.
+ */
+export async function resolveFolderByUrl(webUrl: string): Promise<SPDriveItem> {
+  const b64 = Buffer.from(webUrl, 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '')
+  const res = await graphFetch(`/shares/u!${b64}/driveItem?$select=id,name,webUrl,folder,parentReference`)
+  if (!res.ok) {
+    throw new Error(`Could not open that link (${res.status}). It may be private to someone else's OneDrive, or not a valid link.`)
+  }
+  const item = (await res.json()) as SPDriveItem
+  if (!item.folder) throw new Error('That link is a file, not a folder.')
+  if (!item.parentReference?.driveId) throw new Error('Link resolved without a drive ID — check app permissions.')
+  return item
+}
+
+/**
  * List all files (and optionally folders) in a SharePoint folder, with pagination.
  * Parses a composite driveItemId in the form "{driveId}!{itemId}" as stored in jobs.sharepoint_drive_item_id.
  */

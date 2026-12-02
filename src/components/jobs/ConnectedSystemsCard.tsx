@@ -4,9 +4,11 @@ import { useState, useEffect, useCallback } from 'react'
 import { ExternalLink as ExternalLinkIcon, RefreshCw, CheckCircle, AlertCircle, Clock, Link2 } from 'lucide-react'
 
 import { QuickBooksProjectSetup } from './QuickBooksProjectSetup'
+import { SharePointFolderSetup } from './SharePointFolderSetup'
 
 interface JobExternalLink {
   id: string
+  external_path?: string | null
   provider: string
   display_name: string
   external_url: string | null
@@ -65,6 +67,7 @@ function ProviderBadge({ status, count }: { status: string; count: number }) {
 
 export function ConnectedSystemsCard({ jobId }: Props) {
   const [setup, setSetup] = useState(false)
+  const [spSetup, setSpSetup] = useState(false)
   const [data, setData] = useState<ConnectedSystemsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [matching, setMatching] = useState(false)
@@ -195,12 +198,23 @@ export function ConnectedSystemsCard({ jobId }: Props) {
           </div>
         )}
 
-        {spLinks.filter(l => l.status === 'candidate').length > 0 && (
-          <div className="pl-[34px]">
+        <div className="pl-[34px] space-y-1">
+          {spLinks.filter(l => l.status === 'candidate').length > 0 && (
             <p className="text-xs text-amber-600">
-              {spLinks.filter(l => l.status === 'candidate').length} candidate match(es) — admin review needed
+              {spLinks.filter(l => l.status === 'candidate').length} possible match(es) to review
             </p>
-          </div>
+          )}
+          <button type="button" onClick={() => setSpSetup(true)} className="text-sm text-gold-700 underline">
+            {folderUrl ? 'Change folder' : spLinks.some(l => l.status === 'candidate') ? 'Review matches / link folder' : 'Link a folder'}
+          </button>
+        </div>
+        {spSetup && (
+          <SharePointFolderSetup
+            jobId={jobId}
+            currentUrl={folderUrl}
+            candidates={spLinks.filter(l => l.status === 'candidate')}
+            onDone={() => { setSpSetup(false); void fetchData() }}
+          />
         )}
       </div>
 
