@@ -52,8 +52,10 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (auth.error) return auth.error
   const { admin } = auth
 
-  const { data: assets } = await admin.from('proposal_page_assets').select('storage_path').eq('page_id', id)
-  if (assets?.length) await admin.storage.from('proposal-assets').remove(assets.map(a => a.storage_path))
+  const { data: assets } = await admin.from('proposal_page_assets').select('bucket, storage_path').eq('page_id', id)
+  for (const bucket of new Set((assets ?? []).map(a => a.bucket as string))) {
+    await admin.storage.from(bucket).remove((assets ?? []).filter(a => a.bucket === bucket).map(a => a.storage_path))
+  }
 
   const { error } = await admin.from('proposal_pages').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })

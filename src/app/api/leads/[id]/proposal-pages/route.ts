@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   const { data: pages, error } = await admin
     .from('proposal_pages')
-    .select('id, name, brief, price_mode, price_note, estimate_id, status, public_token, view_count, last_viewed_at, created_at, updated_at, html')
+    .select('id, name, brief, price_mode, price_note, estimate_id, status, public_token, view_count, last_viewed_at, created_at, updated_at, html, sharepoint_folder_url, sharepoint_folder_path')
     .eq('lead_id', id)
     .order('sort_order')
     .order('created_at')
@@ -33,7 +33,7 @@ export async function GET(_req: Request, { params }: Params) {
   const ids = (pages ?? []).map(p => p.id)
   const [{ data: assets }, { data: comments }, { data: estimates }] = await Promise.all([
     ids.length
-      ? admin.from('proposal_page_assets').select('id, page_id, storage_path, file_name, mime_type, size_bytes, caption, sort_order').in('page_id', ids).order('sort_order').order('created_at')
+      ? admin.from('proposal_page_assets').select('id, page_id, bucket, storage_path, file_name, mime_type, size_bytes, caption, sort_order').in('page_id', ids).order('sort_order').order('created_at')
       : Promise.resolve({ data: [] }),
     ids.length
       ? admin.from('proposal_page_comments').select('page_id, parent_id, resolved').in('page_id', ids)
@@ -54,7 +54,8 @@ export async function GET(_req: Request, { params }: Params) {
           .filter(a => a.page_id === p.id)
           .map(a => ({
             ...a,
-            url: admin.storage.from('proposal-assets').getPublicUrl(a.storage_path).data.publicUrl,
+            // Info documents (private bucket) have no public URL — the editor lists them by name.
+            url: a.bucket === 'proposal-assets' ? admin.storage.from('proposal-assets').getPublicUrl(a.storage_path).data.publicUrl : null,
           })),
       }
     }),

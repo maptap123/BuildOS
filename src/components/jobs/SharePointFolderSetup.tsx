@@ -7,12 +7,14 @@ type Crumb = { composite: string; name: string }
 export type SPCandidate = { id: string; display_name: string; external_url: string | null; external_path?: string | null }
 
 /** Link a job to a SharePoint / OneDrive folder: review auto-match candidates, search, or paste a link. */
-export function SharePointFolderSetup({ endpoint, title = 'Link job folder', currentUrl, candidates = [], onDone }: {
+export function SharePointFolderSetup({ endpoint, title = 'Link job folder', currentUrl, candidates = [], startAt = 'root', onDone }: {
   /** API route that serves GET browse/search and POST link/unlink for this record. */
   endpoint: string
   title?: string
   currentUrl: string | null
   candidates?: SPCandidate[]
+  /** 'lead' opens the browser inside the lead's linked job folder (the endpoint resolves it); default is the jobs root. */
+  startAt?: 'root' | 'lead'
   onDone: () => void
 }) {
   const [search, setSearch] = useState('')
@@ -45,7 +47,7 @@ export function SharePointFolderSetup({ endpoint, title = 'Link job folder', cur
       const res = await fetch(`${endpoint}?browse=${encodeURIComponent(target.composite)}&name=${encodeURIComponent(target.name)}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Could not open folder.')
-      const resolved = target.composite === 'root' && json.current ? [{ composite: json.current.composite as string, name: json.current.name as string }] : next
+      const resolved = !target.composite.includes('!') && json.current ? [{ composite: json.current.composite as string, name: json.current.name as string }] : next
       setTrail(resolved); setKids(json.folders ?? [])
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not open folder.') }
     finally { setBusy(false) }
@@ -100,7 +102,7 @@ export function SharePointFolderSetup({ endpoint, title = 'Link job folder', cur
 
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Browse folders</h3>
-          {!trail && <button type="button" disabled={busy} onClick={() => void openFolder([{ composite: 'root', name: 'Documents' }])} className={btn}>Browse job folders</button>}
+          {!trail && <button type="button" disabled={busy} onClick={() => void openFolder([{ composite: startAt, name: 'Documents' }])} className={btn}>{startAt === 'lead' ? 'Browse inside the job folder' : 'Browse job folders'}</button>}
           {trail && (
             <div className="border rounded-lg overflow-hidden">
               <div className="bg-gray-50 px-3 py-2 text-xs flex flex-wrap items-center gap-1">

@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Eye, Link2, Loader2, MessageSquare, Pencil, Plus, Presentation, Trash2, Upload, X } from 'lucide-react'
+import { ExternalLink, Eye, FileText, FolderOpen, Link2, Loader2, MessageSquare, Pencil, Plus, Presentation, Trash2, Upload, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
+import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
 
 // Proposal pages on a lead. August writes the brief and attaches media here; Claude builds
 // the actual page (HTML) from it on request, and August publishes the link for the customer.
@@ -12,7 +13,14 @@ interface Asset {
   storage_path: string
   file_name: string
   mime_type: string | null
-  url: string
+  /** null for info documents: they live in a private bucket and are listed by name only. */
+  url: string | null
+}
+interface FolderFileRow {
+  id: string
+  name: string
+  kind: 'media' | 'info'
+  imported: boolean
 }
 interface PageRow {
   id: string
@@ -26,6 +34,8 @@ interface PageRow {
   view_count: number
   last_viewed_at: string | null
   has_html: boolean
+  sharepoint_folder_url: string | null
+  sharepoint_folder_path: string | null
   comment_count: number
   open_comment_count: number
   assets: Asset[]
@@ -197,6 +207,13 @@ function PageEditor({
   onSaved: () => void | Promise<void>
   onChanged: () => void | Promise<void>
 }) {
+  const [pageId, setPageId] = useState<string | null>(page?.id ?? null)
+  const [folder, setFolder] = useState<{ url: string; path: string | null } | null>(
+    page?.sharepoint_folder_url ? { url: page.sharepoint_folder_url, path: page.sharepoint_folder_path } : null,
+  )
+  const [showPicker, setShowPicker] = useState(false)
+  const [folderFiles, setFolderFiles] = useState<FolderFileRow[] | null>(null)
+  const [progress, setProgress] = useState<string | null>(null)
   const [name, setName] = useState(page?.name ?? '')
   const [brief, setBrief] = useState(page?.brief ?? '')
   const [priceMode, setPriceMode] = useState<PageRow['price_mode']>(page?.price_mode ?? 'none')
@@ -231,14 +248,33 @@ function PageEditor({
     return saved
   }
 
+  const payload = () => ({
+    name, brief, price_mode: priceMode, price_note: priceNote,
+    estimate_id: priceMode === 'estimate' ? estimateId || null : null,
+  })
+
+  /** Linking a folder needs a saved page, so a brand-new one is created on the spot (name required). */
+  async function ensureCreated(): Promise<string | null> {
+    if (pageId) return pageId
+    if (!name.trim()) { setError('Give the page a name first.'); return null }
+    const res = await fetch(`/api/leads/${leadId}/proposal-pages`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
+    })
+    if (!res.ok) { setError(await readError(res, 'Failed to create')); return null }
+    const id = (await res.json()).id as string
+    setPageId(id)
+    await onChanged()
+    return id
+  }
+
   async function addFiles(list: FileList | null) {
     if (!list?.length) return
     const files = Array.from(list)
     if (fileInput.current) fileInput.current.value = ''
-    if (!page) return setQueued(q => [...q, ...files])
+    if (!pageId) return setQueued(q => [...q, ...files])
     setError(null)
     try {
-      const saved = await uploadTo(page.id, files)
+      const saved = await uploadTo(pageId, files)
       setAssets(a => [...a, ...saved])
       await onChanged()
     } catch (e) {
@@ -248,10 +284,70 @@ function PageEditor({
   }
 
   async function removeAsset(a: Asset) {
-    if (!page) return
-    const res = await fetch(`/api/proposal-pages/${page.id}/assets?assetId=${a.id}`, { method: 'DELETE' })
+    if (!pageId) return
+    const res = await fetch(`/api/proposal-pages/${pageId}/assets?assetId=${a.id}`, { method: 'DELETE' })
     if (!res.ok) return setError(await readError(res, 'Failed to delete file'))
     setAssets(list => list.filter(x => x.id !== a.id))
+    await onChanged()
+  }
+
+  async function loadFolderFiles(id: string) {
+    setError(null)
+    setBusy('Reading the folder…')
+    try {
+      const res = await fetch(`/api/proposal-pages/${id}/folder/files`, { cache: 'no-store' })
+      if (!res.ok) throw new Error(await readError(res, 'Could not read the folder'))
+      setFolderFiles((await res.json()).files)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not read the folder')
+    }
+    setBusy(null)
+  }
+
+  // Already-linked page: show what the folder holds as soon as the editor opens.
+  useEffect(() => {
+    if (page?.sharepoint_folder_url) void loadFolderFiles(page.id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function openPicker() {
+    setError(null)
+    if (await ensureCreated()) setShowPicker(true)
+  }
+
+  async function afterPicker() {
+    setShowPicker(false)
+    if (!pageId) return
+    const res = await fetch(`/api/proposal-pages/${pageId}/folder`, { cache: 'no-store' })
+    const j = res.ok ? await res.json() : { folder: null }
+    setFolder(j.folder)
+    setFolderFiles(null)
+    await onChanged()
+    if (j.folder) await loadFolderFiles(pageId)
+  }
+
+  async function importAll() {
+    if (!pageId || !folderFiles) return
+    const todo = folderFiles.filter(f => !f.imported)
+    const failures: string[] = []
+    setError(null)
+    for (let i = 0; i < todo.length; i++) {
+      const f = todo[i]
+      setProgress(`Importing ${i + 1} of ${todo.length}: ${f.name}`)
+      try {
+        const res = await fetch(`/api/proposal-pages/${pageId}/folder/import`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item_id: f.id }),
+        })
+        if (!res.ok) throw new Error(await readError(res, 'failed'))
+        const saved = await res.json()
+        if (!saved.skipped) setAssets(a => [...a, saved as Asset])
+        setFolderFiles(list => (list ?? []).map(x => (x.id === f.id ? { ...x, imported: true } : x)))
+      } catch (e) {
+        failures.push(`${f.name}: ${e instanceof Error ? e.message : 'failed'}`)
+      }
+    }
+    setProgress(null)
+    if (failures.length) setError(`${failures.length} file${failures.length === 1 ? '' : 's'} didn't import: ${failures.slice(0, 3).join('; ')}`)
     await onChanged()
   }
 
@@ -260,24 +356,20 @@ function PageEditor({
     setError(null)
     setBusy('Saving…')
     try {
-      const payload = {
-        name, brief, price_mode: priceMode, price_note: priceNote,
-        estimate_id: priceMode === 'estimate' ? estimateId || null : null,
-      }
-      let pageId = page?.id
-      if (page) {
-        const res = await fetch(`/api/proposal-pages/${page.id}`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      let id = pageId
+      if (id) {
+        const res = await fetch(`/api/proposal-pages/${id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
         })
         if (!res.ok) throw new Error(await readError(res, 'Failed to save'))
       } else {
         const res = await fetch(`/api/leads/${leadId}/proposal-pages`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload()),
         })
         if (!res.ok) throw new Error(await readError(res, 'Failed to create'))
-        pageId = (await res.json()).id
+        id = (await res.json()).id as string
       }
-      if (pageId && queued.length) await uploadTo(pageId, queued)
+      if (id && queued.length) await uploadTo(id, queued)
       await onSaved()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save')
@@ -289,10 +381,11 @@ function PageEditor({
   const label = 'block text-xs font-semibold text-gray-500 mb-1'
 
   return (
+    <>
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center p-0 md:p-4" onClick={onClose}>
       <div className="bg-white w-full md:max-w-xl max-h-[92vh] overflow-y-auto rounded-t-2xl md:rounded-2xl p-4 md:p-6" onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-base font-semibold text-navy-900">{page ? 'Edit proposal page' : 'New proposal page'}</h3>
+          <h3 className="text-base font-semibold text-navy-900">{pageId ? 'Edit proposal page' : 'New proposal page'}</h3>
           <button onClick={onClose} aria-label="Close" className="text-gray-400 hover:text-gray-600"><X size={18} /></button>
         </div>
 
@@ -314,12 +407,12 @@ function PageEditor({
           <div>
             <label className={label}>Photos & videos</label>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-2">
-              {assets.map(a => (
+              {assets.filter(a => a.url).map(a => (
                 <div key={a.id} className="relative aspect-square rounded-lg overflow-hidden bg-gray-100 border border-border">
                   {a.mime_type?.startsWith('video/')
-                    ? <video src={a.url} className="w-full h-full object-cover" muted />
+                    ? <video src={a.url ?? undefined} className="w-full h-full object-cover" muted />
                     // eslint-disable-next-line @next/next/no-img-element
-                    : <img src={a.url} alt={a.file_name} className="w-full h-full object-cover" />}
+                    : <img src={a.url ?? undefined} alt={a.file_name} className="w-full h-full object-cover" />}
                   <button onClick={() => removeAsset(a)} aria-label={`Delete ${a.file_name}`} className="absolute top-1 right-1 bg-black/55 hover:bg-black/75 text-white rounded-full p-1">
                     <X size={12} />
                   </button>
@@ -341,6 +434,73 @@ function PageEditor({
               <Upload size={13} /> Add photos / videos
             </button>
             <input ref={fileInput} type="file" accept="image/*,video/*" multiple hidden onChange={e => addFiles(e.target.files)} />
+          </div>
+
+          <div>
+            <label className={label}>Linked folder</label>
+            {folder ? (
+              <div className="border border-border rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs text-gray-500 flex items-center gap-1.5 min-w-0">
+                    <FolderOpen size={13} className="shrink-0" />
+                    <span className="truncate">{decodeURIComponent((folder.path ?? '').replace(/^.*root:/, '')) || 'Linked folder'}</span>
+                  </p>
+                  <a href={folder.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-gold-700 shrink-0">
+                    OneDrive <ExternalLink size={10} />
+                  </a>
+                </div>
+                {folderFiles && (() => {
+                  const fresh = folderFiles.filter(f => !f.imported)
+                  const media = fresh.filter(f => f.kind === 'media').length
+                  const info = fresh.length - media
+                  return fresh.length === 0 ? (
+                    <p className="text-xs text-gray-500">
+                      {folderFiles.length === 0 ? 'No photos, videos or documents found in this folder.' : `All ${folderFiles.length} files from this folder are imported.`}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-gray-600">
+                      {media} photo/video{media === 1 ? '' : 's'} and {info} document{info === 1 ? '' : 's'} ready to import.
+                    </p>
+                  )
+                })()}
+                {progress && (
+                  <p className="text-xs text-gray-500 flex items-center gap-1.5">
+                    <Loader2 size={12} className="animate-spin shrink-0" /><span className="truncate">{progress}</span>
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {folderFiles?.some(f => !f.imported) && (
+                    <button type="button" onClick={importAll} disabled={!!busy || !!progress} className="text-xs font-medium bg-navy-900 text-white rounded-lg px-3 py-1.5 hover:opacity-90 disabled:opacity-50">
+                      Import from folder
+                    </button>
+                  )}
+                  <button type="button" onClick={() => pageId && loadFolderFiles(pageId)} disabled={!!busy || !!progress} className="text-xs font-medium border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Refresh
+                  </button>
+                  <button type="button" onClick={openPicker} disabled={!!busy || !!progress} className="text-xs font-medium border border-gray-200 rounded-lg px-3 py-1.5 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                    Change folder
+                  </button>
+                </div>
+                <p className="text-[11px] text-gray-400">Photos and videos go on the page. Documents (PDFs, spreadsheets, notes) stay private for Claude to read.</p>
+              </div>
+            ) : (
+              <div>
+                <button type="button" onClick={openPicker} disabled={!!busy} className="flex items-center gap-1.5 text-xs font-medium border border-gray-200 rounded-lg px-3 py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
+                  <FolderOpen size={13} /> Link a folder
+                </button>
+                <p className="text-[11px] text-gray-400 mt-1">Already have a proposal folder in the job folder? Link it and pull everything in at once.</p>
+              </div>
+            )}
+            {assets.some(a => !a.url) && (
+              <ul className="mt-2 space-y-1">
+                {assets.filter(a => !a.url).map(a => (
+                  <li key={a.id} className="flex items-center justify-between gap-2 text-xs text-gray-600 bg-gray-50 rounded-lg px-2.5 py-1.5">
+                    <span className="flex items-center gap-1.5 min-w-0"><FileText size={12} className="shrink-0" /><span className="truncate">{a.file_name}</span></span>
+                    <button onClick={() => removeAsset(a)} aria-label={`Remove ${a.file_name}`} className="text-gray-400 hover:text-red-600 shrink-0"><X size={12} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
 
           <div>
@@ -378,10 +538,22 @@ function PageEditor({
           {busy && <span className="flex items-center gap-1.5 text-xs text-gray-500 mr-auto"><Loader2 size={13} className="animate-spin" />{busy}</span>}
           <button onClick={onClose} className="text-sm font-medium px-4 py-2 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50">Cancel</button>
           <button onClick={save} disabled={!!busy} className="text-sm font-medium px-4 py-2 rounded-lg bg-navy-900 text-white hover:opacity-90 disabled:opacity-50">
-            {page ? 'Save' : 'Create'}
+            {pageId ? 'Save' : 'Create'}
           </button>
         </div>
       </div>
     </div>
+
+      {/* Sibling of the overlay, so clicks inside the picker don't bubble up and close the editor. */}
+      {showPicker && pageId && (
+        <SharePointFolderSetup
+          endpoint={`/api/proposal-pages/${pageId}/folder`}
+          title="Link proposal folder"
+          currentUrl={folder?.url ?? null}
+          startAt="lead"
+          onDone={() => void afterPicker()}
+        />
+      )}
+    </>
   )
 }

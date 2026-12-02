@@ -71,12 +71,37 @@ async function main() {
         console.log(`  [${l.phase ?? 'Project'}] ${l.description} — ${l.quantity} ${l.uom} — $${t.toFixed(2)}`)
       }
     }
-    console.log(`\nMEDIA (${assets?.length ?? 0}) — public URLs, use directly in <img>/<video>:`)
-    for (const x of assets ?? []) {
+    const media = (assets ?? []).filter(x => x.bucket === 'proposal-assets')
+    const info = (assets ?? []).filter(x => x.bucket !== 'proposal-assets')
+    if (page.sharepoint_folder_url) console.log(`\nLINKED FOLDER: ${page.sharepoint_folder_path}\n  ${page.sharepoint_folder_url}`)
+    console.log(`\nMEDIA (${media.length}) — public URLs, use directly in <img>/<video>:`)
+    for (const x of media) {
       const url = sb.storage.from('proposal-assets').getPublicUrl(x.storage_path).data.publicUrl
       console.log(`  ${x.mime_type ?? '?'}  ${x.file_name}${x.caption ? ` — "${x.caption}"` : ''}\n    ${url}`)
     }
+    if (info.length) {
+      console.log(`\nINFO DOCUMENTS (${info.length}) — private, for reading only (never link these on the page). Download with: docs ${page.id}`)
+      for (const x of info) console.log(`  ${x.file_name}`)
+    }
     console.log(`\nHAS HTML ALREADY: ${page.html ? `yes (${page.html.length} chars) — dump with: set/--dump` : 'no'}`)
+    return
+  }
+
+  if (cmd === 'docs') {
+    // Downloads the page's private info documents (PDFs, spreadsheets, notes imported from the
+    // linked folder) into <dir> so they can be read. Usage: docs <id|name> [dir]
+    const page = await findPage(a)
+    const dir = path.resolve(b ?? path.join(process.env.TEMP ?? '.', `proposal-docs-${page.id.slice(0, 8)}`))
+    fs.mkdirSync(dir, { recursive: true })
+    const { data: assets } = await sb.from('proposal_page_assets').select('*').eq('page_id', page.id).neq('bucket', 'proposal-assets')
+    for (const x of assets ?? []) {
+      const { data, error } = await sb.storage.from(x.bucket).download(x.storage_path)
+      if (error || !data) { console.log(`FAILED ${x.file_name}: ${error?.message}`); continue }
+      const out = path.join(dir, x.file_name.replace(/[\\/:*?"<>|]+/g, '_'))
+      fs.writeFileSync(out, Buffer.from(await data.arrayBuffer()))
+      console.log(out)
+    }
+    if (!assets?.length) console.log('No info documents on this page.')
     return
   }
 
@@ -110,7 +135,7 @@ async function main() {
     return
   }
 
-  console.log('Usage: proposal-page.ts list | brief <id|name> | set <id> <file.html> | dump <id|name> | comments <id|name>')
+  console.log('Usage: proposal-page.ts list | brief <id|name> | docs <id|name> [dir] | set <id> <file.html> | dump <id|name> | comments <id|name>')
 }
 
 main().catch(e => { console.error(e instanceof Error ? e.message : e); process.exit(1) })

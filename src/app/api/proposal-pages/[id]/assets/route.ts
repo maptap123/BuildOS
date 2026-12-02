@@ -94,13 +94,13 @@ export async function DELETE(request: Request, { params }: Params) {
   if (!assetId) return NextResponse.json({ error: 'Missing assetId' }, { status: 400 })
   const { data: asset } = await admin
     .from('proposal_page_assets')
-    .select('storage_path')
+    .select('bucket, storage_path')
     .eq('id', assetId)
     .eq('page_id', id)
     .single()
   if (!asset) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  await admin.storage.from(BUCKET).remove([asset.storage_path])
+  await admin.storage.from(asset.bucket).remove([asset.storage_path])
   await admin.from('proposal_page_assets').delete().eq('id', assetId)
   return NextResponse.json({ ok: true })
 }
