@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { convertAcceptedProposalToJob } from '@/lib/proposals/conversion'
+import { carryLeadFolderToJob } from '@/lib/leads/carryFolderToJob'
 import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
@@ -19,7 +20,8 @@ export async function POST(request: Request, { params }: Params) {
   if (estimateId) {
     try {
       const result = await convertAcceptedProposalToJob({ admin, leadId: id, estimateId, actorUserId: user.id })
-      return NextResponse.json(result, { status: result.reused_existing_job ? 200 : 201 })
+      const folder_note = await carryLeadFolderToJob(admin, id, result.job.id)
+      return NextResponse.json({ ...result, folder_note }, { status: result.reused_existing_job ? 200 : 201 })
     } catch (error) {
       return NextResponse.json({ error: error instanceof Error ? error.message : 'Failed to convert proposal.' }, { status: 500 })
     }
@@ -30,5 +32,6 @@ export async function POST(request: Request, { params }: Params) {
   const { data: job, error } = await admin.rpc('ensure_lead_conversion_job', { p_lead_id: id, p_actor: user.id, p_seed: { status: 'presale' } })
   if (error || !job) return NextResponse.json({ error: 'Could not save conversion. No separate job was created. Check the project-setup migration and retry.' }, { status: 500 })
   await admin.from('lead_activities').insert({ lead_id: id, note: `Converted to job ${job.job_number}.`, created_by: user.id })
-  return NextResponse.json({ job }, { status: 201 })
+  const folder_note = await carryLeadFolderToJob(admin, id, job.id)
+  return NextResponse.json({ job, folder_note }, { status: 201 })
 }

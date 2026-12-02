@@ -28,11 +28,13 @@ import {
   Users,
   RefreshCw,
   Tag,
+  FolderOpen,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { AddLeadModal } from './AddLeadModal'
 import { AddressDialog } from '@/components/ui/AddressDialog'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
+import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
 import type {
   Lead, LeadActivity, LeadActivityKind, LeadAttachment, LeadStatus, LeadSource,
 } from '@/types'
@@ -131,6 +133,7 @@ export function LeadDetailClient({
   const [error, setError] = useState<string | null>(null)
 
   const [showEdit, setShowEdit] = useState(false)
+  const [showFolderPicker, setShowFolderPicker] = useState(false)
   const [showConvertConfirm, setShowConvertConfirm] = useState(false)
   const [converting, setConverting] = useState(false)
   const convertingRef = useRef(false)
@@ -593,6 +596,40 @@ export function LeadDetailClient({
             )}
           </div>
 
+          {/* Job folder (SharePoint / OneDrive) */}
+          <div className={card}>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className={`${cardTitle} flex items-center gap-1.5`}>
+                <FolderOpen size={13} />
+                Folder
+              </h2>
+              {permissions.can_edit && (
+                <button onClick={() => setShowFolderPicker(true)} className="text-xs font-medium text-gold-700 hover:underline">
+                  {lead.sharepoint_folder_url ? 'Change folder' : 'Link a folder'}
+                </button>
+              )}
+            </div>
+            {lead.sharepoint_folder_url ? (
+              <div className="flex items-center gap-3 border border-border rounded-lg px-3 py-2.5">
+                <FolderOpen size={18} className="text-gold-600 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm text-navy-900 truncate">{lead.sharepoint_folder_path?.split('/').pop() || 'Linked folder'}</p>
+                  {lead.sharepoint_folder_path && <p className="text-[11px] text-gray-400 truncate">{lead.sharepoint_folder_path}</p>}
+                </div>
+                <a
+                  href={lead.sharepoint_folder_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-xs font-medium text-gold-700 hover:underline shrink-0"
+                >
+                  Open <ExternalLink size={12} />
+                </a>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-400 italic">No folder linked. Link the SharePoint folder for this lead; it carries over to the job when you convert.</p>
+            )}
+          </div>
+
           {/* Attachments */}
           <div className={card}>
             <div className="flex items-center justify-between gap-2 mb-3">
@@ -887,6 +924,24 @@ export function LeadDetailClient({
             </div>
           </div>
         </div>
+      )}
+
+      {showFolderPicker && (
+        <SharePointFolderSetup
+          endpoint={`/api/leads/${lead.id}/folder`}
+          title="Link lead folder"
+          currentUrl={lead.sharepoint_folder_url ?? null}
+          onDone={async () => {
+            setShowFolderPicker(false)
+            try {
+              const res = await fetch(`/api/leads/${lead.id}/folder`, { cache: 'no-store' })
+              if (res.ok) {
+                const { folder } = await res.json()
+                setLead(l => ({ ...l, sharepoint_folder_url: folder?.url ?? null, sharepoint_folder_path: folder?.path ?? null }))
+              }
+            } catch { /* leave the card as it was */ }
+          }}
+        />
       )}
 
       {/* Convert-to-Job confirmation dialog */}

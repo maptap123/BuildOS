@@ -7,13 +7,14 @@ type Crumb = { composite: string; name: string }
 export type SPCandidate = { id: string; display_name: string; external_url: string | null; external_path?: string | null }
 
 /** Link a job to a SharePoint / OneDrive folder: review auto-match candidates, search, or paste a link. */
-export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }: {
-  jobId: string
+export function SharePointFolderSetup({ endpoint, title = 'Link job folder', currentUrl, candidates = [], onDone }: {
+  /** API route that serves GET browse/search and POST link/unlink for this record. */
+  endpoint: string
+  title?: string
   currentUrl: string | null
-  candidates: SPCandidate[]
+  candidates?: SPCandidate[]
   onDone: () => void
 }) {
-  const endpoint = `/api/jobs/${jobId}/connected-systems/sharepoint`
   const [search, setSearch] = useState('')
   const [results, setResults] = useState<Folder[] | null>(null)
   const [trail, setTrail] = useState<Crumb[] | null>(null)
@@ -68,10 +69,10 @@ export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }:
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4">
-      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Link job folder"
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}
         className="bg-white rounded-xl p-6 w-full max-w-lg max-h-[90dvh] overflow-auto space-y-4">
-        <h2 className="text-lg font-semibold">Link job folder</h2>
-        <p className="text-sm text-gray-600">Attach the SharePoint or OneDrive folder for this job. Files in it show on the job.</p>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="text-sm text-gray-600">Attach the SharePoint or OneDrive folder for this record.</p>
 
         {currentUrl && (
           <div className="rounded-lg bg-green-50 px-3 py-2 text-sm flex items-center justify-between gap-3">

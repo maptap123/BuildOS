@@ -210,7 +210,7 @@ export function ConnectedSystemsCard({ jobId }: Props) {
         </div>
         {spSetup && (
           <SharePointFolderSetup
-            jobId={jobId}
+            endpoint={`/api/jobs/${jobId}/connected-systems/sharepoint`}
             currentUrl={folderUrl}
             candidates={spLinks.filter(l => l.status === 'candidate')}
             onDone={() => { setSpSetup(false); void fetchData() }}

@@ -564,6 +564,10 @@ export interface Lead {
   address: string | null
   assigned_to: string | null
   converted_job_id: string | null
+  /** SharePoint/OneDrive folder for this lead; carried to the job on conversion. */
+  sharepoint_folder_url?: string | null
+  sharepoint_folder_path?: string | null
+  sharepoint_drive_item_id?: string | null
   /** Null for leads that came in through the website quote form. */
   created_by: string | null
   created_at: string
