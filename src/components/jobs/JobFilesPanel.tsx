@@ -24,9 +24,13 @@ interface JobFile {
 type SyncStatus = 'not_linked' | 'candidate' | 'linked' | 'error'
 
 interface Props {
-  jobId: string
+  jobId?: string
+  /** API base for files; defaults to the job's. Leads pass `/api/leads/<id>`. */
+  apiBase?: string
   /** When true, renders as a full-page view (no card wrapper, no grid span). */
   fullPage?: boolean
+  /** Just the file list: no "connected" banner, no per-file sharing toggles, no card wrapper (the host supplies those). */
+  bare?: boolean
 }
 
 function fileIcon(name: string, mimeType: string | null) {
@@ -121,7 +125,8 @@ function VisibilityBadge({
   )
 }
 
-export function JobFilesPanel({ jobId, fullPage = false }: Props) {
+export function JobFilesPanel({ jobId, apiBase: apiBaseProp, fullPage = false, bare = false }: Props) {
+  const apiBase = apiBaseProp ?? `/api/jobs/${jobId}`
   const [files, setFiles]         = useState<JobFile[]>([])
   const [linked, setLinked]       = useState(false)
   const [isAdmin, setIsAdmin]     = useState(false)
@@ -141,7 +146,7 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
     setError(null)
     setFileListError(null)
     try {
-      const res = await fetch(`/api/jobs/${jobId}/files`)
+      const res = await fetch(`${apiBase}/files`)
       if (!res.ok) {
         const body = await res.json().catch(() => ({}))
         throw new Error(body.error ?? `Error ${res.status}`)
@@ -161,14 +166,14 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
       setLoading(false)
       setRefreshing(false)
     }
-  }, [jobId])
+  }, [apiBase])
 
   useEffect(() => { fetchFiles() }, [fetchFiles])
 
   async function updateVisibility(fileId: string, visibility: Visibility) {
     setUpdating(fileId)
     try {
-      const res = await fetch(`/api/jobs/${jobId}/files/permissions`, {
+      const res = await fetch(`${apiBase}/files/permissions`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sharepoint_item_id: fileId, visibility }),
@@ -188,16 +193,17 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
   const folders = files.filter(f => f.isFolder)
   const docs    = files.filter(f => !f.isFolder)
 
-  const containerClass = fullPage
+  const containerClass = bare || fullPage
     ? 'space-y-4'
     : 'bg-white rounded-xl border border-border p-5 md:col-span-2'
 
   return (
     <div className={containerClass}>
-      <div className="flex items-center justify-between mb-4">
-        {!fullPage && (
+      <div className={`flex items-center justify-between ${bare ? 'mb-2' : 'mb-4'}`}>
+        {!fullPage && !bare && (
           <h3 className="font-display font-semibold text-navy-900 text-base">Job Documents</h3>
         )}
+        {bare && <span />}
         {syncStatus === 'linked' && (
           <button
             onClick={() => fetchFiles(true)}
@@ -227,12 +233,14 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
       ) : (
         <div className="space-y-4">
           {/* OneDrive folder connection card */}
-          <OneDriveFolderCard
-            syncStatus={syncStatus}
-            folderUrl={folderUrl}
-            folderPath={folderPath}
-            syncError={syncError}
-          />
+          {!bare && (
+            <OneDriveFolderCard
+              syncStatus={syncStatus}
+              folderUrl={folderUrl}
+              folderPath={folderPath}
+              syncError={syncError}
+            />
+          )}
 
           {/* File listing — shown when Graph API returned a file list */}
           {syncStatus === 'linked' && !linked && fileListError && (
@@ -257,7 +265,7 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
             files.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-6 text-gray-400 text-sm gap-2">
                 <FolderOpen size={24} className="text-gray-200" />
-                <p>{isAdmin ? 'No files in the linked OneDrive folder.' : 'No files are shared with you for this job.'}</p>
+                <p>{bare ? 'This folder is empty.' : isAdmin ? 'No files in the linked OneDrive folder.' : 'No files are shared with you for this job.'}</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -269,7 +277,8 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
                         <FileRow
                           key={f.id}
                           file={f}
-                          jobId={jobId}
+                          apiBase={apiBase}
+                          hideVisibility={bare}
                           isAdmin={isAdmin}
                           updatingId={updating}
                           onVisibilityChange={updateVisibility}
@@ -288,7 +297,8 @@ export function JobFilesPanel({ jobId, fullPage = false }: Props) {
                         <FileRow
                           key={f.id}
                           file={f}
-                          jobId={jobId}
+                          apiBase={apiBase}
+                          hideVisibility={bare}
                           isAdmin={isAdmin}
                           updatingId={updating}
                           onVisibilityChange={updateVisibility}
@@ -401,20 +411,22 @@ function OneDriveFolderCard({
 
 function FileRow({
   file,
-  jobId,
+  apiBase,
+  hideVisibility,
   isAdmin,
   updatingId,
   onVisibilityChange,
 }: {
   file: JobFile
-  jobId: string
+  apiBase: string
+  hideVisibility: boolean
   isAdmin: boolean
   updatingId: string | null
   onVisibilityChange: (id: string, v: Visibility) => void
 }) {
   const downloadHref =
     !file.isFolder && file.driveId
-      ? `/api/jobs/${jobId}/files/${file.id}/download?driveId=${encodeURIComponent(file.driveId)}`
+      ? `${apiBase}/files/${file.id}/download?driveId=${encodeURIComponent(file.driveId)}`
       : file.webUrl
 
   return (
@@ -442,12 +454,14 @@ function FileRow({
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <VisibilityBadge
-          visibility={file.visibility}
-          isAdmin={isAdmin}
-          loading={updatingId === file.id}
-          onToggle={v => onVisibilityChange(file.id, v)}
-        />
+        {!hideVisibility && (
+          <VisibilityBadge
+            visibility={file.visibility}
+            isAdmin={isAdmin}
+            loading={updatingId === file.id}
+            onToggle={v => onVisibilityChange(file.id, v)}
+          />
+        )}
         <a
           href={downloadHref}
           target="_blank"

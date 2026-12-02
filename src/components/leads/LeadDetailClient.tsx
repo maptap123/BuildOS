@@ -35,6 +35,7 @@ import { AddLeadModal } from './AddLeadModal'
 import { AddressDialog } from '@/components/ui/AddressDialog'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
 import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
+import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import type {
   Lead, LeadActivity, LeadActivityKind, LeadAttachment, LeadStatus, LeadSource,
 } from '@/types'
@@ -610,20 +611,20 @@ export function LeadDetailClient({
               )}
             </div>
             {lead.sharepoint_folder_url ? (
-              <div className="flex items-center gap-3 border border-border rounded-lg px-3 py-2.5">
-                <FolderOpen size={18} className="text-gold-600 shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm text-navy-900 truncate">{lead.sharepoint_folder_path?.split('/').pop() || 'Linked folder'}</p>
-                  {lead.sharepoint_folder_path && <p className="text-[11px] text-gray-400 truncate">{lead.sharepoint_folder_path}</p>}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <p className="text-[11px] text-gray-400 truncate">{lead.sharepoint_folder_path}</p>
+                  <a
+                    href={lead.sharepoint_folder_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-[11px] text-gray-400 hover:text-gold-700 shrink-0"
+                  >
+                    OneDrive <ExternalLink size={10} />
+                  </a>
                 </div>
-                <a
-                  href={lead.sharepoint_folder_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-xs font-medium text-gold-700 hover:underline shrink-0"
-                >
-                  Open <ExternalLink size={12} />
-                </a>
+                {/* Remount when a different folder is linked so the list reloads. */}
+                <JobFilesPanel key={lead.sharepoint_folder_url} apiBase={`/api/leads/${lead.id}`} bare />
               </div>
             ) : (
               <p className="text-sm text-gray-400 italic">No folder linked. Link the SharePoint folder for this lead; it carries over to the job when you convert.</p>
