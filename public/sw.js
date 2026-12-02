@@ -20,14 +20,19 @@ self.addEventListener('notificationclick', event => {
   event.notification.close()
   const url = new URL(event.notification.data?.url || '/chat', self.location.origin).href
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    for (const client of windows) {
-      if ('focus' in client) {
-        await client.focus()
-        if (client.url !== url && 'navigate' in client) await client.navigate(url).catch(() => self.clients.openWindow(url))
-        return
+    try {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      for (const client of windows) {
+        if (!('focus' in client)) continue
+        try {
+          // navigate first: a stale/background window can reject focus() and
+          // would otherwise leave the tap doing nothing.
+          const nav = client.url !== url && 'navigate' in client ? await client.navigate(url) : client
+          await (nav || client).focus()
+          return
+        } catch { /* try the next window, then open a new one */ }
       }
-    }
+    } catch { /* fall through to openWindow */ }
     await self.clients.openWindow(url)
   })())
 })
