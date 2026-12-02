@@ -8,6 +8,7 @@ import { CloseoutPanel } from '@/components/jobs/CloseoutPanel'
 import { JobContactsPanel } from '@/components/jobs/JobContactsPanel'
 import { ConnectedSystemsCard } from '@/components/jobs/ConnectedSystemsCard'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
+import { ProposalPagesCard } from '@/components/leads/ProposalPagesCard'
 
 type JobDetail = Job & {
   pm: { full_name: string | null } | null
@@ -94,6 +95,12 @@ export default async function JobDetailPage({
     admin.from('user_permissions').select('can_view, can_create').eq('user_id', user.id).eq('module', 'logs').single(),
     admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'schedule').single(),
   ])
+
+  const [{ data: leadsPerm }, { data: sourceLead }] = await Promise.all([
+    admin.from('user_permissions').select('can_view, can_edit').eq('user_id', user.id).eq('module', 'leads').single(),
+    admin.from('leads').select('id').eq('converted_job_id', id).limit(1).maybeSingle(),
+  ])
+  const proposalLeadId = leadsPerm?.can_view && sourceLead ? (sourceLead.id as string) : null
 
   const canSeeBudget     = budgetPerm?.can_view    ?? false
   const canSeeSchedule   = schedulePerm?.can_view  ?? false
@@ -390,6 +397,13 @@ export default async function JobDetailPage({
 
       {/* Card 7 — Job Documents (OneDrive files with per-file visibility control) */}
       <JobFilesPanel jobId={id} />
+
+      {/* Proposal pages live on the lead this job came from — still reachable here. */}
+      {proposalLeadId && (
+        <div className="md:col-span-2">
+          <ProposalPagesCard leadId={proposalLeadId} canEdit={leadsPerm?.can_edit ?? false} />
+        </div>
+      )}
 
       {/* Card 8 — Budget Snapshot (permission-gated) */}
       {canSeeBudget && (
