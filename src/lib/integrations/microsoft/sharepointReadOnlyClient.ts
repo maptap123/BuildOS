@@ -129,12 +129,29 @@ export async function listSharePointFolderContentsByUrl(
   return { items, compositeId }
 }
 
-/** The root folder of the company SharePoint site's document library (SHAREPOINT_SITE_URL). */
+const ITEM_SELECT = 'id,name,webUrl,folder,parentReference'
+
+/** A folder inside a known drive, by path (e.g. "JDC/Jobs"). Returns null if it doesn't exist. */
+export async function getFolderByPath(driveId: string, path: string): Promise<SPDriveItem | null> {
+  const encoded = path.split('/').map(encodeURIComponent).join('/')
+  const res = await graphFetch(`/drives/${driveId}/root:/${encoded}?$select=${ITEM_SELECT}`)
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`Cannot open ${path} (${res.status}): ${await res.text()}`)
+  return (await res.json()) as SPDriveItem
+}
+
+/**
+ * The root folder of the company document library. Prefers the site named by
+ * SHAREPOINT_SITE_URL, trimmed to /sites/<name> so a URL pasted from deeper in the
+ * library (…/Shared Documents/Forms/AllItems.aspx) still works.
+ */
 export async function getSiteRootFolder(): Promise<SPDriveItem> {
   const siteUrl = process.env.SHAREPOINT_SITE_URL
   if (!siteUrl) throw new Error('SHAREPOINT_SITE_URL is not configured')
-  const u = new URL(siteUrl)
-  const res = await graphFetch(`/sites/${u.hostname}:${u.pathname.replace(/\/$/, '')}:/drive/root?$select=id,name,webUrl,folder,parentReference`)
+  const u = new URL(siteUrl.trim())
+  const m = u.pathname.match(/^\/(sites|teams)\/[^/]+/i)
+  const sitePath = m ? m[0] : ''
+  const res = await graphFetch(`/sites/${u.hostname}:${sitePath}:/drive/root?$select=${ITEM_SELECT}`)
   if (!res.ok) throw new Error(`Cannot open the SharePoint site (${res.status}): ${await res.text()}`)
   return (await res.json()) as SPDriveItem
 }

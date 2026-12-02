@@ -5,6 +5,7 @@ import {
   searchSharePointDriveItems,
   listSharePointFolderChildren,
   getSiteRootFolder,
+  getFolderByPath,
   resolveFolderByUrl,
   type SPDriveItem,
 } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
@@ -85,9 +86,25 @@ export async function GET(req: Request) {
     try {
       let driveId: string, folderId: string, name = 'Documents'
       if (browse === 'root') {
-        const root = await getSiteRootFolder()
-        driveId = root.parentReference?.driveId ?? ''
-        folderId = root.id
+        // Start inside JDC/Jobs. The drive comes from folders already matched/linked (known good),
+        // falling back to the configured site, so a bad SHAREPOINT_SITE_URL can't break browsing.
+        let drive = ''
+        const { data: known } = await admin.from('job_external_links').select('raw_metadata')
+          .eq('provider', 'sharepoint').not('raw_metadata', 'is', null).limit(5)
+        for (const k of known ?? []) {
+          const d = ((k.raw_metadata as Record<string, unknown>)?.parentReference as Record<string, unknown> | undefined)?.driveId
+          if (typeof d === 'string' && d) { drive = d; break }
+        }
+        let start: SPDriveItem | null = null
+        if (drive) start = await getFolderByPath(drive, 'JDC/Jobs').catch(() => null)
+        if (!start) {
+          const root = await getSiteRootFolder()
+          drive = root.parentReference?.driveId ?? drive
+          start = (drive ? await getFolderByPath(drive, 'JDC/Jobs').catch(() => null) : null) ?? root
+        }
+        driveId = drive
+        folderId = start.id
+        name = start.name
       } else {
         if (!/^[A-Za-z0-9!_\-=.$]+$/.test(browse) || !browse.includes('!')) {
           return NextResponse.json({ error: 'Invalid folder' }, { status: 400 })

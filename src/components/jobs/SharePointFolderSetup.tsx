@@ -44,7 +44,8 @@ export function SharePointFolderSetup({ jobId, currentUrl, candidates, onDone }:
       const res = await fetch(`${endpoint}?browse=${encodeURIComponent(target.composite)}&name=${encodeURIComponent(target.name)}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error ?? 'Could not open folder.')
-      setTrail(next); setKids(json.folders ?? [])
+      const resolved = target.composite === 'root' && json.current ? [{ composite: json.current.composite as string, name: json.current.name as string }] : next
+      setTrail(resolved); setKids(json.folders ?? [])
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not open folder.') }
     finally { setBusy(false) }
   }
