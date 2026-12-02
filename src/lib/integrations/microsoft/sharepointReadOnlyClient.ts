@@ -265,7 +265,8 @@ export async function isItemInsideRoot(rootComposite: string, itemId: string): P
  */
 export async function fetchSharePointItemContent(
   driveId: string,
-  itemId: string
+  itemId: string,
+  headers?: Record<string, string>
 ): Promise<Response> {
-  return graphFetch(`/drives/${driveId}/items/${itemId}/content`)
+  return graphFetch(`/drives/${driveId}/items/${itemId}/content`, headers ? { headers } : {})
 }

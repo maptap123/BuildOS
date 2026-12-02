@@ -2,8 +2,8 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { sharePointFileResponse } from '@/lib/integrations/microsoft/fileResponse'
 import {
-  fetchSharePointItemContent,
   isItemInsideRoot,
   resolveFolderByUrl,
 } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
@@ -13,7 +13,7 @@ import {
  * sit inside that folder, and the drive comes from the lead's stored folder, never the query string.
  */
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string; fileId: string }> }
 ) {
   const { id, fileId } = await params
@@ -41,17 +41,7 @@ export async function GET(
     const { ok, driveId } = await isItemInsideRoot(root, fileId)
     if (!ok) return NextResponse.json({ error: "File is not in this lead's folder" }, { status: 404 })
 
-    const graphRes = await fetchSharePointItemContent(driveId, fileId)
-    if (!graphRes.ok) {
-      return NextResponse.json({ error: `SharePoint fetch failed (${graphRes.status})` }, { status: 502 })
-    }
-    return new NextResponse(graphRes.body, {
-      headers: {
-        'Content-Type': graphRes.headers.get('content-type') ?? 'application/octet-stream',
-        'Content-Disposition': graphRes.headers.get('content-disposition') ?? 'attachment',
-        'Cache-Control': 'private, no-cache',
-      },
-    })
+    return await sharePointFileResponse(req, driveId, fileId)
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Failed to fetch file' }, { status: 502 })
   }

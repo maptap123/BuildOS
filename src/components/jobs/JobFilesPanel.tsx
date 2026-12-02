@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import {
   File, FileText, FileImage, FolderOpen,
-  ExternalLink, RefreshCw, Lock, Users, ChevronDown,
+  ExternalLink, Download, RefreshCw, Lock, Users, ChevronDown,
   CheckCircle, Clock, AlertCircle,
 } from 'lucide-react'
 
@@ -54,6 +54,13 @@ function fileIcon(name: string, mimeType: string | null) {
     return <FileImage size={16} className="text-emerald-500 shrink-0" />
   }
   return <File size={16} className="text-gray-400 shrink-0" />
+}
+
+const VIEWABLE_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'webm'])
+/** Types the server will show inline (kept in step with INLINE_TYPES in fileResponse.ts). */
+function isBrowserViewable(name: string, mimeType: string | null) {
+  const ext = name.split('.').pop()?.toLowerCase() ?? ''
+  return VIEWABLE_EXT.has(ext) || ['application/pdf', 'image/png', 'image/jpeg', 'image/gif', 'image/webp', 'video/mp4', 'video/webm'].includes(mimeType ?? '')
 }
 
 function formatBytes(bytes: number | null): string {
@@ -448,6 +455,9 @@ function FileRow({
     !file.isFolder && file.driveId
       ? `${apiBase}/files/${file.id}/download?driveId=${encodeURIComponent(file.driveId)}`
       : file.webUrl
+  // Clicking the name shows PDFs, images and MP4s right in the browser; the arrow downloads.
+  const viewable = !file.isFolder && !!file.driveId && isBrowserViewable(file.name, file.mimeType)
+  const nameHref = viewable ? `${downloadHref}&inline=1` : downloadHref
 
   return (
     <div className="flex items-center gap-3 py-2.5">
@@ -463,11 +473,11 @@ function FileRow({
           </button>
         ) : (
         <a
-          href={downloadHref}
+          href={nameHref}
           target="_blank"
           rel="noopener noreferrer"
           className="text-sm font-medium text-navy-800 hover:text-gold-600 truncate block transition-colors"
-          title={file.isFolder ? 'Open folder in OneDrive' : 'Download file'}
+          title={file.isFolder ? 'Open folder in OneDrive' : viewable ? 'View file' : 'Download file'}
         >
           {file.name}
         </a>
@@ -495,7 +505,7 @@ function FileRow({
           className="text-gray-400 hover:text-gold-600 transition-colors"
           title={file.isFolder ? 'Open folder in OneDrive' : 'Download file'}
         >
-          <ExternalLink size={14} />
+          {file.isFolder ? <ExternalLink size={14} /> : <Download size={14} />}
         </a>
       </div>
     </div>
