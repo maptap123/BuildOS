@@ -19,8 +19,8 @@ Agreed during the 2026-12-04 grilling session with August. Nothing in "To build"
 
 ## To build
 
-1. **Lead and Job stay intertwined.** Estimates and Proposals (including Proposal Pages) are shared between a Lead and its Job: a change or delete shows in both places. A Lead that has a Job cannot be deleted; a Job is only deleted deliberately, from the Job itself. (Today a Lead delete removes its estimates and proposal pages, and the Job survives with its link emptied.)
-2. **Check whether Fixer's estimate review step is actually running.** The code that is meant to open a "review window" each time Fixer works in the estimate builder (`/api/estimate-lines/proposals/session`) is never called, so the safety check it switches on in `/api/agent` may never be active. Found in the 2026-12-04 unused-code sweep.
+1. **DONE 2026-12-04 — Lead and Job stay intertwined.** Estimates and Proposals (including Proposal Pages) are shared between a Lead and its Job: a change or delete shows in both places. A Lead that has a Job cannot be deleted; a Job is only deleted deliberately, from the Job itself. (Today a Lead delete removes its estimates and proposal pages, and the Job survives with its link emptied.)
+2. **DONE 2026-12-04 — Fixer's estimate review step.** It was not running outside the builder; Fixer now only ever proposes lines, on every path. The code that is meant to open a "review window" each time Fixer works in the estimate builder (`/api/estimate-lines/proposals/session`) is never called, so the safety check it switches on in `/api/agent` may never be active. Found in the 2026-12-04 unused-code sweep.
 
 ## Roadmap (agreed 2026-12-04, second grilling session — nothing started)
 
@@ -33,6 +33,14 @@ BuilderTrend has been unused for a month; everyone works only in BuildOS. "Great
 5. **Whatever the usage study finds.**
 
 Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and payments stay in QuickBooks). No deposit button (customers mail checks). No feedback button. No other new features for now. The bigger QuickBooks/books review waits; only the ~71 ambiguous QB customers get resolved now. A repeat customer gets a new Customer Page per Job.
+
+## Roadmap progress (2026-12-04)
+
+- Sentry: code ready; waiting on August accepting Sentry's terms in Vercel, then install + redeploy.
+- Twilio Voice: callers to (833) 408-7055 now hear "text only, call the office at 812-637-2684". Needs one real test call.
+- VPS rebooted; Fixer, texting and the BuildOS connection came back on their own.
+- Usage study: docs/usage-study-2026-12.md. Contract wording: docs/contract-wording-source.md (with questions for the lawyer).
+- Open: phone push test (needs real phones); VPS privacy sender restarting in a loop; August's phone upload pass expired Nov 20; decide whether Jobs may be deleted.
 
 ## File and code cleanup (2026-12-04)
 
