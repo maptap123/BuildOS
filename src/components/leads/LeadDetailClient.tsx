@@ -56,6 +56,8 @@ interface Props {
   permissions: Permissions
 }
 
+const LEAD_HAS_JOB_REASON = "Can't delete: this lead has a job. Its estimates and proposals are shared with it."
+
 const STATUSES: LeadStatus[] = ['new', 'contacted', 'proposal', 'won', 'lost']
 
 const STATUS_STYLES: Record<LeadStatus, string> = {
@@ -157,6 +159,8 @@ export function LeadDetailClient({
   const [showAddress, setShowAddress] = useState(false)
   const mapsUrl = lead.address ? `https://maps.google.com/?q=${encodeURIComponent(lead.address)}` : null
   const canConvert = lead.status === 'won' && !lead.converted_job_id
+  // Estimates and proposals are shared with the job, so a lead with a job stays.
+  const hasJob = Boolean(lead.converted_job_id)
   const amount = lead.proposal_total ?? lead.estimated_value
 
   useEffect(() => {
@@ -428,13 +432,29 @@ export function LeadDetailClient({
               </button>
             )}
             {permissions.can_delete && (
-              <button onClick={() => setShowDeleteConfirm(true)} className={`${btn} border-red-200 text-red-600 hover:bg-red-50`}>
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                disabled={hasJob}
+                title={hasJob ? LEAD_HAS_JOB_REASON : undefined}
+                aria-describedby={hasJob ? 'lead-delete-reason' : undefined}
+                className={`${btn} border-red-200 text-red-600 hover:bg-red-50 disabled:border-gray-200 disabled:text-gray-300 disabled:hover:bg-transparent disabled:cursor-not-allowed`}
+              >
                 <Trash2 size={14} />
                 Delete
               </button>
             )}
+            {permissions.can_delete && hasJob && (
+              <p id="lead-delete-reason" className="col-span-3 text-xs text-gray-400 md:hidden">
+                {LEAD_HAS_JOB_REASON}
+              </p>
+            )}
           </div>
         </div>
+        {permissions.can_delete && hasJob && (
+          <p className="hidden md:block text-xs text-gray-400 text-right mt-1.5">
+            {LEAD_HAS_JOB_REASON}
+          </p>
+        )}
       </div>
 
       {error && (
@@ -898,7 +918,6 @@ export function LeadDetailClient({
                   {estimateCount === 1 ? 'Its estimate' : `All ${estimateCount} of its estimates`} and any proposals sent from {estimateCount === 1 ? 'it are' : 'them are'} deleted too.
                 </li>
               )}
-              {lead.converted_job_id && <li>The job created from it stays.</li>}
               <li>This can&apos;t be undone.</li>
             </ul>
             {error && (

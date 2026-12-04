@@ -155,6 +155,11 @@ export async function DELETE(
 
   if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
+  // Deleting a job is deliberate and only done from the job. Its lead stays, keeping
+  // the shared estimates and proposal pages; the DB empties leads.converted_job_id.
+  const { data: job } = await admin.from('jobs').select('job_number, name, lead_id').eq('id', id).maybeSingle()
+  if (!job) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+
   const { error } = await admin.from('jobs').delete().eq('id', id)
 
   if (error) {
@@ -166,6 +171,14 @@ export async function DELETE(
       )
     }
     return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  if (job.lead_id) {
+    await admin.from('lead_activities').insert({
+      lead_id: job.lead_id,
+      note: `Job ${job.job_number} (${job.name}) was deleted. This lead's estimates and proposals are kept here.`,
+      created_by: user.id,
+    })
   }
 
   return new NextResponse(null, { status: 204 })

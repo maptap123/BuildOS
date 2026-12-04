@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Save, X, Archive, Trash2, AlertTriangle } from 'lucide-react'
 import { useUsers } from '@/hooks/useUsers'
 import { useTagOptions } from '@/hooks/useTagOptions'
+import { usePermissions } from '@/hooks/usePermissions'
 import type { Job, JobStatus } from '@/types'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
 
@@ -103,6 +104,9 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
 
   const { users } = useUsers()
   const { tags: tagOptions } = useTagOptions()
+  // Only people with job delete rights see the delete control (the API checks too).
+  const { can } = usePermissions()
+  const canDeleteJob = can('jobs', 'delete')
 
   useEffect(() => {
     fetch(`/api/jobs/${id}`)
@@ -510,10 +514,11 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
             </div>
           )}
 
+          {canDeleteJob && (
           <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-red-200 bg-red-50">
             <div>
               <p className="text-sm font-medium text-red-700">Delete this job</p>
-              <p className="text-xs text-red-500 mt-0.5">Permanently removes this job. Only works if the job has no related records.</p>
+              <p className="text-xs text-red-500 mt-0.5">Permanently removes this job and its logs, tasks, schedule and budget. Its lead stays, with its estimates and proposals.</p>
             </div>
             {!confirmDelete ? (
               <button
@@ -542,6 +547,7 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
 

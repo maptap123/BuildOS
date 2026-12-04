@@ -104,6 +104,9 @@ export async function PATCH(request: Request, { params }: Params) {
   return NextResponse.json({ ...data, activity })
 }
 
+const LEAD_HAS_JOB =
+  'This lead has a job, so it can\'t be deleted — its estimates and proposals are shared with the job. To remove both, delete the job from the job itself first.'
+
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params
   const supabase = await createClient()
@@ -116,6 +119,28 @@ export async function DELETE(_request: Request, { params }: Params) {
 
   const admin = createAdminClient()
 
+  // A lead with a job shares its estimates and proposal pages with that job, so it
+  // can't be deleted (the DB enforces this too: leads_block_delete_with_job).
+  // Checked before the files go, so a refused delete removes nothing.
+  const [{ data: lead }, { data: linkedJob }] = await Promise.all([
+    admin.from('leads').select('id, converted_job_id').eq('id', id).maybeSingle(),
+    admin.from('jobs').select('id').eq('lead_id', id).limit(1).maybeSingle(),
+  ])
+  if (!lead) return NextResponse.json({ error: 'Lead not found' }, { status: 404 })
+  if (linkedJob) {
+    return NextResponse.json(
+      { error: LEAD_HAS_JOB, job_id: linkedJob.id },
+      { status: 409 },
+    )
+  }
+  if (lead.converted_job_id) {
+    const { data: convertedJob } = await admin
+      .from('jobs').select('id, lead_id').eq('id', lead.converted_job_id).maybeSingle()
+    if (convertedJob && !convertedJob.lead_id) {
+      return NextResponse.json({ error: LEAD_HAS_JOB, job_id: convertedJob.id }, { status: 409 })
+    }
+  }
+
   // The attachment rows cascade with the lead, but the stored files don't —
   // remove those first so nothing is orphaned in the bucket.
   const { data: files } = await admin.from('lead_attachments').select('storage_path').eq('lead_id', id)
@@ -123,9 +148,13 @@ export async function DELETE(_request: Request, { params }: Params) {
     await admin.storage.from('lead-files').remove(files.map(f => f.storage_path))
   }
 
-  // Estimates and activity cascade; a converted job keeps existing (lead_id → null).
+  // Estimates, proposal pages and activity cascade — only reachable for a lead with no job.
   const { error } = await admin.from('leads').delete().eq('id', id)
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    // A job was linked between the check above and the delete.
+    if (error.code === '23503') return NextResponse.json({ error: LEAD_HAS_JOB }, { status: 409 })
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
 
   // "New lead" alerts would otherwise link to a page that no longer exists.
   await admin.from('notifications').delete().eq('link', `/leads/${id}`)
