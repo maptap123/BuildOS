@@ -22,6 +22,18 @@ Agreed during the 2026-12-04 grilling session with August. Nothing in "To build"
 1. **Lead and Job stay intertwined.** Estimates and Proposals (including Proposal Pages) are shared between a Lead and its Job: a change or delete shows in both places. A Lead that has a Job cannot be deleted; a Job is only deleted deliberately, from the Job itself. (Today a Lead delete removes its estimates and proposal pages, and the Job survives with its link emptied.)
 2. **Check whether Fixer's estimate review step is actually running.** The code that is meant to open a "review window" each time Fixer works in the estimate builder (`/api/estimate-lines/proposals/session`) is never called, so the safety check it switches on in `/api/agent` may never be active. Found in the 2026-12-04 unused-code sweep.
 
+## Roadmap (agreed 2026-12-04, second grilling session — nothing started)
+
+BuilderTrend has been unused for a month; everyone works only in BuildOS. "Great" now means fewer surprises and less friction, not BuilderTrend parity. Work in this order:
+
+1. **Reliability.** Add Sentry through the Vercel Marketplace (August has agreed to its terms; no separate account for him). Test chat push notifications on real phones. Do the pending VPS reboot and fix the Twilio Voice webhook. Alongside: a **usage study**, a month of real usage data (who logs in, pages nobody opens, hand-corrected shifts, tasks never closed, skipped daily logs), turned into a short friction list. No feedback button: August says the team would not use one.
+2. **The two "To build" items above** (Lead/Job intertwined; Fixer estimate review step).
+3. **Customer Page + online Contracts.** One private link per Job, no login ever (see `docs/adr/0001-customers-never-log-in.md`), grown out of today's Proposal Page. The Contract is generated from the accepted Estimate plus JDC's existing contract wording: find past contracts in SharePoint, or ask Fixer. The Homeowner ticks an e-sign consent box, types their name and draws a signature; August, Lisa or Jason countersign; both sides get a signed PDF by email, a copy is saved to the Job, and the contract amount locks on the Job. August should have his lawyer read the wording once.
+4. **On the Customer Page next:** Change Orders signed the same way (today it is a single approve button); progress photos only when the office marks them "share with Homeowner"; Selections.
+5. **Whatever the usage study finds.**
+
+Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and payments stay in QuickBooks). No deposit button (customers mail checks). No feedback button. No other new features for now. The bigger QuickBooks/books review waits; only the ~71 ambiguous QB customers get resolved now. A repeat customer gets a new Customer Page per Job.
+
 ## File and code cleanup (2026-12-04)
 
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.

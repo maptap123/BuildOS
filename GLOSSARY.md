@@ -17,17 +17,18 @@ The working page where the numbers are built: costs, markup and profit. Staff-fa
 **Proposal**
 The final homeowner-facing package taken to the client to decide whether to move forward. It is built from renders and photos, with the Estimate and floor plans attached. A separate thing from the Estimate, though people sometimes say "proposal" when they mean estimate.
 
-**Proposal Page**
-The web version of a Proposal that a Homeowner opens through a private link, where they can leave comments.
+**Customer Page**
+The single private link a Homeowner keeps for one Job. It starts as the Proposal (where they can leave comments) and grows to hold the Contract to sign, Change Orders, Selections and hand-picked progress photos. One per Job; a repeat customer gets a new one for each Job. Homeowners never log in to BuildOS.
+_Avoid_: Proposal Page (the old name, from when it only held the Proposal), portal
 
 **Contract**
-The signed agreement after a Proposal is accepted.
+The signed agreement after a Proposal is accepted. Being moved from paper to signing on the Customer Page. Countersigned for JDC by August, Lisa or Jason.
 
 **Budget**
 The internal spend plan for a Job.
 
 **Change Order**
-Added or changed work after the Contract.
+Added or changed work after the Contract. Signed by the Homeowner the same way as the Contract.
 
 **Daily Log**
 A daily field update for a Job, usually with photos.
@@ -48,7 +49,7 @@ A company providing materials or services.
 The AI assistant that users see and talk to. It runs on a VPS and is powered by the Hermes agent; "Hermes" is only the underlying software and the legacy name still used in code. Use "Fixer" everywhere people read it.
 
 **BuilderTrend** (casual: BT)
-The system JDC used before BuildOS. Its data has been copied into BuildOS, and it is being retired permanently in January 2027.
+The system JDC used before BuildOS. Its data has been copied into BuildOS. No longer used: JDC has run only on BuildOS since early November 2026.
 
 ## Flagged ambiguities
 
