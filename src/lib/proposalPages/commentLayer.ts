@@ -145,6 +145,10 @@ export const COMMENT_LAYER_JS = String.raw`
   function render() {
     pins.textContent = '';
     roots.forEach(function (c, i) {
+      // A comment on something currently collapsed (e.g. a line in the full estimate) has no place
+      // on the page, so its pin appears once that part is opened.
+      var anchorEl = resolve(c.anchor_path);
+      if (anchorEl && anchorEl.getClientRects().length === 0) return;
       var p = posOf(c);
       var d = h('div', 'pp-pin' + (c.resolved ? ' pp-done' : ''));
       d.appendChild(h('span', '', String(i + 1)));
