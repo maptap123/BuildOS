@@ -9,6 +9,7 @@ import { JobContactsPanel } from '@/components/jobs/JobContactsPanel'
 import { ConnectedSystemsCard } from '@/components/jobs/ConnectedSystemsCard'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import { ProposalPagesCard } from '@/components/leads/ProposalPagesCard'
+import { JobEstimatesCard, summarizeEstimates } from '@/components/jobs/JobEstimatesCard'
 
 type JobDetail = Job & {
   pm: { full_name: string | null } | null
@@ -96,11 +97,19 @@ export default async function JobDetailPage({
     admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'schedule').single(),
   ])
 
-  const [{ data: leadsPerm }, { data: sourceLead }] = await Promise.all([
+  const [{ data: leadsPerm }, { data: estimatesPerm }, { data: sourceLead }] = await Promise.all([
     admin.from('user_permissions').select('can_view, can_edit').eq('user_id', user.id).eq('module', 'leads').single(),
-    admin.from('leads').select('id').eq('converted_job_id', id).limit(1).maybeSingle(),
+    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'estimates').maybeSingle(),
+    job.lead_id
+      ? Promise.resolve({ data: { id: job.lead_id } })
+      : admin.from('leads').select('id').eq('converted_job_id', id).limit(1).maybeSingle(),
   ])
-  const proposalLeadId = leadsPerm?.can_view && sourceLead ? (sourceLead.id as string) : null
+  // The lead this job came from. Its estimates and proposal pages are the job's too —
+  // the same rows, so a change or delete on either page shows on both.
+  const linkedLeadId = (sourceLead?.id as string | undefined) ?? null
+  const proposalLeadId = leadsPerm?.can_view ? linkedLeadId : null
+  // Same gate as the Estimates tab. Crew have neither, so they never see estimates or money.
+  const canSeeEstimates = Boolean(estimatesPerm?.can_view || budgetPerm?.can_view)
 
   const canSeeBudget     = budgetPerm?.can_view    ?? false
   const canSeeSchedule   = schedulePerm?.can_view  ?? false
@@ -110,7 +119,7 @@ export default async function JobDetailPage({
   const canCreateLog     = logsPerm?.can_create    ?? false
 
   // Parallel data fetch for dashboard cards — only what user has permission to see
-  const [logsResult, tasksResult, scheduleResult, budgetResult, contactsResult] = await Promise.all([
+  const [logsResult, tasksResult, scheduleResult, budgetResult, contactsResult, estimatesResult] = await Promise.all([
     canSeeLogs
       ? admin.from('daily_logs').select('id, log_date, work_performed, weather_summary, manpower_count').eq('job_id', id).order('log_date', { ascending: false }).limit(3)
       : Promise.resolve({ data: null }),
@@ -124,6 +133,13 @@ export default async function JobDetailPage({
       ? admin.from('budget_lines').select('revised_budget, committed_cost, forecast_cost').eq('job_id', id)
       : Promise.resolve({ data: null }),
     admin.from('contacts').select('*').eq('job_id', id).order('is_primary', { ascending: false }).order('full_name'),
+    canSeeEstimates
+      ? admin
+          .from('estimates')
+          .select('id, title, version, status, estimate_lines(quantity, unit_cost, markup_pct, client_visible)')
+          .or(linkedLeadId ? `lead_id.eq.${linkedLeadId},job_id.eq.${id}` : `job_id.eq.${id}`)
+          .order('version', { ascending: false })
+      : Promise.resolve({ data: null }),
   ])
 
   const recentLogs    = (logsResult.data ?? []) as Pick<DailyLog, 'id' | 'log_date' | 'work_performed' | 'weather_summary' | 'manpower_count'>[]
@@ -131,6 +147,7 @@ export default async function JobDetailPage({
   const scheduleItems = (scheduleResult.data ?? []) as Pick<ScheduleItem, 'id' | 'title' | 'status' | 'start_date' | 'end_date' | 'percent_complete'>[]
   const budgetLines   = (budgetResult.data ?? []) as { revised_budget: number; committed_cost: number; forecast_cost: number | null }[]
   const jobContacts   = (contactsResult.data ?? []) as Contact[]
+  const jobEstimates  = summarizeEstimates((estimatesResult.data ?? []) as Parameters<typeof summarizeEstimates>[0])
 
   const thisWeekItems = scheduleItems.filter(s =>
     isThisWeek(s.start_date) || isThisWeek(s.end_date) ||
@@ -398,7 +415,12 @@ export default async function JobDetailPage({
       {/* Card 7 — Job Documents (OneDrive files with per-file visibility control) */}
       <JobFilesPanel jobId={id} />
 
-      {/* Proposal pages live on the lead this job came from — still reachable here. */}
+      {/* Estimates & proposals — shared with the lead (office only) */}
+      {canSeeEstimates && (
+        <JobEstimatesCard jobId={id} leadId={linkedLeadId} estimates={jobEstimates} />
+      )}
+
+      {/* Proposal pages live on the lead this job came from — the same pages, editable here. */}
       {proposalLeadId && (
         <div className="md:col-span-2">
           <ProposalPagesCard leadId={proposalLeadId} canEdit={leadsPerm?.can_edit ?? false} />

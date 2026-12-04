@@ -53,14 +53,12 @@ export default async function JobEstimatesPage({
 
   if (!job) notFound()
 
-  // Load estimates for this job's lead — a job with no lead has none yet
-  const { data: estimates } = job.lead_id
-    ? await admin
-        .from('estimates')
-        .select('*')
-        .eq('lead_id', job.lead_id)
-        .order('version', { ascending: false })
-    : { data: [] }
+  // The job's estimates are its lead's estimates — the same rows, shared both ways.
+  const { data: estimates } = await admin
+    .from('estimates')
+    .select('*')
+    .or(job.lead_id ? `lead_id.eq.${job.lead_id},job_id.eq.${id}` : `job_id.eq.${id}`)
+    .order('version', { ascending: false })
 
   // Load line counts + totals per estimate
   const estimateIds = (estimates ?? []).map((e: Estimate) => e.id)
@@ -88,7 +86,9 @@ export default async function JobEstimatesPage({
         <div>
           <h3 className="font-display font-semibold text-navy-900 text-base">Estimates</h3>
           <p className="text-xs text-gray-400 mt-0.5">
-            {estimateList.length > 0 ? 'From linked lead' : 'None for this job yet'}
+            {job.lead_id ? (
+              <>Shared with the <Link href={`/leads/${job.lead_id}`} className="underline hover:text-gray-600">lead</Link> — a change or delete shows in both places</>
+            ) : 'None for this job yet'}
           </p>
         </div>
         {job.lead_id && (
