@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { laborCost } from '@/lib/timeClock'
+import { laborCost, hidePay } from '@/lib/timeClock'
 
 export async function GET(request: Request) {
   const supabase = await createClient()
@@ -46,7 +46,8 @@ export async function GET(request: Request) {
 
   const { data, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(data ?? [])
+  const rows = data ?? []
+  return NextResponse.json(isAdmin ? rows : rows.map(hidePay))
 }
 
 export async function POST(request: Request) {
@@ -177,5 +178,5 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(data, { status: 201 })
+  return NextResponse.json(isAdmin ? data : hidePay(data), { status: 201 })
 }

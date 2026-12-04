@@ -1,4 +1,5 @@
-﻿import { redirect } from 'next/navigation'
+﻿import { hidePay } from '@/lib/timeClock'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { TimeClockClient } from '@/components/time-clock/TimeClockClient'
@@ -71,8 +72,8 @@ export default async function TimeClockPage() {
   return (
     <TimeClockClient
       currentUserId={user.id}
-      currentUser={myUser ?? null}
-      initialEntries={myEntries ?? []}
+      currentUser={myUser ? (isAdmin ? myUser : hidePay(myUser)) : null}
+      initialEntries={isAdmin ? (myEntries ?? []) : (myEntries ?? []).map(hidePay)}
       jobs={jobs ?? []}
       isAdmin={isAdmin}
     />

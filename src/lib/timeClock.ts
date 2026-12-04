@@ -11,3 +11,17 @@ export function laborCost(
   const total = regularHours * hourlyRate + overtimeHours * (overtimeRate ?? hourlyRate)
   return parseFloat(total.toFixed(2))
 }
+
+// Crew must never see pay — not even their own rate. Blanks every pay field on
+// a time entry (and its joined user) for anyone who isn't an admin.
+export function hidePay<T>(row: T): T {
+  if (!row || typeof row !== 'object') return row
+  const r = { ...(row as Record<string, unknown>) }
+  for (const k of ['hourly_rate', 'overtime_rate', 'labor_cost']) if (k in r) r[k] = null
+  if (r.user && typeof r.user === 'object') {
+    const u = { ...(r.user as Record<string, unknown>) }
+    for (const k of ['hourly_rate', 'overtime_rate']) if (k in u) u[k] = null
+    r.user = u
+  }
+  return r as T
+}

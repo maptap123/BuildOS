@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { laborCost } from '@/lib/timeClock'
+import { laborCost, hidePay } from '@/lib/timeClock'
 
 export async function GET(
   _request: Request,
@@ -138,7 +138,7 @@ export async function PATCH(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(data)
+  return NextResponse.json(isAdmin ? data : hidePay(data))
 }
 
 export async function DELETE(
