@@ -2,7 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { notify, getJobNotifyTargets } from '@/lib/notifications'
 import { findLinePricing } from '@/lib/estimates/linePricing'
-import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
+import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
 
 // ─── Tool schemas for Claude ──────────────────────────────────────────────────
@@ -236,7 +236,7 @@ export const HERMES_TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'add_estimate_lines',
-    description: 'Append line items to an existing estimate. Use after find_comparable_estimates or find_line_pricing. Every line must cite where its name came from: pass line_id from those tools, or a cost_code from the cost book. The description is copied from that row — anything you type is discarded, so do not reword a line name. JDC reuses a fixed vocabulary of about 700 line names and a paraphrase reads as a different, unknown item. A line you cannot cite is held back blank for the estimator to name; it is refused outright outside the Estimate Builder. Lines are appended, never replacing what is there. Do not group or organise the lines yourself: every estimate is grouped by cost code division ("01 Plans and Permits", "02 Tear-Out and Demolition", "03 Excavation and Grading", …) and the group is derived from each line\'s cost code automatically. Send the lines in whatever order reads best; a grouping you name is not stored. When the estimator has the builder open these are staged for approval rather than added — the response says which happened, so report it as it comes back rather than assuming the lines landed.',
+    description: 'Propose line items for an existing estimate. Use after find_comparable_estimates or find_line_pricing. Every line must cite where its name came from: pass line_id from those tools, or a cost_code from the cost book. The description is copied from that row — anything you type is discarded, so do not reword a line name. JDC reuses a fixed vocabulary of about 700 line names and a paraphrase reads as a different, unknown item. A line you cannot cite is held back blank for the estimator to name. Lines are appended, never replacing what is there. Do not group or organise the lines yourself: every estimate is grouped by cost code division ("01 Plans and Permits", "02 Tear-Out and Demolition", "03 Excavation and Grading", …) and the group is derived from each line\'s cost code automatically. Send the lines in whatever order reads best; a grouping you name is not stored. Nothing is ever added directly: every line is staged for an estimator to approve in the Estimate Builder, so tell them the lines are waiting for review there, never that they were added.',
     input_schema: {
       type: 'object' as const,
       properties: {
@@ -672,69 +672,9 @@ export async function executeTool(
         .single()
       if (estErr || !estimate) return { error: 'Estimate not found' }
 
-      // Append after whatever is already on the estimate.
-      const { data: lastLine } = await admin
-        .from('estimate_lines')
-        .select('sort_order')
-        .eq('estimate_id', estimateId)
-        .order('sort_order', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      const startOrder = Number((lastLine as { sort_order?: number } | null)?.sort_order ?? 0) + 1
-
-      // Resolve and price through the same builder the in-app dispatcher uses. This used
-      // to be a hand-rolled map that wrote a bare unit_cost and dropped the labor/material/
-      // sub split, source_line_id and comp attribution entirely — so an estimate built over
-      // SMS came out unreadable while the same request in the app came out right.
-      const drafts = await buildAiEstimateLines(admin, incoming, startOrder)
-      if (drafts.length === 0) return { error: 'No lines to add' }
-
-      const sourced = drafts.filter(d => d.name_status === 'sourced')
-      const unsourced = drafts.filter(d => d.name_status === 'unsourced')
-
-      // Nobody is sitting in a review list over SMS, so an unsourceable line is refused
-      // rather than guessed at. Mirrors the unattended path in api/agent/route.ts.
-      if (unsourced.length > 0) {
-        return {
-          error: 'Unsourced lines cannot be added directly',
-          needs_naming: unsourced.map(d => d.suggested_description ?? '(no description)'),
-          message: `${unsourced.length} line${unsourced.length === 1 ? '' : 's'} matched no past JDC line or cost code. Every line has to carry a line_id from find_comparable_estimates / find_line_pricing, or a cost_code from the cost book — JDC's line names are a fixed vocabulary and must not be reworded or invented. Re-send only the lines you can cite, and tell the estimator what you could not price.`,
-        }
-      }
-
-      const { data: inserted, error } = await admin
-        .from('estimate_lines')
-        .insert(sourced.map(d => ({
-          estimate_id: estimateId,
-          lead_id:     estimate.lead_id,
-          description: d.description,
-          phase:       d.phase,
-          cost_code:   d.cost_code,
-          uom:         d.uom,
-          quantity:    d.quantity,
-          unit_cost:   d.unit_cost,
-          labor_cost:  d.labor_cost,
-          material_cost: d.material_cost,
-          sub_cost:    d.sub_cost,
-          markup_pct:  d.markup_pct,
-          sort_order:  d.sort_order,
-          source:      d.source,
-          source_line_id: d.source_line_id,
-          cost_item_id: d.cost_item_id,
-          comp_job_id: d.comp_job_id,
-          comp_label:  d.comp_label,
-          ai_rationale: d.ai_rationale,
-        })))
-        .select('id')
-      if (error) throw error
-
-      const total = sourced.reduce((s, r) => s + r.quantity * r.unit_cost, 0)
-      return {
-        added: inserted?.length ?? sourced.length,
-        estimate: estimate.title,
-        estimated_cost: Math.round(total * 100) / 100,
-        message: `Added ${inserted?.length ?? sourced.length} line items to "${estimate.title}".`,
-      }
+      // Proposals only, exactly as /api/agent does — there is no direct-write path.
+      const staged = await stageEstimateLineProposals(admin, estimate, incoming)
+      return staged.ok ? staged.data : { error: staged.error }
     }
 
     case 'search_across_jobs': {

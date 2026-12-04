@@ -7,13 +7,16 @@ import { resolve } from 'node:path'
 type Row = Record<string, unknown>
 class Query {
   columns = '*'
-  constructor(public rows: Row[]) {}
+  constructor(public rows: Row[], private onInsert: (rows: Row[]) => Row[] = r => r) {}
+  insert(rows: Row[]) { this.rows = this.onInsert(rows); return this }
+  limit() { return this }
+  or() { return this }
   select(columns = '*') { this.columns = columns; return this }
   eq(key: string, value: unknown) { this.rows = this.rows.filter(r => r[key] === value); return this }
   in(key: string, values: unknown[]) { this.rows = this.rows.filter(r => values.includes(r[key])); return this }
   gt(key: string, value: string) { this.rows = this.rows.filter(r => String(r[key]) > value); return this }
   order() { return this }
-  result() { return this.rows.map(r => this.columns === '*' ? r : Object.fromEntries(this.columns.split(',').map(k => [k, r[k]]))) }
+  result() { return this.rows.map(r => this.columns === '*' ? r : Object.fromEntries(this.columns.split(',').map(k => k.trim()).map(k => [k, r[k]]))) }
   async single() { return { data: this.result()[0] ?? null, error: null } }
   async maybeSingle() { return this.single() }
   then<T>(callback: (result: { data: Row[]; error: null }) => T) { return Promise.resolve(callback({ data: this.result(), error: null })) }
@@ -24,7 +27,11 @@ async function main() {
   const id = '30000000-0000-4000-8000-000000000001', lease = '40000000-0000-4000-8000-000000000001'
   const state = { user: null as { id: string } | null, tables: {} as Record<string, Row[]>, calls: [] as { name: string; args: Row }[] }
   const admin = {
-    from: (table: string) => new Query([...(state.tables[table] ?? [])]),
+    from: (table: string) => new Query([...(state.tables[table] ?? [])], rows => {
+      const added = rows.map((r, i) => ({ id: `${table}-${(state.tables[table]?.length ?? 0) + i}`, ...r }))
+      ;(state.tables[table] ??= []).push(...added)
+      return added
+    }),
     rpc: async (name: string, args: Row = {}) => { state.calls.push({ name, args }); return { data: name === 'enqueue_fixer_request' ? { id: args.p_id, status: 'queued' } : null, error: null } },
   }
   const globals = globalThis as unknown as { __fixerRouteTest: { admin: typeof admin; getUser: () => { data: { user: typeof state.user } } } }
@@ -74,10 +81,40 @@ async function main() {
   assert.equal((await routes.agent.POST(post({ tool: 'create_task' }, token))).status, 403)
   assert.equal((await routes.agent.POST(post({ tool: 'add_estimate_lines', params: { estimate_id: 'another-estimate', lines: [] } }, token))).status, 403)
   assert.equal((await routes.agent.POST(post({ tool: 'add_estimate_lines', params: { estimate_id: eid, lines: [] } }, token))).status, 400)
+
+  // The gateway's shared service key (SMS, floating panel) must only ever propose. There
+  // used to be a direct-write branch here, gated on a builder "review window" that nothing
+  // opened any more — so in practice every call from this path wrote straight onto the estimate.
+  process.env.HERMES_JDC_API_KEY = 'service-key-for-tests'
+  process.env.HERMES_JDC_USER_ID = uid
+  const histEstimate = '50000000-0000-4000-8000-000000000001'
+  state.tables.estimates = [{ id: eid, lead_id: 'lead-1', title: 'Kitchen' }]
+  state.tables.historical_estimate_lines = [{ id: 'hist-1', historical_estimate_id: histEstimate, row_number: 1,
+    description: 'Remove kitchen cabinet', cost_code: '02.1000', division_num: 2, division_name: 'Tear-Out and Demolition',
+    uom: 'EA', cost_type: 'Labor', unit_cost: 120 }]
+  state.tables.estimate_lines = []
+  state.tables.estimate_line_proposals = []
+  const viaService = await routes.agent.POST(post({ tool: 'add_estimate_lines', params: { estimate_id: eid, lines: [
+    { line_id: 'hist-1', description: 'Rip out the cabinets', quantity: 3, labor_cost: 120 },
+    { description: 'Install a moon-rock backsplash', quantity: 1 },
+  ] } }, 'service-key-for-tests'))
+  assert.equal(viaService.status, 200, await viaService.clone().text())
+  const serviceBody = await viaService.json()
+  assert.equal(serviceBody.data.added, 0)
+  assert.equal(serviceBody.data.proposed, 2)
+  assert.equal(state.tables.estimate_lines.length, 0, 'Service-key Fixer calls never write estimate lines directly')
+  assert.equal(state.tables.estimate_line_proposals.length, 2, 'Sourced and unsourced lines are both staged for review')
+  const [sourcedRow, unsourcedRow] = state.tables.estimate_line_proposals
+  assert.equal(sourcedRow.description, 'Remove kitchen cabinet', 'Name comes from the cited line, never the model')
+  assert.equal(sourcedRow.name_status, 'sourced')
+  assert.equal(unsourcedRow.name_status, 'unsourced')
+  assert.notEqual(unsourcedRow.description, 'Install a moon-rock backsplash', 'A model-typed name is never stored as the line name')
+  delete process.env.HERMES_JDC_API_KEY
+  delete process.env.HERMES_JDC_USER_ID
   state.tables.users[0].is_active = false
   assert.equal((await routes.agent.POST(post({ tool: 'find_line_pricing', params: { item: 'Framing' } }, token))).status, 403)
   delete process.env.FIXER_BACKGROUND_ENABLED
-  console.log('PASS: actual routes enforce auth, user/estimate isolation, secret filtering, idempotency, worker readiness, scoped tools and revoked access')
+  console.log('PASS: actual routes enforce auth, user/estimate isolation, secret filtering, idempotency, worker readiness, scoped tools, proposal-only estimate writes and revoked access')
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1 })

@@ -14,13 +14,14 @@ import {
   type AssignmentContext,
 } from '@/lib/schedule/assignments'
 import { NextResponse } from 'next/server'
-import { timingSafeEqual, randomUUID, createHash } from 'crypto'
+import { timingSafeEqual, createHash } from 'crypto'
 import { BACKGROUND_TOOLS, canUseBackground, UUID } from '@/lib/hermes/background'
 import { canonicalJson } from '@/lib/hermes/requestPayload'
 import { readChat, readableChats, verifyChatAccess } from '@/lib/teamChat/hermesAccess'
 import { findLinePricing } from '@/lib/estimates/linePricing'
 import { mergeCostTypeRows } from '@/lib/estimates/costBreakdown'
 import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
+import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
 
 // The gateway calls back into this route for every tool an estimating turn needs, and
@@ -66,7 +67,8 @@ export const maxDuration = 60
  *   get_budget_summary     { job_id }
  *
  * Estimating — Fixer prices new work from JDC's own historical estimates rather than
- * market rates. find_comparable_estimates first, then add_estimate_lines to write it:
+ * market rates. find_comparable_estimates first, then add_estimate_lines to propose it
+ * (always staged for an estimator's approval — Fixer never writes estimate lines directly):
  *   find_comparable_estimates   { scope, limit? }
  *   find_line_pricing           { item, limit? }   — one item across every past estimate
  *   add_estimate_lines          { estimate_id, lines[] }
@@ -824,116 +826,11 @@ export async function POST(request: Request) {
           return ok({ proposed: count, message: 'Lines saved for human review. Nothing has been added to the estimate. Unsourced lines need a name and price before approval.' })
         }
 
-        // Is someone sitting in the builder waiting to review these? If so they get
-        // staged for approval instead of landing on the estimate. See migration 042.
-        const { data: session } = await admin
-          .from('estimate_proposal_sessions')
-          .select('estimate_id')
-          .eq('estimate_id', estimateId)
-          .gt('expires_at', new Date().toISOString())
-          .maybeSingle()
-
-        const startOrder = await nextEstimateSortOrder(admin, estimateId, !!session)
-        const drafts = await buildAiEstimateLines(admin, incoming, startOrder)
-        if (drafts.length === 0) return NextResponse.json({ error: 'No lines to add' }, { status: 400 })
-
-        const sourced = drafts.filter(d => d.name_status === 'sourced')
-        const unsourced = drafts.filter(d => d.name_status === 'unsourced')
-        const total = sourced.reduce((sum, r) => sum + r.quantity * r.unit_cost, 0)
-        const estimatedCost = Math.round(total * 100) / 100
-        const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-
-        if (session) {
-          const batchId = randomUUID()
-          const { data: staged, error } = await admin
-            .from('estimate_line_proposals')
-            .insert(drafts.map(d => ({
-              estimate_id: estimateId,
-              batch_id:    batchId,
-              description: d.description,
-              name_status: d.name_status,
-              suggested_description: d.suggested_description,
-              phase:       d.phase,
-              cost_code:   d.cost_code,
-              uom:         d.uom,
-              quantity:    d.quantity,
-              unit_cost:   d.unit_cost,
-              labor_cost:  d.labor_cost,
-              material_cost: d.material_cost,
-              sub_cost:    d.sub_cost,
-              markup_pct:  d.markup_pct,
-              sort_order:  d.sort_order,
-              source:      d.source,
-              source_line_id: d.source_line_id,
-              cost_item_id: d.cost_item_id,
-              comp_job_id: d.comp_job_id,
-              comp_estimate_id: d.comp_estimate_id,
-              comp_label:  d.comp_label,
-              ai_rationale: d.ai_rationale,
-            })))
-            .select('id')
-          if (error) throw error
-
-          const n = staged?.length ?? drafts.length
-          // Say plainly that nothing was written, or Fixer reports the job as done.
-          let message = `Staged ${n} line${n === 1 ? '' : 's'} for review in the Estimate Builder. Nothing has been added to "${estimate.title}" yet — the estimator approves them line by line.`
-          if (unsourced.length > 0) {
-            message += ` ${unsourced.length} of them matched no past line or cost code, so ${unsourced.length === 1 ? 'it is' : 'they are'} held blank for the estimator to name and price: ${unsourced.map(d => d.suggested_description ?? '(no suggestion)').join('; ')}. Tell them which ${unsourced.length === 1 ? 'one needs' : 'ones need'} attention.`
-          }
-          if (sourced.length > 0) message += ` The ${sourced.length} sourced line${sourced.length === 1 ? '' : 's'} come to ${money(estimatedCost)}.`
-
-          return ok({
-            proposed: n,
-            sourced: sourced.length,
-            needs_naming: unsourced.length,
-            estimate: estimate.title,
-            estimated_cost: estimatedCost,
-            message,
-          })
-        }
-
-        // Unattended path (SMS, the floating panel): there is no review list to fix a
-        // blank line in, so an unsourceable line is refused rather than guessed at.
-        if (unsourced.length > 0) {
-          return NextResponse.json({
-            error: 'Unsourced lines cannot be added directly',
-            needs_naming: unsourced.map(d => d.suggested_description ?? '(no description)'),
-            message: `${unsourced.length} line${unsourced.length === 1 ? '' : 's'} matched no past JDC line or cost code. Every line has to carry a line_id from find_comparable_estimates / find_line_pricing, or a cost_code from the cost book — JDC's line names are a fixed vocabulary and must not be reworded or invented. Re-send only the lines you can cite, and tell the estimator what you could not price.`,
-          }, { status: 422 })
-        }
-
-        const { data: inserted, error } = await admin
-          .from('estimate_lines')
-          .insert(sourced.map(d => ({
-            estimate_id: estimateId,
-            lead_id:     estimate.lead_id,
-            description: d.description,
-            phase:       d.phase,
-            cost_code:   d.cost_code,
-            uom:         d.uom,
-            quantity:    d.quantity,
-            unit_cost:   d.unit_cost,
-            labor_cost:  d.labor_cost,
-            material_cost: d.material_cost,
-            sub_cost:    d.sub_cost,
-            markup_pct:  d.markup_pct,
-            sort_order:  d.sort_order,
-            source:      d.source,
-            source_line_id: d.source_line_id,
-            cost_item_id: d.cost_item_id,
-            comp_job_id: d.comp_job_id,
-            comp_label: d.comp_label,
-            ai_rationale: d.ai_rationale,
-          })))
-          .select('id')
-        if (error) throw error
-
-        return ok({
-          added: inserted?.length ?? sourced.length,
-          estimate: estimate.title,
-          estimated_cost: estimatedCost,
-          message: `Added ${inserted?.length ?? sourced.length} line items to "${estimate.title}".`,
-        })
+        // Everyone else (the gateway's service key: SMS, the floating panel) also only
+        // proposes. There is no direct-write path: it used to hinge on a builder "review
+        // window" that nothing opens any more. See lib/estimates/stageProposals.ts.
+        const staged = await stageEstimateLineProposals(admin, estimate, incoming)
+        return staged.ok ? ok(staged.data) : NextResponse.json({ error: staged.error }, { status: staged.status })
       }
 
       case 'propose_quickbooks_change': {
@@ -1133,40 +1030,6 @@ function groupWorkbookLines(rows: Record<string, unknown>[]) {
       markup_pct: Number(first.markup_pct),
     }
   })
-}
-
-/**
- * Where the next batch starts. Pending proposals count too — two turns in a row would
- * otherwise stage overlapping sort orders and interleave once both were approved.
- */
-async function nextEstimateSortOrder(
-  admin: ReturnType<typeof createAdminClient>,
-  estimateId: string,
-  includePending: boolean
-): Promise<number> {
-  const { data: lastLine } = await admin
-    .from('estimate_lines')
-    .select('sort_order')
-    .eq('estimate_id', estimateId)
-    .order('sort_order', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  let highest = Number((lastLine as { sort_order?: number } | null)?.sort_order ?? 0)
-
-  if (includePending) {
-    const { data: lastProposal } = await admin
-      .from('estimate_line_proposals')
-      .select('sort_order')
-      .eq('estimate_id', estimateId)
-      .eq('status', 'pending')
-      .order('sort_order', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    highest = Math.max(highest, Number((lastProposal as { sort_order?: number } | null)?.sort_order ?? 0))
-  }
-
-  return highest + 1
 }
 
 function notFoundError(resource: string) {
