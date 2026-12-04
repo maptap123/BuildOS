@@ -25,10 +25,6 @@ import { isOverheadJob } from './overhead'
 type Admin = ReturnType<typeof createAdminClient>
 
 export type CostClass = 'labor' | 'material' | 'sub' | 'other'
-export const COST_CLASSES: CostClass[] = ['labor', 'material', 'sub', 'other']
-export const COST_CLASS_LABEL: Record<CostClass, string> = {
-  labor: 'Labor', material: 'Material', sub: 'Subcontract', other: 'Other',
-}
 
 export const TZ = 'America/New_York'
 const WEEKS_TILE = 12

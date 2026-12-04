@@ -156,21 +156,6 @@ function RecentLogCard({ entry, router }: { entry: AgendaLogEntry; router: Retur
   )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function LogRow({ entry, router }: { entry: AgendaLogEntry; router: ReturnType<typeof useRouter> }) {
-  return (
-    <button
-      onClick={() => router.push(`/jobs/${entry.job_id}/logs`)}
-      className="w-full flex flex-col gap-0.5 text-left hover:bg-gray-50 rounded-lg px-2 py-2 -mx-2 transition-colors"
-    >
-      <span className="text-xs font-medium text-navy-900 truncate">
-        {entry.author_name ?? 'Unknown'} · {entry.job_name}
-      </span>
-      <span className="text-[11px] text-gray-400 truncate">{entry.work_performed ?? '—'}</span>
-    </button>
-  )
-}
-
 function JobsDashboardContent() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -332,7 +317,7 @@ export default function JobsDashboardPage() {
     <>
       {/* Mobile: full action launchpad */}
       <div className="md:hidden -mx-4 -mt-6">
-        <MobileHome jobId={null} jobName={null} />
+        <MobileHome />
       </div>
 
       {/* Desktop: existing dashboard */}

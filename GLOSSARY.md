@@ -47,6 +47,9 @@ A company providing materials or services.
 **Fixer**
 The AI assistant that users see and talk to. It runs on a VPS and is powered by the Hermes agent; "Hermes" is only the underlying software and the legacy name still used in code. Use "Fixer" everywhere people read it.
 
+**BuilderTrend** (casual: BT)
+The system JDC used before BuildOS. Its data has been copied into BuildOS, and it is being retired permanently in January 2027.
+
 ## Flagged ambiguities
 
 - **Estimate vs Proposal** are sometimes used loosely for each other in speech; they are distinct things (numbers vs. client package).

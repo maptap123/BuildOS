@@ -10,12 +10,6 @@ import { useActiveJob } from '@/contexts/ActiveJobContext'
 import { LogModePicker } from './LogModePicker'
 import { MobileTraditionalLogSheet } from './MobileTraditionalLogSheet'
 
-// Props kept for backward compatibility; jobId/jobName are now sourced from context
-interface Props {
-  jobId?: string | null
-  jobName?: string | null
-}
-
 function computeGreeting() {
   const h = new Date().getHours()
   if (h < 12) return 'Good morning'
@@ -32,8 +26,7 @@ function firstName(name: string | null | undefined): string {
   return name.split(' ')[0]
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function MobileHome(_props: Props) {
+export function MobileHome() {
   const router = useRouter()
   const { user } = useCurrentUser()
   const agenda = useAgenda()

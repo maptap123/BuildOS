@@ -153,11 +153,6 @@ export class ApifyClient {
 
     return merged.sort((a, b) => a.price_cents - b.price_cents)
   }
-
-  /** @deprecated Use searchPriceAllRetailers instead */
-  async searchPrice(query: string, zip?: string, options?: PriceSearchOptions): Promise<PriceResult[]> {
-    return this.searchPriceAllRetailers(query, zip, options)
-  }
 }
 
 /**

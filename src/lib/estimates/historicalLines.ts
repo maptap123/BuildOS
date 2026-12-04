@@ -7,7 +7,7 @@
  * to their existing row by (row_number, cost_type, cost_code) and updated in place.
  * Only genuinely new lines are inserted, and only lines gone from the workbook are deleted.
  *
- * Relative imports only: scripts/import-estimates.ts runs this under tsx without path aliases.
+ * Relative imports only: the historical-estimates importer (now in the BuilderTrend backup) ran this under tsx without path aliases.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'

@@ -135,28 +135,6 @@ export async function loadAssignmentByToken(
   return hydrate(admin, data as ScheduleAssignment)
 }
 
-/**
- * Finds the invite an inbound text belongs to: the most recently contacted
- * open assignment for that number. A sub working two JDC jobs replies about the
- * one we texted last, which is the one they are looking at on their phone.
- */
-export async function loadAssignmentByPhone(
-  admin: AdminClient,
-  phone: string
-): Promise<AssignmentContext | null> {
-  const { data } = await admin
-    .from('schedule_assignments')
-    .select(ASSIGNMENT_SELECT)
-    .eq('phone', phone)
-    .in('status', ['sent', 'confirmed', 'declined'])
-    .order('last_outbound_at', { ascending: false, nullsFirst: false })
-    .limit(1)
-
-  const row = data?.[0] as ScheduleAssignment | undefined
-  if (!row) return null
-  return hydrate(admin, row)
-}
-
 // ─── Message templates ────────────────────────────────────────────────────────
 
 export function buildInviteMessage(ctx: AssignmentContext, isReminder = false): string {

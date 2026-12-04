@@ -177,7 +177,7 @@ src/
 │       ├── agent/             # AI agent with structured job/task/schedule tools
 │       └── integrations/      # QuickBooks + Outlook placeholders
 ├── components/
-│   ├── jobs/                  # DesktopJobPanel, JobFilterPanel, AddJobModal, JobStatusBadge
+│   ├── jobs/                  # DesktopJobPanel, AddJobModal, JobStatusBadge
 │   ├── budget/                # Budget UI components
 │   ├── tasks/                 # Task board components
 │   ├── schedule/              # Schedule components
@@ -259,10 +259,6 @@ client.
 | `npm run build` | Production build (runs TypeScript and lint checks) |
 | `npm run start` | Start production server |
 | `npm run lint` | Run ESLint |
-| `npm run bt:import` | Import Buildertrend time clock data from the live BT session (see `.bt-session/`) |
-| `npm run bt:import:dry` | Same, without writing — prints what would change |
-| `npm run bt:import:file` | Same import, from a saved `scripts/bt-shifts-raw.json` instead of a live session |
-| `npm run bt:import:file:dry` | Dry-run of the file-based import |
 
 ---
 

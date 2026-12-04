@@ -162,8 +162,6 @@ function txnRows(entity: Entity, t: QBTxn, jobMap: JobMap, createdBy: string): R
   return rows
 }
 
-export const COST_ENTITIES: readonly string[] = ENTITIES
-
 export interface TxnChange { entity: string; id: string; deleted: boolean }
 
 /**
