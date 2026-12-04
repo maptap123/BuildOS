@@ -5,10 +5,11 @@ import { NextResponse } from 'next/server'
 /**
  * Lines Fixer priced, waiting on a human
  * ======================================
- * While the Estimate Builder's Fixer panel holds an open session (see
- * ./session/route.ts), add_estimate_lines stages here instead of writing to
- * estimate_lines. This is where the estimator reads them, keeps the ones that look
- * right, and throws the rest away. Nothing reaches the estimate without a POST here.
+ * Fixer's add_estimate_lines always stages here — from the Estimate Builder's
+ * background worker and from the gateway (SMS, floating panel) alike — and never
+ * writes to estimate_lines itself (see lib/estimates/stageProposals.ts). This is where
+ * the estimator reads them, keeps the ones that look right, and throws the rest away.
+ * Nothing Fixer proposes reaches the estimate without a POST here.
  */
 
 type PermColumn = 'can_view' | 'can_create'
