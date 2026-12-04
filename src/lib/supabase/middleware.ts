@@ -28,6 +28,25 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser()
 
   const path = request.nextUrl.pathname
+
+  // "Office, no delete" users (admin.can_manage without admin.can_delete) may
+  // not delete anything. Blocking every API DELETE here covers the handlers that
+  // only check for admin. Push unsubscribe and public token routes stay open.
+  if (
+    user && request.method === 'DELETE' && path.startsWith('/api/') &&
+    !path.startsWith('/api/push') && !path.startsWith('/api/public/')
+  ) {
+    const { data: adminPerm } = await supabase
+      .from('user_permissions')
+      .select('can_manage, can_delete')
+      .eq('user_id', user.id)
+      .eq('module', 'admin')
+      .maybeSingle()
+    if (adminPerm?.can_manage && !adminPerm.can_delete) {
+      return NextResponse.json({ error: 'Your account can’t delete things. Ask August, Lisa or Evelyn.' }, { status: 403 })
+    }
+  }
+
   const isAuthRoute   = path.startsWith('/login')
   const isApiRoute    = path.startsWith('/api/')
   const isPublicRoute =

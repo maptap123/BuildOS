@@ -14,7 +14,10 @@ export async function hasModulePermOrAdmin(
 ): Promise<boolean> {
   const [{ data: perm }, { data: adminPerm }] = await Promise.all([
     admin.from('user_permissions').select(action).eq('user_id', userId).eq('module', module).single(),
-    admin.from('user_permissions').select('can_manage').eq('user_id', userId).eq('module', 'admin').single(),
+    admin.from('user_permissions').select('can_manage, can_delete').eq('user_id', userId).eq('module', 'admin').single(),
   ])
-  return Boolean((perm as Record<string, boolean> | null)?.[action]) || Boolean(adminPerm?.can_manage)
+  // An admin without admin.can_delete is an "office, no delete" user: full access
+  // except deleting, so the admin bypass never grants can_delete to them.
+  const adminBypass = Boolean(adminPerm?.can_manage) && (action !== 'can_delete' || Boolean(adminPerm?.can_delete))
+  return Boolean((perm as Record<string, boolean> | null)?.[action]) || adminBypass
 }
