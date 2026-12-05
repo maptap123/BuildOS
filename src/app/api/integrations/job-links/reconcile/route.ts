@@ -56,7 +56,7 @@ export async function POST(req: Request) {
   const limit  = Math.min(body.limit ?? 25, 100)
   const status = body.status ?? 'active'
 
-  let jobsQuery = admin.from('jobs').select('id, name, job_number, client_name, qb_link_version').limit(limit)
+  let jobsQuery = admin.from('jobs').select('id, name, job_number, client_name, qb_link_version').is('deleted_at', null).limit(limit)
   if (status && status !== 'all') jobsQuery = jobsQuery.eq('status', status)
 
   const { data: jobs, error: jobsErr } = await jobsQuery

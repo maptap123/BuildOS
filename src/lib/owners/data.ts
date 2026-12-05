@@ -395,6 +395,7 @@ export async function loadPortfolio(admin: Admin = createAdminClient()): Promise
     .from('jobs')
     .select('id, name, job_number, client_name, status, contract_amount, estimated_cost, qb_customer_id, lead_id')
     .in('status', PORTFOLIO_STATUSES)
+    .is('deleted_at', null)
     .order('name')
   if (error) throw error
   const jobs = (allJobs ?? []).filter(j => !isOverheadJob(j.name))
@@ -531,6 +532,7 @@ export async function loadJobDetail(jobId: string, admin: Admin = createAdminCli
     .from('jobs')
     .select('id, name, job_number, client_name, status, site_address, city, contract_amount, estimated_cost, qb_customer_id, lead_id')
     .eq('id', jobId)
+    .is('deleted_at', null)
     .maybeSingle()
   if (!job) return null
 

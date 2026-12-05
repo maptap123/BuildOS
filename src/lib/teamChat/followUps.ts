@@ -61,7 +61,7 @@ async function addressesFor(admin: Admin, name: string): Promise<string[]> {
     const like = `%${term}%`
     const [leads, jobs, contacts, vendors] = await Promise.all([
       admin.from('leads').select('client_email').or(`client_name.ilike.${like},title.ilike.${like}`).limit(10),
-      admin.from('jobs').select('client_email').or(`client_name.ilike.${like},name.ilike.${like}`).limit(10),
+      admin.from('jobs').select('client_email').is('deleted_at', null).or(`client_name.ilike.${like},name.ilike.${like}`).limit(10),
       admin.from('contacts').select('email').ilike('full_name', like).limit(10),
       admin.from('vendors').select('email').ilike('name', like).limit(5),
     ])

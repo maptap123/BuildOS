@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getJobClientContact } from '@/lib/jobClientContact'
+import { TRASH_DAYS } from '@/lib/jobs/trash'
 
 const VALID_STATUSES = ['lead', 'presale', 'active', 'warranty', 'closed', 'archived'] as const
 
@@ -45,6 +46,9 @@ export async function GET(
     .single()
 
   if (error || !job) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (job.deleted_at) {
+    return NextResponse.json({ error: 'This job is in the trash', trashed: true }, { status: 404 })
+  }
 
   // Same authentication/jobs-view boundary as job details; expose no budget data.
   if (new URL(_req.url).searchParams.get('contact') === '1') {
@@ -118,12 +122,16 @@ export async function PATCH(
     return NextResponse.json({ error: 'No valid fields provided' }, { status: 400 })
   }
 
+  // A job in the trash can't be edited (restore it first).
   const { data, error } = await admin
     .from('jobs')
     .update(update)
     .eq('id', id)
+    .is('deleted_at', null)
     .select('*')
     .single()
+
+  if (error?.code === 'PGRST116') return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
@@ -155,28 +163,29 @@ export async function DELETE(
 
   if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
 
-  // Deleting a job is deliberate and only done from the job. Its lead stays, keeping
-  // the shared estimates and proposal pages; the DB empties leads.converted_job_id.
-  const { data: job } = await admin.from('jobs').select('job_number, name, lead_id').eq('id', id).maybeSingle()
+  // Deleting a job is deliberate and only done from the job. It goes to the trash:
+  // only deleted_at/deleted_by change, so a restore puts everything back. The purge
+  // cron deletes it for good after TRASH_DAYS (src/lib/jobs/trash.ts).
+  const { data: job } = await admin
+    .from('jobs')
+    .select('job_number, name, lead_id, deleted_at')
+    .eq('id', id)
+    .maybeSingle()
   if (!job) return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  if (job.deleted_at) return new NextResponse(null, { status: 204 })
 
-  const { error } = await admin.from('jobs').delete().eq('id', id)
+  const { error } = await admin
+    .from('jobs')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: user.id })
+    .eq('id', id)
+    .is('deleted_at', null)
 
-  if (error) {
-    // FK constraint — related records exist; suggest archiving instead
-    if (error.code === '23503') {
-      return NextResponse.json(
-        { error: 'Cannot delete: job has related records. Archive it instead.' },
-        { status: 409 }
-      )
-    }
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   if (job.lead_id) {
     await admin.from('lead_activities').insert({
       lead_id: job.lead_id,
-      note: `Job ${job.job_number} (${job.name}) was deleted. This lead's estimates and proposals are kept here.`,
+      note: `Job ${job.job_number} (${job.name}) was moved to the trash. It can be restored for ${TRASH_DAYS} days.`,
       created_by: user.id,
     })
   }

@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { jobIdForShareToken } from '@/lib/selections/share'
+import { isJobTrashed } from '@/lib/jobs/trash'
 import { SharedShell } from './SharedShell'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,9 @@ interface Sel {
 export default async function SharedSelectionsPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params
   const admin = createAdminClient()
-  const jobId = await jobIdForShareToken(admin, token)
+  const linkedJobId = await jobIdForShareToken(admin, token)
+  // A job in the trash shares nothing.
+  const jobId = linkedJobId && !(await isJobTrashed(admin, linkedJobId)) ? linkedJobId : null
 
   if (!jobId) {
     return (

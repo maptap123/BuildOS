@@ -52,6 +52,7 @@ export default async function ScheduleSummaryPage() {
       .lte('start_date', to)
       .gte('end_date', from)
       .in('jobs.status', ['active', 'presale', 'warranty'])
+      .is('jobs.deleted_at', null)
       .order('start_date')
       .order('id')
       .range(offset, offset + PAGE - 1)

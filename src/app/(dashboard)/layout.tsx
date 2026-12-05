@@ -132,7 +132,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
   // Job ID from the current URL (e.g. /jobs/abc123/schedule → "abc123")
   const segments = pathname.split('/').filter(Boolean)
-  const urlJobId = segments[0] === 'jobs' && segments[1] && segments[1] !== 'list'
+  const urlJobId = segments[0] === 'jobs' && segments[1] && segments[1] !== 'list' && segments[1] !== 'trash'
     ? segments[1]
     : null
 

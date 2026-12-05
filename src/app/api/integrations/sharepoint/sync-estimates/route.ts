@@ -81,6 +81,7 @@ export async function POST(request: Request) {
     .from('jobs')
     .select('id, name, sharepoint_drive_item_id, sharepoint_folder_url, sharepoint_folder_path')
     .not('sharepoint_drive_item_id', 'is', null)
+    .is('deleted_at', null)
     .order('name')
     .limit(limit)
 

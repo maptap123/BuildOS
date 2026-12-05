@@ -75,6 +75,7 @@ export async function POST(request: Request) {
       .from('jobs')
       .select('site_address, city, state, postal_code')
       .eq('id', job_id)
+      .is('deleted_at', null)
       .single()
 
     if (jobError || !job) {

@@ -59,6 +59,14 @@ export function ActiveJobProvider({ children }: { children: ReactNode }) {
         // Basic sanity check
         if (parsed?.id && parsed?.name) {
           setActiveJobState(parsed)
+          // The remembered job may have been deleted (trash) since: drop it if so.
+          fetch(`/api/jobs/${encodeURIComponent(parsed.id)}?contact=1`, { cache: 'no-store' })
+            .then(res => {
+              if (res.status !== 404) return
+              setActiveJobState(current => (current?.id === parsed.id ? null : current))
+              try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+            })
+            .catch(() => { /* offline: keep it */ })
         }
       }
     } catch {

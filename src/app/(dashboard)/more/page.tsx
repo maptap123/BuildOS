@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   Target, DollarSign, Calendar, CheckSquare,
   FileText, Folder, Users, HardHat, BarChart3, TrendingUp,
-  Clock, ShieldCheck, LogOut, ChevronRight, ClipboardList, Palette, Gauge, LayoutTemplate, MessagesSquare,
+  Clock, ShieldCheck, LogOut, Trash2, ChevronRight, ClipboardList, Palette, Gauge, LayoutTemplate, MessagesSquare,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -39,6 +39,7 @@ const SECTIONS = [
       { key: 'tasks',         label: 'Tasks',          icon: CheckSquare,  href: '/tasks',                        description: 'My tasks across all jobs' },
       { key: 'documents',     label: 'Documents',      icon: Folder,       href: '/documents',                    description: 'File center' },
       { key: 'templates',     label: 'Templates',      icon: LayoutTemplate, href: '/templates',                  description: 'Job, lead & document templates' },
+      { key: 'trash',         label: 'Trash',          icon: Trash2,       href: '/jobs/trash',                   description: 'Deleted jobs, restorable for 30 days' },
     ],
   },
   {
@@ -94,6 +95,7 @@ export default function MorePage() {
     if (key === 'vendors') return isAdmin() || can('vendors', 'view') || canManageOffice
     if (key === 'contacts') return isAdmin() || can('contacts', 'view') || canManageOffice
     if (key === 'templates') return canManageOffice
+    if (key === 'trash') return can('jobs', 'delete')
     if (key === 'admin') return isAdmin()
     return false
   }

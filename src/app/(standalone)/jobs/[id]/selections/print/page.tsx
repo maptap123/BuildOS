@@ -104,6 +104,7 @@ export default async function PrintSelectionsPage({
     .from('jobs')
     .select('id, job_number, name, client_name, site_address, city, state, postal_code')
     .eq('id', id)
+    .is('deleted_at', null)
     .single()
   if (!job) notFound()
 

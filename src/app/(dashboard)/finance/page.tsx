@@ -35,6 +35,7 @@ export default async function FinancePage() {
     admin
       .from('jobs')
       .select('id, job_number, name, status, contract_amount, estimated_cost, qb_sync_status, qb_last_synced_at')
+      .is('deleted_at', null)
       .order('name'),
     admin
       .from('budget_lines')

@@ -35,7 +35,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!ok) return NextResponse.json({ error: `Forbidden: no access to add ${module}` }, { status: 403 })
   }
 
-  const { data: job } = await admin.from('jobs').select('id').eq('id', b.job_id).maybeSingle()
+  const { data: job } = await admin.from('jobs').select('id').eq('id', b.job_id).is('deleted_at', null).maybeSingle()
   if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
 
   try {

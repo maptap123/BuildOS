@@ -7,6 +7,8 @@ import { JobStatusSelect } from '@/components/jobs'
 import { JobContactBar } from '@/components/jobs/JobContactBar'
 import { JobHeaderActions } from '@/components/jobs/JobHeaderActions'
 import { getJobClientContact } from '@/lib/jobClientContact'
+import { JobTrashedNotice } from '@/components/jobs/JobTrashedNotice'
+import { trashDaysLeft } from '@/lib/jobs/trash'
 import type { JobStatus } from '@/types'
 
 export default async function JobLayout({
@@ -24,12 +26,26 @@ export default async function JobLayout({
   const admin = createAdminClient()
 
   const [{ data: job }, { data: perm }, clientContact] = await Promise.all([
-    admin.from('jobs').select('id, job_number, name, status').eq('id', id).single(),
-    admin.from('user_permissions').select('can_edit').eq('user_id', user.id).eq('module', 'jobs').single(),
+    admin.from('jobs').select('id, job_number, name, status, deleted_at').eq('id', id).single(),
+    admin.from('user_permissions').select('can_edit, can_delete').eq('user_id', user.id).eq('module', 'jobs').single(),
     getJobClientContact(id),
   ])
 
   if (!job) notFound()
+
+  // Every page under /jobs/[id] goes through here: a job in the trash shows only
+  // this notice (with Restore for people who can delete jobs), never its pages.
+  if (job.deleted_at) {
+    return (
+      <JobTrashedNotice
+        jobId={job.id}
+        jobName={job.name}
+        jobNumber={job.job_number}
+        daysLeft={trashDaysLeft(job.deleted_at)}
+        canRestore={perm?.can_delete ?? false}
+      />
+    )
+  }
 
   return (
     <div>

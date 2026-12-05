@@ -43,6 +43,7 @@ export default async function LogsSummaryPage() {
       .from('daily_logs')
       .select('id, job_id, bt_log_id, log_date, author_name, weather_summary, temperature_high, manpower_count, work_performed, delays, safety_notes, job:jobs!inner(id, name, job_number, status)')
       .gte('log_date', sinceStr)
+      .is('jobs.deleted_at', null)
       .order('log_date', { ascending: false })
       .order('id')
       .range(offset, offset + PAGE - 1)
@@ -87,6 +88,7 @@ export default async function LogsSummaryPage() {
     .from('jobs')
     .select('id, name, job_number')
     .eq('status', 'active')
+    .is('deleted_at', null)
     .order('name')
 
   return (

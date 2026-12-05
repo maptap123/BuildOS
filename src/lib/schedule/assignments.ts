@@ -102,6 +102,7 @@ async function hydrate(
       .from('jobs')
       .select('id, name, job_number, site_address, city, state, postal_code, client_name')
       .eq('id', assignment.job_id)
+      .is('deleted_at', null)
       .single(),
   ])
 
