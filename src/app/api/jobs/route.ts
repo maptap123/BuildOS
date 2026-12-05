@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { excludeTrashed } from '@/lib/jobs/trash'
 
 export async function GET(request: Request) {
   const supabase = await createClient()
@@ -34,7 +35,8 @@ export async function GET(request: Request) {
   const canSeeBudget = budgetPerm?.can_view ?? false
 
   // Every job list in the app (sidebar, picker, dashboard, modals) reads this — keep it A→Z
-  let query = admin.from('jobs').select('*').order('name', { ascending: true })
+  // Jobs in the trash never show in any list (src/lib/jobs/trash.ts).
+  let query = excludeTrashed(admin.from('jobs').select('*').order('name', { ascending: true }))
   if (statusValues.length > 0) {
     query = query.in('status', statusValues)
   } else {

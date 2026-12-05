@@ -36,6 +36,7 @@ export default async function TimeClockPage() {
     admin
       .from('jobs')
       .select('id, name, job_number, status, client_name')
+      .is('deleted_at', null)
       .order('name', { ascending: true }),
 
     // User profile for name + rate display

@@ -91,6 +91,7 @@ export default async function ShiftsPage({
       .from('jobs')
       .select('id, name, job_number')
       .in('status', ['active', 'presale', 'closed'])
+      .is('deleted_at', null)
       .order('name', { ascending: true }),
   ])
 

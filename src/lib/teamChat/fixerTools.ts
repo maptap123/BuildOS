@@ -15,6 +15,7 @@ import { followUp, stopFollowing, listFollowUps, FOLLOW_UP_PARAMETERS } from './
 import { leadAddresses, searchRecordEmails } from '@/lib/leads/emailSync'
 import { searchQuickBooks } from '@/lib/quickbooks/lookup'
 import { UUID, type ProposalAction } from './types'
+import { isJobTrashed } from '@/lib/jobs/trash'
 
 type Params = Record<string, unknown>
 
@@ -222,6 +223,7 @@ const TOOLS: ChatTool[] = [
     async run(admin, _chat, p) {
       let query = admin.from('jobs')
         .select('id,job_number,name,status,client_name,client_phone,client_email,site_address,city,start_date,target_completion_date,pm:project_manager_id(full_name),super:superintendent_id(full_name)')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false }).limit(25)
       const q = term(p.search)
       if (q) query = query.or(['name', 'client_name', 'job_number', 'site_address'].map(f => `${f}.ilike.%${q}%`).join(','))
@@ -409,6 +411,10 @@ export async function runChatTool(admin: Admin, context: ChatJobContext, name: s
   if (lookup?.askedOnly && !context.mentioned) return { error: 'That lookup is only available when someone asks Fixer by name' }
   if (proposal && !context.mentioned) return { error: 'Changes can only be drafted when someone asks Fixer by name' }
   if (proposal && !access.canDraft(proposal.action)) return { error: 'That change isn’t available in this chat because of its members’ permissions' }
+  // A job in the trash is off limits to every chat tool (lookups and drafts alike).
+  if (typeof params.job_id === 'string' && params.job_id && await isJobTrashed(admin, params.job_id)) {
+    return { error: 'That job is in the trash' }
+  }
   try {
     return { data: lookup ? await lookup.run(admin, context.chatId, params) : await saveProposal(admin, context, proposal!.action, params) }
   } catch (err) {

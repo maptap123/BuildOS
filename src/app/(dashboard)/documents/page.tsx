@@ -33,17 +33,22 @@ export default async function DocumentsPage({
 
   const { data: documents } = await admin
     .from('documents')
-    .select('*, jobs(name)')
+    .select('*, jobs(name, deleted_at)')
     .order('created_at', { ascending: false })
+  // Files on a job in the trash are hidden with the job (they come back on restore).
+  const visibleDocuments = (documents ?? []).filter(
+    (d: { jobs: { deleted_at: string | null } | null }) => !d.jobs?.deleted_at,
+  )
 
   const { data: jobs } = await admin
     .from('jobs')
     .select('id, name, job_number')
+    .is('deleted_at', null)
 
   return (
     <DocumentsClient
       key={`${job ?? ''}|${folder ?? ''}`}
-      initialDocuments={documents ?? []}
+      initialDocuments={visibleDocuments}
       jobs={jobs ?? []}
       jobId={job ?? null}
       folder={folder ?? null}

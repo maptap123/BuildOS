@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     .from('jobs')
     .select('id')
     .eq('id', job_id)
+    .is('deleted_at', null)
     .single()
   if (jobErr || !job) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
 

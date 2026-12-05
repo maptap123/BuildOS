@@ -23,6 +23,7 @@ import { mergeCostTypeRows } from '@/lib/estimates/costBreakdown'
 import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
 import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
+import { isJobTrashed } from '@/lib/jobs/trash'
 
 // The gateway calls back into this route for every tool an estimating turn needs, and
 // all of those round-trips run inside the caller's own window. Left unset it ran on the
@@ -125,6 +126,12 @@ export async function POST(request: Request) {
     return (data as Record<string, boolean> | null)?.[flag] ?? false
   }
 
+  // A job in the trash is gone as far as Fixer is concerned: no tool may read or
+  // change anything on it (one check covers every job-scoped tool).
+  if (typeof params.job_id === 'string' && params.job_id && await isJobTrashed(admin, params.job_id)) {
+    return NextResponse.json({ error: 'That job is in the trash. Restore it first (Jobs → Trash).' }, { status: 404 })
+  }
+
   try {
     switch (tool) {
       case 'read_estimate_lines':
@@ -180,6 +187,7 @@ export async function POST(request: Request) {
             `id, job_number, name, status, client_name, site_address, start_date, target_completion_date${canSeeBudget ? ', contract_amount' : ''}`,
             { count: 'exact' },
           )
+          .is('deleted_at', null)
           .order('created_at', { ascending: false })
         if (params.status) query = query.eq('status', params.status)
         if (params.search) query = query.or(`name.ilike.%${params.search}%,client_name.ilike.%${params.search}%,job_number.ilike.%${params.search}%`)
@@ -708,7 +716,7 @@ export async function POST(request: Request) {
         const modules = (params.modules as string[]) ?? ['jobs', 'tasks', 'schedule']
         const results: Record<string, unknown[]> = {}
         if (modules.includes('jobs')) {
-          const { data } = await admin.from('jobs').select('id, job_number, name, status, client_name').or(`name.ilike.%${q}%,client_name.ilike.%${q}%,job_number.ilike.%${q}%`).limit(10)
+          const { data } = await admin.from('jobs').select('id, job_number, name, status, client_name').is('deleted_at', null).or(`name.ilike.%${q}%,client_name.ilike.%${q}%,job_number.ilike.%${q}%`).limit(10)
           results.jobs = data ?? []
         }
         if (modules.includes('tasks') && await hasPerm('tasks', 'can_view')) {

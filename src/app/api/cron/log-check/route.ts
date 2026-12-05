@@ -22,6 +22,7 @@ export async function GET(request: Request) {
     .from('jobs')
     .select('id, name, project_manager_id')
     .eq('status', 'active')
+    .is('deleted_at', null)
 
   if (jobsError) return NextResponse.json({ error: jobsError.message }, { status: 500 })
   if (!activeJobs || activeJobs.length === 0) return NextResponse.json({ checked: 0, notified: 0 })

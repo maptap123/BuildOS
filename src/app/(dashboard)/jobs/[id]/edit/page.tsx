@@ -518,7 +518,7 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
           <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-red-200 bg-red-50">
             <div>
               <p className="text-sm font-medium text-red-700">Delete this job</p>
-              <p className="text-xs text-red-500 mt-0.5">Permanently removes this job and its logs, tasks, schedule and budget. Its lead stays, with its estimates and proposals.</p>
+              <p className="text-xs text-red-500 mt-0.5">Moves to the trash. You can restore it for 30 days, then it's deleted for good.</p>
             </div>
             {!confirmDelete ? (
               <button
@@ -542,7 +542,7 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
                   className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50"
                 >
                   <Trash2 size={13} />
-                  {deleting ? 'Deleting…' : 'Confirm Delete'}
+                  {deleting ? 'Moving to trash…' : 'Move to trash'}
                 </button>
               </div>
             )}

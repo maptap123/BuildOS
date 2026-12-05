@@ -29,6 +29,7 @@ export async function GET(request: Request) {
       .select('*, job:jobs!inner(id, name, status)')
       .in('status', ['todo', 'in_progress', 'blocked'])
       .not('jobs.status', 'in', '("archived","closed")')
+      .is('jobs.deleted_at', null)
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at')
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })

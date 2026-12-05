@@ -3,7 +3,8 @@
 import { Suspense } from 'react'
 import { useState, useEffect } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Clock, CheckSquare, CalendarDays, Plus, FileText, Cloud, Users, Briefcase } from 'lucide-react'
+import Link from 'next/link'
+import { Clock, CheckSquare, CalendarDays, Plus, FileText, Cloud, Users, Briefcase, Trash2 } from 'lucide-react'
 import { useAgenda } from '@/hooks/useAgenda'
 import { useJobs } from '@/hooks/useJobs'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -165,6 +166,7 @@ function JobsDashboardContent() {
   const { jobs: activeJobs, loading: jobsLoading } = useJobs({ statuses: ['active'] })
   const { can, isAdmin } = usePermissions()
   const canCreate = can('jobs', 'create') || isAdmin()
+  const canOpenTrash = can('jobs', 'delete')
   const selectJobFor = searchParams.get('selectJob')
   const selectJobLabel = selectJobFor ? SELECT_JOB_LABELS[selectJobFor] : null
 
@@ -193,6 +195,16 @@ function JobsDashboardContent() {
           <h1 className="font-display text-2xl font-bold text-navy-900">Dashboard</h1>
           <p className="text-xs text-gray-400 mt-0.5">{today}</p>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+        {canOpenTrash && (
+          <Link
+            href="/jobs/trash"
+            className="flex items-center gap-1.5 px-3 py-2 text-sm md:text-xs md:py-1.5 font-semibold text-gray-600 border border-border rounded-lg hover:bg-gray-50"
+          >
+            <Trash2 size={14} />
+            Trash
+          </Link>
+        )}
         {canCreate && (
           <button
             onClick={() => setShowAddJob(true)}
@@ -202,6 +214,7 @@ function JobsDashboardContent() {
             New Job
           </button>
         )}
+        </div>
       </div>
 
       {selectJobLabel && (
