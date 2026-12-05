@@ -15,6 +15,7 @@ class Query {
   select(columns = '*') { this.columns = columns; return this }
   eq(key: string, value: unknown) { this.rows = this.rows.filter(r => r[key] === value); return this }
   in(key: string, values: unknown[]) { this.rows = this.rows.filter(r => values.includes(r[key])); return this }
+  is(key: string, value: unknown) { this.rows = this.rows.filter(r => (r[key] ?? null) === value); return this }
   gt(key: string, value: string) { this.rows = this.rows.filter(r => String(r[key]) > value); return this }
   order() { return this }
   result() { return this.rows.map(r => this.columns === '*' ? r : Object.fromEntries(this.columns.split(',').map(k => k.trim()).map(k => [k, r[k]]))) }

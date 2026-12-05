@@ -37,11 +37,15 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 
 ## Roadmap progress (2026-12-04)
 
-- Sentry: code ready; waiting on August accepting Sentry's terms in Vercel, then install + redeploy.
-- Twilio Voice: callers to (833) 408-7055 now hear "text only, call the office at 812-637-2684". Needs one real test call.
+- Sentry: live (Vercel Marketplace, free Developer plan); test error received.
+- Twilio Voice: callers to (833) 408-7055 hear "text only, call the office at 812-637-2684". August confirmed it works.
+- Chat push notifications on phones: August confirmed working.
 - VPS rebooted; Fixer, texting and the BuildOS connection came back on their own.
 - Usage study: docs/usage-study-2026-12.md. Contract wording: docs/contract-wording-source.md (with questions for the lawyer).
-- Open: phone push test (needs real phones); VPS privacy sender restarting in a loop; August's phone upload pass expired Nov 20; decide whether Jobs may be deleted.
+- Deleted Jobs go to a 30-day Trash (/jobs/trash), restorable; a daily cron deletes them for good after 30 days (August, 2026-12-04).
+- Money and pay no longer reach crew: Job page QuickBooks balance, Leads pages, change-order print, own shift rates, Selections "our cost", Fixer QuickBooks tools.
+- Leads Kilby and Schleicher: left as they are on purpose (not high value).
+- Open: VPS privacy sender restarting in a loop; August's phone upload pass expired Nov 20; lawyer review of contract wording.
 
 ## File and code cleanup (2026-12-04)
 
