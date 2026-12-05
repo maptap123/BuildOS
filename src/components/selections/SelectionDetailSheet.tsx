@@ -6,7 +6,7 @@ import { Check, ExternalLink, Pencil, Plus, Trash2, AlertTriangle } from 'lucide
 import type { Selection, SelectionsBoard, SelectionStatus } from '@/types'
 import { Sheet, fmtMoney, inputClass, labelClass } from './Sheet'
 
-type Perms = { can_create: boolean; can_edit: boolean; can_delete: boolean }
+type Perms = { can_create: boolean; can_edit: boolean; can_delete: boolean; can_see_cost?: boolean }
 type Overage = { overage: number; draft: { id: string; co_number: string; amount: number } | null } | null
 
 const STATUS_STEPS: { value: SelectionStatus; label: string }[] = [
@@ -158,15 +158,17 @@ export function SelectionDetailSheet({
           className={inputClass}
         />
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className={permissions.can_see_cost ? 'grid grid-cols-2 gap-3' : ''}>
         <div>
           <label className={labelClass}>Client price</label>
           <input inputMode="decimal" value={form.client_price} onChange={e => setForm({ ...form, client_price: e.target.value })} placeholder="$0" className={inputClass} />
         </div>
-        <div>
-          <label className={labelClass}>Our cost (optional)</label>
-          <input inputMode="decimal" value={form.builder_cost} onChange={e => setForm({ ...form, builder_cost: e.target.value })} placeholder="$0" className={inputClass} />
-        </div>
+        {permissions.can_see_cost && (
+          <div>
+            <label className={labelClass}>Our cost (optional)</label>
+            <input inputMode="decimal" value={form.builder_cost} onChange={e => setForm({ ...form, builder_cost: e.target.value })} placeholder="$0" className={inputClass} />
+          </div>
+        )}
       </div>
       <div>
         <label className={labelClass}>Vendor</label>

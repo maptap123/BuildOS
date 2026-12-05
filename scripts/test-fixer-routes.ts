@@ -10,6 +10,7 @@ class Query {
   constructor(public rows: Row[], private onInsert: (rows: Row[]) => Row[] = r => r) {}
   insert(rows: Row[]) { this.rows = this.onInsert(rows); return this }
   limit() { return this }
+  range() { return this }
   or() { return this }
   select(columns = '*') { this.columns = columns; return this }
   eq(key: string, value: unknown) { this.rows = this.rows.filter(r => r[key] === value); return this }
@@ -109,12 +110,27 @@ async function main() {
   assert.equal(sourcedRow.name_status, 'sourced')
   assert.equal(unsourcedRow.name_status, 'unsourced')
   assert.notEqual(unsourcedRow.description, 'Install a moon-rock backsplash', 'A model-typed name is never stored as the line name')
+  // Crew never see money (CLEANUP.md "Permission rules"): QuickBooks change requests are
+  // Finance-only, and a job list without Budget view never carries the contract amount.
+  assert.equal((await routes.agent.POST(post({ tool: 'list_quickbooks_change_requests', params: {} }, 'service-key-for-tests'))).status, 403)
+  assert.equal((await routes.agent.POST(post({ tool: 'propose_quickbooks_change', params: {} }, 'service-key-for-tests'))).status, 403)
+  const officePerms = state.tables.user_permissions
+  state.tables.jobs = [{ id: 'job-1', job_number: 'J-1', name: 'Crew job', status: 'active', contract_amount: 369000, estimated_cost: 250000 }]
+  state.tables.user_permissions = [{ user_id: uid, module: 'ai', can_view: true }, { user_id: uid, module: 'jobs', can_view: true }]
+  const crewJobs = await routes.agent.POST(post({ tool: 'list_jobs', params: {} }, 'service-key-for-tests'))
+  assert.equal(crewJobs.status, 200)
+  const crewJobsText = await crewJobs.text()
+  assert.match(crewJobsText, /Crew job/)
+  assert.doesNotMatch(crewJobsText, /369000|250000|contract_amount|estimated_cost/, 'Crew job reads carry no money')
+  state.tables.user_permissions = [...state.tables.user_permissions, { user_id: uid, module: 'budget', can_view: true }]
+  assert.match(await (await routes.agent.POST(post({ tool: 'list_jobs', params: {} }, 'service-key-for-tests'))).text(), /369000/, 'Budget viewers still see the contract amount')
+  state.tables.user_permissions = officePerms
   delete process.env.HERMES_JDC_API_KEY
   delete process.env.HERMES_JDC_USER_ID
   state.tables.users[0].is_active = false
   assert.equal((await routes.agent.POST(post({ tool: 'find_line_pricing', params: { item: 'Framing' } }, token))).status, 403)
   delete process.env.FIXER_BACKGROUND_ENABLED
-  console.log('PASS: actual routes enforce auth, user/estimate isolation, secret filtering, idempotency, worker readiness, scoped tools, proposal-only estimate writes and revoked access')
+  console.log('PASS: actual routes enforce auth, user/estimate isolation, secret filtering, idempotency, worker readiness, scoped tools, proposal-only estimate writes, no money for crew and revoked access')
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1 })

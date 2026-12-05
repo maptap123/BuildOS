@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSelectionsPerm } from '@/lib/selections/auth'
+import { requireSelectionsPerm, canSeeSelectionCost, hideChoiceCost } from '@/lib/selections/auth'
 import { applyChoicePick } from '@/lib/selections/choices'
 import { reconcileAllowanceOverage } from '@/lib/selections/overage'
 
@@ -14,6 +14,7 @@ export async function PATCH(request: Request, { params }: Params) {
   const auth = await requireSelectionsPerm('can_edit')
   if (auth instanceof NextResponse) return auth
   const { admin, user } = auth
+  const canSeeCost = await canSeeSelectionCost(admin, user.id)
 
   const { data: current } = await admin
     .from('selection_choices')
@@ -37,7 +38,9 @@ export async function PATCH(request: Request, { params }: Params) {
     if (!Number.isFinite(n)) return NextResponse.json({ error: 'Price must be a number' }, { status: 400 })
     patch.client_price = n
   }
-  if ('builder_cost' in body) {
+  // Someone who can't see the cost can't set it either: their form sends it blank,
+  // which must not wipe the office's number.
+  if ('builder_cost' in body && canSeeCost) {
     const n = body.builder_cost === '' || body.builder_cost == null ? null : Number(body.builder_cost)
     patch.builder_cost = n !== null && Number.isFinite(n) ? n : null
   }
@@ -56,7 +59,7 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const { data: choice } = await admin.from('selection_choices').select('*').eq('id', choiceId).single()
-  return NextResponse.json({ choice, overage })
+  return NextResponse.json({ choice: canSeeCost ? choice : hideChoiceCost(choice), overage })
 }
 
 /** DELETE — removes a choice; if it was the picked one, the selection goes back to pending. */

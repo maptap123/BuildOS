@@ -16,6 +16,7 @@ Agreed during the 2026-12-04 grilling session with August. Nothing in "To build"
 - All crew can see Selections, prices included.
 - Cane's unused test account `canejenkis08@gmail.com` deleted; his real account is `canejenkins08@gmail.com`.
 - "Office, no delete" level built (admin without admin delete) and applied to Jason.
+- Crew money sweep: the Job page no longer sends crew the QuickBooks balance (it rode along in the connected-systems data); crew can no longer open Leads (Job edit rights used to let them in); change-order print pages need Budget; a crew member's own shift no longer returns their pay rate; Selections show crew client prices but not JDC's cost; Fixer's QuickBooks change tools need Finance.
 
 ## To build
 

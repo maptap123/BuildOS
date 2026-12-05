@@ -20,17 +20,17 @@ export default async function LeadDetailPage({
 
   const admin = createAdminClient()
 
-  const [{ data: leadPerm }, { data: jobPerm }, { data: adminPerm }] = await Promise.all([
+  const [{ data: leadPerm }, { data: adminPerm }] = await Promise.all([
     admin.from('user_permissions').select('can_view, can_create, can_edit, can_delete').eq('user_id', user.id).eq('module', 'leads').single(),
-    admin.from('user_permissions').select('can_create, can_edit, can_delete').eq('user_id', user.id).eq('module', 'jobs').single(),
     admin.from('user_permissions').select('can_manage').eq('user_id', user.id).eq('module', 'admin').single(),
   ])
 
   // Same rule as the API (hasModulePermOrAdmin): admins can do everything.
+  // Job create/edit rights do not open a Lead: crew have them and never see Leads or money.
   const isAdmin = Boolean(adminPerm?.can_manage)
-  const perm = leadPerm ?? jobPerm
+  const perm = leadPerm
 
-  if (!isAdmin && !leadPerm?.can_view && !jobPerm?.can_create && !jobPerm?.can_edit) {
+  if (!isAdmin && !leadPerm?.can_view) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view leads.
