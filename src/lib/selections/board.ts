@@ -3,6 +3,7 @@ import type {
   AllowanceSummary, Selection, SelectionChangeOrder, SelectionEstimateLine, SelectionsBoard,
 } from '@/types'
 import { syncAllowancesFromEstimate } from './allowances'
+import { hideChoiceCost } from './auth'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -14,6 +15,9 @@ export async function loadSelectionsBoard(
   admin: SupabaseClient,
   jobId: string,
   userId: string,
+  // builder_cost is JDC's cost on a choice. Off unless the caller has checked the
+  // viewer may see it (canSeeSelectionCost), so a new caller can't leak it by default.
+  { includeCost = false }: { includeCost?: boolean } = {},
 ): Promise<SelectionsBoard> {
   const { estimate } = await syncAllowancesFromEstimate(admin, jobId, userId)
 
@@ -42,10 +46,13 @@ export async function loadSelectionsBoard(
         : Promise.resolve({ data: [] as { id: string; description: string; cost_code: string | null }[] }),
     ])
 
-  const selections = ((selectionRows ?? []) as Selection[]).map(s => ({
-    ...s,
-    choices: [...(s.choices ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)),
-  }))
+  const selections = ((selectionRows ?? []) as Selection[]).map(s => {
+    const sorted = {
+      ...s,
+      choices: [...(s.choices ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    }
+    return includeCost ? sorted : hideChoiceCost(sorted)
+  })
 
   const spentBy = new Map<string, number>()
   const countBy = new Map<string, number>()

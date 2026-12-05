@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSelectionsPerm } from '@/lib/selections/auth'
+import { requireSelectionsPerm, canSeeSelectionCost, hideChoiceCost } from '@/lib/selections/auth'
 import { applyChoicePick } from '@/lib/selections/choices'
 
 type Params = { params: Promise<{ id: string }> }
@@ -19,7 +19,8 @@ export async function POST(request: Request, { params }: Params) {
   if (!title) return NextResponse.json({ error: 'Choice name is required' }, { status: 400 })
   const clientPrice = Number(body.client_price ?? 0)
   if (!Number.isFinite(clientPrice)) return NextResponse.json({ error: 'Price must be a number' }, { status: 400 })
-  const builderCost = body.builder_cost === '' || body.builder_cost == null ? null : Number(body.builder_cost)
+  const canSeeCost = await canSeeSelectionCost(admin, user.id)
+  const builderCost = !canSeeCost || body.builder_cost === '' || body.builder_cost == null ? null : Number(body.builder_cost)
 
   const { data: choice, error } = await admin
     .from('selection_choices')
@@ -38,5 +39,5 @@ export async function POST(request: Request, { params }: Params) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const overage = body.select ? await applyChoicePick(admin, choice.id, true, user.id) : null
-  return NextResponse.json({ choice, overage }, { status: 201 })
+  return NextResponse.json({ choice: canSeeCost ? choice : hideChoiceCost(choice), overage }, { status: 201 })
 }

@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
@@ -22,6 +23,16 @@ export default async function PrintChangeOrderPage({
   if (!user) redirect('/login')
 
   const admin = createAdminClient()
+
+  // A change order is money (its amount and the original contract amount). Same gate
+  // as the change-orders API: Budget viewers and admins only, never crew.
+  if (!(await hasModulePermOrAdmin(admin, user.id, 'budget', 'can_view'))) {
+    return (
+      <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
+        You don&apos;t have permission to view change orders.
+      </div>
+    )
+  }
 
   const [{ data: co }, { data: job }] = await Promise.all([
     admin

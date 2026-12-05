@@ -20,17 +20,16 @@ export async function GET(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 404 })
-  if (data.user_id !== user.id) {
-    // Non-admin can only view their own
-    const { data: perm } = await createAdminClient()
-      .from('user_permissions')
-      .select('can_manage')
-      .eq('user_id', user.id)
-      .eq('module', 'admin')
-      .single()
-    if (!perm?.can_manage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
-  return NextResponse.json(data)
+  const { data: perm } = await admin
+    .from('user_permissions')
+    .select('can_manage')
+    .eq('user_id', user.id)
+    .eq('module', 'admin')
+    .single()
+  const isAdmin = !!perm?.can_manage
+  // Non-admin can only view their own, and never its pay fields
+  if (data.user_id !== user.id && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  return NextResponse.json(isAdmin ? data : hidePay(data))
 }
 
 export async function PATCH(

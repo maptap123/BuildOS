@@ -10,7 +10,7 @@ import { CommentsPanel } from './CommentsPanel'
 import { NewSelectionSheet } from './NewSelectionSheet'
 import { SelectionDetailSheet } from './SelectionDetailSheet'
 
-type Perms = { can_create: boolean; can_edit: boolean; can_delete: boolean }
+type Perms = { can_create: boolean; can_edit: boolean; can_delete: boolean; can_see_cost?: boolean }
 
 const STATUS_CHIP: Record<SelectionStatus, string> = {
   pending: 'bg-gray-100 text-gray-600',

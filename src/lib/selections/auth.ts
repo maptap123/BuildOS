@@ -24,3 +24,21 @@ export async function requireSelectionsPerm(
   }
   return { user, admin }
 }
+
+/**
+ * A choice's client price is fine for everyone on Selections (crew included), but its
+ * builder_cost is JDC's own cost, i.e. margin. Only Budget viewers and admins get it,
+ * and only they may set it.
+ */
+export function canSeeSelectionCost(admin: SupabaseClient, userId: string): Promise<boolean> {
+  return hasModulePermOrAdmin(admin as Parameters<typeof hasModulePermOrAdmin>[0], userId, 'budget', 'can_view')
+}
+
+/** Blanks builder_cost on a choice row (or on every choice of a selection). */
+export function hideChoiceCost<T>(row: T): T {
+  if (!row || typeof row !== 'object') return row
+  const r = { ...(row as Record<string, unknown>) }
+  if ('builder_cost' in r) r.builder_cost = null
+  if (Array.isArray(r.choices)) r.choices = r.choices.map(hideChoiceCost)
+  return r as T
+}

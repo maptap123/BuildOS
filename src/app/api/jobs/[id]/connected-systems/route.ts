@@ -28,9 +28,12 @@ export async function GET(
       .select('id, name, job_number, client_name, sharepoint_folder_url, sharepoint_folder_path, sharepoint_drive_item_id, documents_sync_status, documents_last_checked_at, documents_sync_error')
       .eq('id', id)
       .single(),
+    // Explicit columns, never raw_metadata: for QuickBooks links that is the raw QB
+    // customer record, which carries the job's Balance / BalanceWithJobs. Every job
+    // viewer (crew included) loads this route from the job page.
     admin
       .from('job_external_links')
-      .select('*')
+      .select('id, provider, display_name, external_url, external_path, link_type, status, confidence, created_at')
       .eq('job_id', id)
       .order('created_at', { ascending: false }),
   ])

@@ -836,11 +836,14 @@ export async function POST(request: Request) {
       case 'propose_quickbooks_change': {
         // Fixer can only PROPOSE. The change waits for an approver in qb_approvers; BuildOS
         // sends it to QuickBooks after they approve. See lib/quickbooks/changeRequests.ts.
+        // Same gate as lib/hermes/tools.ts: QuickBooks changes are money, never for crew.
+        if (!await hasPerm('finance', 'can_view')) return permError()
         const r = await proposeQuickBooksChange(admin, user!.id, params)
         return r.ok ? ok(r.data) : NextResponse.json({ error: r.error, problems: r.problems }, { status: 400 })
       }
 
       case 'list_quickbooks_change_requests': {
+        if (!await hasPerm('finance', 'can_view')) return permError()
         const r = await listQuickBooksChangeRequests(admin, params)
         return r.ok ? ok(r.data) : NextResponse.json({ error: r.error }, { status: 500 })
       }
