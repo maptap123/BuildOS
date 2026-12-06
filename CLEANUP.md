@@ -45,7 +45,9 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - Deleted Jobs go to a 30-day Trash (/jobs/trash), restorable; a daily cron deletes them for good after 30 days (August, 2026-12-04).
 - Money and pay no longer reach crew: Job page QuickBooks balance, Leads pages, change-order print, own shift rates, Selections "our cost", Fixer QuickBooks tools.
 - Leads Kilby and Schleicher: left as they are on purpose (not high value).
-- Open: VPS privacy sender restarting in a loop; August's phone upload pass expired Nov 20; lawyer review of contract wording.
+- Crew see Selections client prices and allowances only, never JDC's cost (August confirmed 2026-12-05).
+- Contract wording: August calls the current paper contract good for now; lawyer review not pursued (2026-12-05).
+- Stopped on the VPS (2026-12-05), set not to restart: the looping privacy dispatch helper, and the phone message intake (August dropped that idea, team chat in BuildOS replaces it). Files kept.
 
 ## File and code cleanup (2026-12-04)
 
