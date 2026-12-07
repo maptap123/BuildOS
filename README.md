@@ -96,7 +96,7 @@ DISCORD_ALERTS_CHANNEL_ID=<optional — separate channel for notifications-v1 al
 HERMES_JDC_API_KEY=<long random bearer token for the VPS Hermes agent>
 HERMES_JDC_USER_ID=<public.users id Hermes should act as>
 
-# Notifications v1 cron (src/app/api/cron/log-check)
+# Vercel Cron jobs (see vercel.json)
 CRON_SECRET=<random secret — Vercel Cron sends it as "Authorization: Bearer $CRON_SECRET"; without it the endpoint is unauthenticated>
 
 # QuickBooks Online
@@ -300,9 +300,8 @@ Both require the `ai` module `can_view` permission. `/api/agent` also accepts `A
 
 `notifications` table + in-app bell (desktop header, mobile header) + a Discord post via the
 existing bot token — see `src/lib/notifications/`. Wired into: proposal accepted/declined, CO
-signed/rejected, new lead, task assigned, task flagged blocked, and a weekday 4pm America/New_York
-cron (`vercel.json` → `/api/cron/log-check`, requires `CRON_SECRET`) that flags any active job
-with no daily log yet today. Recipients default to the job's `project_manager_id`, falling back
+signed/rejected, new lead, task assigned, task flagged blocked. (The weekday "no daily log yet"
+alert was removed 2026-12-07 at August's request.) Recipients default to the job's `project_manager_id`, falling back
 to every user with `admin.can_manage` if unset.
 
 ---
@@ -327,7 +326,7 @@ Standard Next.js deployment. Recommended: Vercel.
 
 1. Push to GitHub and link the repo in Vercel
 2. Set every variable listed in [Configure environment variables](#2-configure-environment-variables) above in the Vercel dashboard (Project → Settings → Environment Variables) for the Production environment. That section is the authoritative list — it's generated from what the code actually reads, not maintained by hand here.
-3. Add the Vercel Cron entry (already committed in `vercel.json`) for `/api/cron/log-check`; set `CRON_SECRET` so the endpoint isn't publicly callable.
+3. The Vercel Cron entries are committed in `vercel.json`; set `CRON_SECRET` so the cron endpoints aren't publicly callable.
 4. Deploy
 
 As of this audit (2026-08-19) this repo's env-var parity between local `.env.local` and Vercel

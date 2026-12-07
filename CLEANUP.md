@@ -33,7 +33,7 @@ BuilderTrend has been unused for a month; everyone works only in BuildOS. "Great
 4. **On the Customer Page next:** Change Orders signed the same way (today it is a single approve button); progress photos only when the office marks them "share with Homeowner"; Selections.
 5. **Whatever the usage study finds.**
 
-Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and payments stay in QuickBooks). No deposit button (customers mail checks). No feedback button. No other new features for now. The bigger QuickBooks/books review waits; only the ~71 ambiguous QB customers get resolved now. A repeat customer gets a new Customer Page per Job.
+Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and payments stay in QuickBooks). No deposit button (customers mail checks). No feedback button. No other new features for now. The bigger QuickBooks/books review waits; the ~71 ambiguous QB customers are skipped too (2026-12-07). A repeat customer gets a new Customer Page per Job.
 
 ## Roadmap progress (2026-12-04)
 
@@ -47,6 +47,8 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - Leads Kilby and Schleicher: left as they are on purpose (not high value).
 - Crew see Selections client prices and allowances only, never JDC's cost (August confirmed 2026-12-05).
 - Contract wording: August calls the current paper contract good for now; lawyer review not pursued (2026-12-05).
+- "No daily log yet" alerts removed for every job (August, 2026-12-07): the weekday 4pm job is gone and the 882 unread ones were marked read. Nothing replaces them.
+- The ~71 unmatched QuickBooks customers (mostly old, finished jobs): skipped (August, 2026-12-07).
 - Stopped on the VPS (2026-12-05), set not to restart: the looping privacy dispatch helper, and the phone message intake (August dropped that idea, team chat in BuildOS replaces it). Files kept.
 
 ## File and code cleanup (2026-12-04)
