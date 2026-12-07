@@ -61,6 +61,18 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - Office can edit until the Homeowner signs; then it is locked.
 - Same contract wording for every state.
 
+## Customer Page as a dashboard (August, 2026-12-07, after seeing the contract)
+
+- One link per Lead/Job for everything. Existing Proposal Page links keep working and open the Customer Page; from now on only the one link is sent.
+- Proposal options: each option is tied to its Estimate. The office marks which option the Homeowner chose.
+- Nothing on the page changes on its own: the office can show, hide, remove or add any item (an unchosen option is hidden only when the office hides it).
+- Updates: the office posts roughly weekly about bigger news, optionally with photos picked from Daily Logs.
+- A "Customer Page" section on the Lead and the Job lists every item with Show / Hide / Remove and Add. The Contract starts hidden; showing it replaces "Mark as sent".
+- "Needs your attention" appears by itself when a shown item waits on the Homeowner (a Contract to sign; later Change Orders).
+- Every change asks "Email the customer?" with a ready-made message the office can edit first. Sent from customerservice@jdcremodeling.com (needs Mail.Send on the BuildOS Azure app; until then, "Copy link").
+- Homeowner comments: on Proposals only.
+- The page stays open after the Job ends, until the office turns the link off or makes a new one.
+
 ## File and code cleanup (2026-12-04)
 
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.

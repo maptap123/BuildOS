@@ -18,8 +18,11 @@ The working page where the numbers are built: costs, markup and profit. Staff-fa
 The final homeowner-facing package taken to the client to decide whether to move forward. It is built from renders and photos, with the Estimate and floor plans attached. A separate thing from the Estimate, though people sometimes say "proposal" when they mean estimate.
 
 **Customer Page**
-The single private link a Homeowner keeps for one Job. It starts as the Proposal (where they can leave comments) and grows to hold the Contract to sign, Change Orders, Selections and hand-picked progress photos. One per Job; a repeat customer gets a new one for each Job. Homeowners never log in to BuildOS.
-_Avoid_: Proposal Page (the old name, from when it only held the Proposal), portal
+The single private link a Homeowner keeps for one Lead and the Job that grows from it: a small dashboard of their project. It holds the Proposal options, the Contract to sign, an "action needed" notice, and Updates; later Change Orders and Selections. The office decides what is on it: every item can be shown, hidden, removed or added by hand, and nothing appears or disappears on its own. One per Job; a repeat customer gets a new one for each Job. Homeowners never log in to BuildOS.
+_Avoid_: Proposal Page (the old name, from when it only held the Proposal), portal, dashboard (fine in speech, but the thing is the Customer Page)
+
+**Update**
+A post the office puts on the Customer Page, usually once a week, about the bigger news on the Job, with optional photos chosen by hand (for example from Daily Logs). Daily Log photos never reach the Homeowner unless the office picks them for an Update.
 
 **Contract**
 The signed agreement for a Job: JDC's standard contract wording plus the accepted Estimate, price and Payment Schedule. The Homeowner signs it on the Customer Page, and signing it is how they accept the Estimate. It comes already signed for JDC by Lisa Cox, so it is complete the moment one Homeowner signs (room for two, one is enough). Once signed it cannot be edited; changes go through Change Orders.
