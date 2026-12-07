@@ -59,6 +59,7 @@ test.describe('Money path: estimate accept → job created', () => {
       description: 'Smoke test line item',
       quantity: 1,
       unit_cost: 500,
+      material_cost: 500, // unit_cost must equal labor + material + sub (estimate_lines_unit_cost_is_split)
       markup_pct: 20,
       sort_order: 0,
     })
@@ -72,6 +73,11 @@ test.describe('Money path: estimate accept → job created', () => {
       await admin.from('budget_lines').delete().eq('job_id', createdJobId)
       await admin.from('jobs').delete().eq('id', createdJobId)
     }
+    // An accepted estimate is protected from deletion (guard_estimate_deletion): reset it first.
+    await admin.from('estimates').update({
+      status: 'draft', is_locked: false, client_approved_at: null, client_rejected_at: null,
+      client_name: null, client_signature: null, client_response_note: null,
+    }).eq('id', estimateId)
     await admin.from('estimate_lines').delete().eq('estimate_id', estimateId)
     await admin.from('estimates').delete().eq('id', estimateId)
     await admin.from('lead_activities').delete().eq('lead_id', leadId)

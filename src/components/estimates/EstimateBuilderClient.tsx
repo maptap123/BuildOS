@@ -668,7 +668,7 @@ export function EstimateBuilderClient({
     setSuccessMsg(null)
     try {
       await patchEstimate({ status: 'sent' })
-      setSuccessMsg('Marked as sent. Nothing was emailed: open "Client Link" and send that page to the customer.')
+      setSuccessMsg('Marked as sent. Nothing was emailed. To offer a contract, show it on the lead’s Customer Page instead.')
       setTimeout(() => setSuccessMsg(null), 12000)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to mark proposal sent')

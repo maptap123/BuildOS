@@ -13,13 +13,16 @@ interface Props {
   ownerNames: string
   jdcSignerName: string
   signed: { names: string; at: string } | null
+  /** Where to sign and fetch the PDF; defaults to the Estimate's client link. */
+  signUrl?: string
+  pdfUrl?: string
 }
 
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
 /** The Contract on the Customer Page: wording, Payment Schedule, JDC's signature and the sign box. */
-export function ContractSection({ token, title, clauses, payments, ownerNames, jdcSignerName, signed }: Props) {
+export function ContractSection({ token, title, clauses, payments, ownerNames, jdcSignerName, signed, signUrl, pdfUrl }: Props) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
       <div className="bg-[#0f2a4a] px-6 py-5 flex items-center gap-3">
@@ -77,7 +80,7 @@ export function ContractSection({ token, title, clauses, payments, ownerNames, j
             <p className="font-semibold text-green-700 text-lg">Contract signed</p>
             <p className="text-sm text-gray-500">Thank you. A copy has been saved for both of us.</p>
             <a
-              href={`/api/proposals/client/${token}/contract-pdf`}
+              href={pdfUrl ?? `/api/proposals/client/${token}/contract-pdf`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-2 rounded-xl bg-[#0f2a4a] px-5 py-3 text-sm font-semibold text-white hover:bg-[#17375f]"
@@ -87,7 +90,7 @@ export function ContractSection({ token, title, clauses, payments, ownerNames, j
             </a>
           </div>
         ) : (
-          <ContractSignForm token={token} ownerNames={ownerNames} />
+          <ContractSignForm signUrl={signUrl ?? `/api/proposals/client/${token}`} ownerNames={ownerNames} />
         )}
       </div>
     </div>

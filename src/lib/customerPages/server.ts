@@ -1,0 +1,483 @@
+import { randomBytes } from 'node:crypto'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { absoluteUrl } from '@/lib/appUrl'
+import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/lib/contracts/server'
+import { customerEmailEnabled } from '@/lib/email/customerMail'
+import type { CustomerPageData, ItemKind, PageItem } from './view'
+
+// The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
+// Office actions here are the only thing that changes what the Homeowner sees.
+
+type Admin = SupabaseClient
+
+export interface CustomerPageRow {
+  id: string
+  lead_id: string
+  job_id: string | null
+  public_token: string
+  link_enabled: boolean
+  chosen_proposal_page_id: string | null
+  view_count: number
+  last_viewed_at: string | null
+}
+
+export const MEDIA_BUCKET = 'customer-page-media'
+const LOG_PHOTO_BUCKET = 'job-photos'
+
+export const customerPageUrl = (token: string) => absoluteUrl(`/c/${token}`) || `/c/${token}`
+
+async function jobForLead(admin: Admin, leadId: string): Promise<string | null> {
+  const { data: lead } = await admin.from('leads').select('converted_job_id').eq('id', leadId).maybeSingle()
+  if (lead?.converted_job_id) return lead.converted_job_id
+  const { data: job } = await admin.from('jobs').select('id').eq('lead_id', leadId).is('deleted_at', null).limit(1).maybeSingle()
+  return job?.id ?? null
+}
+
+/** The Lead's Customer Page, made the first time the office opens it. Keeps its Job link current. */
+export async function ensureCustomerPage(admin: Admin, leadId: string, userId: string | null): Promise<CustomerPageRow> {
+  const { data: existing } = await admin.from('customer_pages').select('*').eq('lead_id', leadId).maybeSingle()
+  const jobId = await jobForLead(admin, leadId)
+  if (existing) {
+    if (jobId && existing.job_id !== jobId) {
+      await admin.from('customer_pages').update({ job_id: jobId }).eq('id', existing.id)
+      existing.job_id = jobId
+    }
+    return existing as CustomerPageRow
+  }
+  const { data, error } = await admin.from('customer_pages')
+    .upsert({ lead_id: leadId, job_id: jobId, created_by: userId }, { onConflict: 'lead_id', ignoreDuplicates: false })
+    .select('*').single()
+  if (error) throw new Error(error.message)
+  return data as CustomerPageRow
+}
+
+export async function pageByToken(admin: Admin, token: string): Promise<CustomerPageRow | null> {
+  if (!token || token.length < 20) return null
+  const { data } = await admin.from('customer_pages').select('*').eq('public_token', token).maybeSingle()
+  return (data as CustomerPageRow | null) ?? null
+}
+
+interface ItemRow {
+  id: string
+  kind: ItemKind
+  shown: boolean
+  sort_order: number
+  proposal_page_id: string | null
+  contract_id: string | null
+  update_id: string | null
+}
+
+export interface UpdatePhotoRow {
+  id: string
+  update_id: string
+  source: 'upload' | 'log_photo'
+  storage_path: string | null
+  log_photo_id: string | null
+  sort_order: number
+}
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface LoadedPage {
+  page: CustomerPageRow
+  data: CustomerPageData
+  items: ItemRow[]
+  proposalPages: any[]
+  contracts: (ContractRow & { estimate: any; problem: string | null })[]
+  updates: any[]
+  photos: UpdatePhotoRow[]
+}
+
+const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id)!
+
+/** Everything on the page and behind it: what the customer view and the office panel both need. */
+export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Promise<LoadedPage> {
+  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }] = await Promise.all([
+    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id')
+      .eq('customer_page_id', page.id).order('sort_order'),
+    admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, view_count, last_viewed_at')
+      .eq('lead_id', page.lead_id).order('sort_order').order('created_at'),
+    admin.from('contracts').select('*').eq('lead_id', page.lead_id).order('created_at'),
+    admin.from('customer_page_updates').select('id, body, posted_at, updated_at, posted_by, poster:posted_by ( full_name )')
+      .eq('customer_page_id', page.id).order('posted_at', { ascending: false }),
+  ])
+  const updateIds = (updates ?? []).map(u => u.id)
+  const { data: photos } = updateIds.length
+    ? await admin.from('customer_page_update_photos').select('id, update_id, source, storage_path, log_photo_id, sort_order')
+      .in('update_id', updateIds).order('sort_order')
+    : { data: [] as UpdatePhotoRow[] }
+
+  const contracts = await Promise.all((contractRows ?? []).map(async (c: ContractRow) => {
+    const estimate = await loadEstimate(admin, { id: c.estimate_id })
+    const problem = c.status === 'signed' ? null : estimate ? draftProblem(estimate, c) : 'The estimate is missing.'
+    return { ...c, estimate, problem }
+  }))
+
+  const pages = (proposalPages ?? []).map(({ html, ...p }) => ({ ...p, has_html: Boolean(html) }))
+  const data: CustomerPageData = {
+    items: (items ?? []).map(i => ({ id: i.id, kind: i.kind, shown: i.shown, sort_order: i.sort_order, ref_id: refOf(i as ItemRow) }) as PageItem),
+    proposals: Object.fromEntries(pages.filter(p => p.has_html).map(p => [p.id, { id: p.id, name: p.name, public_token: p.public_token }])),
+    contracts: Object.fromEntries(contracts.map(c => [c.id, {
+      id: c.id,
+      status: c.status,
+      ready: c.status === 'draft' && !c.problem && c.estimate?.status === 'sent',
+    }])),
+    updates: Object.fromEntries((updates ?? []).map(u => [u.id, {
+      id: u.id,
+      body: u.body,
+      posted_at: u.posted_at,
+      photo_ids: (photos ?? []).filter(p => p.update_id === u.id).map(p => p.id),
+    }])),
+    chosen_proposal_page_id: page.chosen_proposal_page_id,
+  }
+  return {
+    page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, contracts,
+    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[],
+  }
+}
+
+/** The bytes of one Update photo, wherever it is stored. */
+export async function photoBytes(admin: Admin, photo: UpdatePhotoRow): Promise<{ bytes: ArrayBuffer; type: string } | null> {
+  let bucket = MEDIA_BUCKET
+  let path = photo.storage_path
+  if (photo.source === 'log_photo') {
+    const { data } = await admin.from('log_photos').select('storage_path').eq('id', photo.log_photo_id!).maybeSingle()
+    bucket = LOG_PHOTO_BUCKET
+    path = data?.storage_path ?? null
+  }
+  if (!path) return null
+  const { data } = await admin.storage.from(bucket).download(path)
+  if (!data) return null
+  return { bytes: await data.arrayBuffer(), type: data.type || 'image/jpeg' }
+}
+
+/** Counts a Homeowner's visit (never the office's). */
+export async function recordView(admin: Admin, page: CustomerPageRow) {
+  await admin.from('customer_pages')
+    .update({ view_count: (page.view_count ?? 0) + 1, last_viewed_at: new Date().toISOString() })
+    .eq('id', page.id)
+}
+
+// ─── Office actions ────────────────────────────────────────────────────────────
+
+export type OfficeAction =
+  | { action: 'show' | 'hide' | 'remove'; item_id: string }
+  | { action: 'add_proposal'; proposal_page_id: string }
+  | { action: 'add_contract'; contract_id: string }
+  | { action: 'choose'; proposal_page_id: string | null }
+  | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[] }
+  | { action: 'link_disable' | 'link_enable' | 'link_replace' }
+
+export type PhotoInput = { source: 'upload'; storage_path: string } | { source: 'log_photo'; log_photo_id: string }
+
+export interface EmailDraft { to: string; subject: string; body: string }
+
+export class ActionError extends Error {
+  constructor(message: string, public status = 400) { super(message) }
+}
+
+/** Contract items need the estimate permission (budget); everything else needs leads. */
+export function actionNeedsContractPerm(loaded: LoadedPage, a: OfficeAction): boolean {
+  if (a.action === 'add_contract') return true
+  if ('item_id' in a) return loaded.items.find(i => i.id === a.item_id)?.kind === 'contract'
+  return false
+}
+
+async function nextSort(admin: Admin, pageId: string) {
+  const { data } = await admin.from('customer_page_items').select('sort_order').eq('customer_page_id', pageId)
+    .order('sort_order', { ascending: false }).limit(1).maybeSingle()
+  return (data?.sort_order ?? -1) + 1
+}
+
+function cleanPhotos(input: unknown): PhotoInput[] {
+  if (!Array.isArray(input)) return []
+  return input.slice(0, 30).flatMap((p: any): PhotoInput[] => {
+    if (p?.source === 'upload' && typeof p.storage_path === 'string') return [{ source: 'upload', storage_path: p.storage_path }]
+    if (p?.source === 'log_photo' && typeof p.log_photo_id === 'string') return [{ source: 'log_photo', log_photo_id: p.log_photo_id }]
+    return []
+  })
+}
+
+export function parseAction(body: any): OfficeAction | null {
+  const a = body?.action
+  if (a === 'show' || a === 'hide' || a === 'remove') return typeof body.item_id === 'string' ? { action: a, item_id: body.item_id } : null
+  if (a === 'add_proposal') return typeof body.proposal_page_id === 'string' ? { action: a, proposal_page_id: body.proposal_page_id } : null
+  if (a === 'add_contract') return typeof body.contract_id === 'string' ? { action: a, contract_id: body.contract_id } : null
+  if (a === 'choose') return { action: a, proposal_page_id: typeof body.proposal_page_id === 'string' ? body.proposal_page_id : null }
+  if (a === 'add_update' || a === 'edit_update') {
+    return {
+      action: a,
+      update_id: typeof body.update_id === 'string' ? body.update_id : undefined,
+      body: typeof body.body === 'string' ? body.body.trim().slice(0, 5000) : '',
+      photos: cleanPhotos(body.photos),
+    }
+  }
+  if (a === 'link_disable' || a === 'link_enable' || a === 'link_replace') return { action: a }
+  return null
+}
+
+async function savePhotos(admin: Admin, page: CustomerPageRow, updateId: string, photos: PhotoInput[]) {
+  const logIds = photos.flatMap(p => (p.source === 'log_photo' ? [p.log_photo_id] : []))
+  if (logIds.length) {
+    if (!page.job_id) throw new ActionError('Daily Log photos can be picked once this lead has a job.')
+    const { data } = await admin.from('log_photos').select('id').in('id', logIds).eq('job_id', page.job_id)
+    if ((data ?? []).length !== new Set(logIds).size) throw new ActionError('Some of those photos are not from this job’s Daily Logs.')
+  }
+  if (photos.some(p => p.source === 'upload' && !p.storage_path.startsWith(`${page.id}/`))) {
+    throw new ActionError('That photo upload doesn’t belong to this Customer Page.')
+  }
+  // New rows first, then drop the old ones, so a failed save never leaves an Update without photos.
+  const { data: old } = await admin.from('customer_page_update_photos').select('id').eq('update_id', updateId)
+  if (photos.length) await insertPhotos(admin, updateId, photos)
+  if (old?.length) await admin.from('customer_page_update_photos').delete().in('id', old.map(o => o.id))
+}
+
+async function insertPhotos(admin: Admin, updateId: string, photos: PhotoInput[]) {
+  const { error } = await admin.from('customer_page_update_photos').insert(photos.map((p, i) => ({
+    update_id: updateId,
+    source: p.source,
+    storage_path: p.source === 'upload' ? p.storage_path : null,
+    log_photo_id: p.source === 'log_photo' ? p.log_photo_id : null,
+    sort_order: i,
+  })))
+  if (error) throw new ActionError(error.message, 500)
+}
+
+/** Applies one office action and returns a ready-made "Email the customer?" draft (or null). */
+export async function applyAction(admin: Admin, loaded: LoadedPage, userId: string, a: OfficeAction): Promise<EmailDraft | null> {
+  const { page } = loaded
+  const item = 'item_id' in a ? loaded.items.find(i => i.id === a.item_id) : undefined
+  if ('item_id' in a && !item) throw new ActionError('That item is no longer on this page.', 404)
+  const draft = (event: DraftEvent) => emailDraft(admin, page, event)
+
+  switch (a.action) {
+    case 'show': {
+      if (item!.kind === 'proposal') {
+        const pp = loaded.proposalPages.find(p => p.id === item!.proposal_page_id)
+        if (!pp?.has_html) throw new ActionError('This proposal page hasn’t been built yet.')
+        if (pp.status !== 'published') await admin.from('proposal_pages').update({ status: 'published' }).eq('id', pp.id)
+      }
+      if (item!.kind === 'contract') {
+        const c = loaded.contracts.find(x => x.id === item!.contract_id)
+        if (!c) throw new ActionError('That contract no longer exists.', 404)
+        if (c.problem) throw new ActionError(`The contract isn’t ready: ${c.problem}`)
+        // Showing the Contract is what offers it for signing (it replaced "Mark as sent").
+        if (c.status === 'draft' && c.estimate?.status === 'draft') {
+          await admin.from('estimates').update({ status: 'sent' }).eq('id', c.estimate_id)
+        } else if (c.status === 'draft' && c.estimate?.status !== 'sent') {
+          throw new ActionError(`The estimate for this contract is ${c.estimate?.status ?? 'missing'}, so it can’t be signed.`)
+        }
+      }
+      await admin.from('customer_page_items').update({ shown: true, updated_at: new Date().toISOString() }).eq('id', item!.id)
+      return draft(itemEvent(loaded, item!))
+    }
+    case 'hide':
+      await withdrawContract(admin, loaded, item!)
+      await admin.from('customer_page_items').update({ shown: false, updated_at: new Date().toISOString() }).eq('id', item!.id)
+      return draft({ kind: 'changed' })
+    case 'remove':
+      await withdrawContract(admin, loaded, item!)
+      await admin.from('customer_page_items').delete().eq('id', item!.id)
+      if (item!.kind === 'update') await admin.from('customer_page_updates').delete().eq('id', item!.update_id!)
+      if (item!.kind === 'proposal' && page.chosen_proposal_page_id === item!.proposal_page_id) {
+        await admin.from('customer_pages').update({ chosen_proposal_page_id: null }).eq('id', page.id)
+      }
+      return draft({ kind: 'changed' })
+    case 'add_proposal': {
+      const pp = loaded.proposalPages.find(p => p.id === a.proposal_page_id)
+      if (!pp) throw new ActionError('That proposal page is not on this lead.', 404)
+      if (loaded.items.some(i => i.proposal_page_id === pp.id)) throw new ActionError('That proposal is already on the page.', 409)
+      // Added hidden: the office shows it when it's ready.
+      await insertItem(admin, page.id, { kind: 'proposal', proposal_page_id: pp.id, shown: false })
+      return null
+    }
+    case 'add_contract': {
+      const c = loaded.contracts.find(x => x.id === a.contract_id)
+      if (!c) throw new ActionError('That contract is not on this lead.', 404)
+      if (loaded.items.some(i => i.contract_id === c.id)) throw new ActionError('That contract is already on the page.', 409)
+      await insertItem(admin, page.id, { kind: 'contract', contract_id: c.id, shown: false })
+      return null
+    }
+    case 'choose': {
+      if (a.proposal_page_id && !loaded.proposalPages.some(p => p.id === a.proposal_page_id)) {
+        throw new ActionError('That proposal page is not on this lead.', 404)
+      }
+      await admin.from('customer_pages').update({ chosen_proposal_page_id: a.proposal_page_id, updated_at: new Date().toISOString() }).eq('id', page.id)
+      if (!a.proposal_page_id) return null
+      const pp = loaded.proposalPages.find(p => p.id === a.proposal_page_id)
+      return draft({ kind: 'chosen', name: pp.name })
+    }
+    case 'add_update': {
+      if (!a.body && !a.photos.length) throw new ActionError('Write a note or add a photo.')
+      const { data: u, error } = await admin.from('customer_page_updates')
+        .insert({ customer_page_id: page.id, body: a.body, posted_by: userId }).select('id').single()
+      if (error) throw new ActionError(error.message, 500)
+      try {
+        await savePhotos(admin, page, u.id, a.photos)
+      } catch (e) {
+        await admin.from('customer_page_updates').delete().eq('id', u.id)
+        throw e
+      }
+      // Posting an Update is showing it.
+      await insertItem(admin, page.id, { kind: 'update', update_id: u.id, shown: true })
+      return draft({ kind: 'update', body: a.body })
+    }
+    case 'edit_update': {
+      const u = loaded.updates.find(x => x.id === a.update_id)
+      if (!u) throw new ActionError('That update no longer exists.', 404)
+      if (!a.body && !a.photos.length) throw new ActionError('Write a note or add a photo.')
+      await admin.from('customer_page_updates').update({ body: a.body, updated_at: new Date().toISOString() }).eq('id', u.id)
+      await savePhotos(admin, page, u.id, a.photos)
+      return draft({ kind: 'update', body: a.body })
+    }
+    case 'link_disable':
+      await admin.from('customer_pages').update({ link_enabled: false }).eq('id', page.id)
+      return null
+    case 'link_enable':
+      await admin.from('customer_pages').update({ link_enabled: true }).eq('id', page.id)
+      return draft({ kind: 'link' })
+    case 'link_replace': {
+      const token = randomBytes(32).toString('hex')
+      await admin.from('customer_pages').update({ public_token: token, link_enabled: true }).eq('id', page.id)
+      // Old proposal links (and the old page's iframes) would otherwise lead to the new link.
+      for (const pp of loaded.proposalPages) {
+        await admin.from('proposal_pages').update({ public_token: randomBytes(32).toString('hex') }).eq('id', pp.id)
+      }
+      return emailDraft(admin, { ...page, public_token: token }, { kind: 'link' })
+    }
+  }
+}
+
+/** A hidden or removed Contract can't be signed anywhere, including the Estimate's own link. */
+async function withdrawContract(admin: Admin, loaded: LoadedPage, item: ItemRow) {
+  if (item.kind !== 'contract') return
+  const c = loaded.contracts.find(x => x.id === item.contract_id)
+  if (c?.status === 'draft' && c.estimate?.status === 'sent') {
+    await admin.from('estimates').update({ status: 'draft' }).eq('id', c.estimate_id).eq('status', 'sent')
+  }
+}
+
+async function insertItem(admin: Admin, pageId: string, row: Record<string, unknown>) {
+  const { error } = await admin.from('customer_page_items').insert({ customer_page_id: pageId, sort_order: await nextSort(admin, pageId), ...row })
+  if (error) throw new ActionError(error.message, 500)
+}
+
+// ─── "Email the customer?" ─────────────────────────────────────────────────────
+
+type DraftEvent =
+  | { kind: 'proposal'; name: string }
+  | { kind: 'contract' }
+  | { kind: 'update'; body: string }
+  | { kind: 'chosen'; name: string }
+  | { kind: 'changed' }
+  | { kind: 'link' }
+
+function itemEvent(loaded: LoadedPage, item: ItemRow): DraftEvent {
+  if (item.kind === 'proposal') return { kind: 'proposal', name: loaded.proposalPages.find(p => p.id === item.proposal_page_id)?.name ?? 'your proposal' }
+  if (item.kind === 'contract') return { kind: 'contract' }
+  const u = loaded.updates.find(x => x.id === item.update_id)
+  return { kind: 'update', body: u?.body ?? '' }
+}
+
+export async function customerContact(admin: Admin, page: CustomerPageRow) {
+  const { data: lead } = await admin.from('leads').select('title, client_name, client_email').eq('id', page.lead_id).maybeSingle()
+  let email = lead?.client_email ?? ''
+  let name = lead?.client_name ?? ''
+  if (page.job_id) {
+    const { data: job } = await admin.from('jobs').select('client_name, client_email').eq('id', page.job_id).maybeSingle()
+    email = job?.client_email || email
+    name = job?.client_name || name
+  }
+  return { email: email.trim(), name: name.trim(), projectTitle: lead?.title ?? 'your project' }
+}
+
+const SIGN_OFF = 'JDC Remodeling\n(812) 637-2684'
+
+export async function emailDraft(admin: Admin, page: CustomerPageRow, e: DraftEvent): Promise<EmailDraft> {
+  const who = await customerContact(admin, page)
+  const first = who.name.split(/ and |&|,/)[0].trim().split(/\s+/)[0] || 'there'
+  const link = customerPageUrl(page.public_token)
+  const lines: Record<DraftEvent['kind'], [string, string]> = {
+    proposal: ['Your proposal from JDC Remodeling',
+      `We’ve put ${'name' in e ? e.name : 'your proposal'} on your project page. Have a look, and you can leave a question right on any part of it:`],
+    contract: ['Your contract is ready to sign',
+      'Your contract is ready. You can read it and sign with your finger on your phone, right on your project page:'],
+    update: ['An update on your project',
+      'We posted an update on your project. You can see it, with any photos, on your project page:'],
+    chosen: ['Thank you for choosing JDC Remodeling',
+      `Thank you for choosing ${'name' in e ? e.name : 'an option'}. We’ll get the contract ready, and you’ll find everything on your project page:`],
+    changed: ['Your project page has been updated',
+      'We’ve updated your project page. You can see it here:'],
+    link: ['Your project page', 'Here is the link to your project page. Everything about your project is in one place, and there’s no password:'],
+  }
+  const [subject, intro] = lines[e.kind]
+  return { to: who.email, subject, body: `Hello ${first},\n\n${intro}\n${link}\n\n${SIGN_OFF}` }
+}
+
+// ─── What the office panel shows ───────────────────────────────────────────────
+
+export async function officeState(admin: Admin, loaded: LoadedPage) {
+  const { page } = loaded
+  const [{ data: emails }, who] = await Promise.all([
+    admin.from('customer_page_emails').select('id, to_address, subject, status, error, sent_at, sender:sent_by ( full_name )')
+      .eq('customer_page_id', page.id).order('sent_at', { ascending: false }).limit(20),
+    customerContact(admin, page),
+  ])
+  const items = loaded.items.map(i => {
+    if (i.kind === 'proposal') {
+      const p = loaded.proposalPages.find(x => x.id === i.proposal_page_id)
+      return {
+        id: i.id, kind: i.kind, shown: i.shown, ref_id: i.proposal_page_id,
+        label: p?.name ?? 'Proposal',
+        detail: p?.has_html ? (p.estimate_id ? null : 'Not tied to an estimate yet') : 'Not built yet',
+        chosen: page.chosen_proposal_page_id === i.proposal_page_id,
+        preview: p ? `/p/${p.public_token}` : null,
+      }
+    }
+    if (i.kind === 'contract') {
+      const c = loaded.contracts.find(x => x.id === i.contract_id)
+      return {
+        id: i.id, kind: i.kind, shown: i.shown, ref_id: i.contract_id,
+        label: c?.estimate ? `Contract: ${estimateTitle(c.estimate)}` : 'Contract',
+        detail: !c ? 'Missing' : c.status === 'signed'
+          ? `Signed ${new Date(c.signed_at!).toLocaleDateString('en-US', { timeZone: 'America/New_York' })}`
+          : c.problem ? `Not ready: ${c.problem}` : i.shown ? 'Waiting for the customer to sign' : 'Ready to show',
+        chosen: false, preview: null,
+      }
+    }
+    const u = loaded.updates.find(x => x.id === i.update_id)
+    return {
+      id: i.id, kind: i.kind, shown: i.shown, ref_id: i.update_id,
+      label: `Update · ${u ? new Date(u.posted_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' }) : ''}`,
+      detail: u?.body ? (u.body.length > 90 ? `${u.body.slice(0, 90)}…` : u.body) : null,
+      chosen: false, preview: null,
+      update: u ? {
+        id: u.id,
+        body: u.body,
+        photos: loaded.photos.filter(p => p.update_id === u.id).map(p => ({
+          id: p.id, source: p.source, storage_path: p.storage_path, log_photo_id: p.log_photo_id,
+          url: `/api/customer-pages/${page.id}/photos/${p.id}`,
+        })),
+      } : null,
+    }
+  })
+  return {
+    id: page.id,
+    lead_id: page.lead_id,
+    job_id: page.job_id,
+    link: customerPageUrl(page.public_token),
+    path: `/c/${page.public_token}`,
+    link_enabled: page.link_enabled,
+    view_count: page.view_count,
+    last_viewed_at: page.last_viewed_at,
+    customer: who,
+    email_enabled: customerEmailEnabled(),
+    items,
+    addable: {
+      proposals: loaded.proposalPages.filter(p => !loaded.items.some(i => i.proposal_page_id === p.id))
+        .map(p => ({ id: p.id, name: p.name, ready: p.has_html })),
+      contracts: loaded.contracts.filter(c => !loaded.items.some(i => i.contract_id === c.id))
+        .map(c => ({ id: c.id, label: c.estimate ? estimateTitle(c.estimate) : 'Contract', status: c.status })),
+    },
+    emails: emails ?? [],
+  }
+}

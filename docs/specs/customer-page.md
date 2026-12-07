@@ -1,6 +1,6 @@
 # Spec: Customer Page (one link per project)
 
-Status: ready-for-agent (not yet posted to an issue tracker: run /setup-matt-pocock-skills, then publish this)
+Status: built 2026-12-07 (not yet deployed). Public page `/c/<token>`; office panel on the Lead and Job; tests in tests/customer-page.spec.ts and src/lib/customerPages/view.test.ts.
 Agreed with August, 2026-12-07. Vocabulary follows GLOSSARY.md; respects docs/adr/0001-customers-never-log-in.md.
 
 ## Problem Statement

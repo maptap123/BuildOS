@@ -1,0 +1,202 @@
+import type { Metadata } from 'next'
+import { AlertCircle, CheckCircle2, ExternalLink, FileText, Megaphone, XCircle } from 'lucide-react'
+import { publicCustomerPage } from '@/lib/customerPages/public'
+import { recordView } from '@/lib/customerPages/server'
+import { getStaffViewer } from '@/lib/proposalPages/staff'
+import { buildSnapshot } from '@/lib/contracts/server'
+import { ContractSection } from '@/app/proposals/[token]/ContractSection'
+
+// The Customer Page: the one private link a Homeowner keeps for their project (GLOSSARY.md).
+// No login (docs/adr/0001-customers-never-log-in.md). Shows only what the office has shown.
+
+export const metadata: Metadata = {
+  title: 'Your project · JDC Remodeling',
+  robots: { index: false, follow: false },
+  referrer: 'no-referrer',
+}
+
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+
+function Unavailable() {
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-lg p-10 max-w-md w-full text-center">
+        <XCircle size={56} className="mx-auto mb-4 text-gray-300" />
+        <h1 className="text-xl font-semibold text-gray-700 mb-2">This page isn’t available</h1>
+        <p className="text-gray-500 text-sm">The link may have changed. Please call JDC Remodeling at (812) 637-2684 for a new one.</p>
+      </div>
+    </div>
+  )
+}
+
+export default async function CustomerPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params
+  const p = await publicCustomerPage(token)
+  if (!p) return <Unavailable />
+  const { admin, page, loaded, view } = p
+
+  const staff = await getStaffViewer()
+  if (!staff) await recordView(admin, page)
+
+  const { data: lead } = await admin.from('leads').select('title, client_name, address').eq('id', page.lead_id).maybeSingle()
+
+  const contractRow = view.contract ? loaded.contracts.find(c => c.id === view.contract!.id) ?? null : null
+  const contractClauses = contractRow
+    ? contractRow.status === 'signed' && contractRow.wording_snapshot
+      ? contractRow.wording_snapshot.clauses
+      : buildSnapshot(contractRow.estimate, contractRow).clauses
+    : []
+
+  const photosFor = (updateId: string) => loaded.photos.filter(ph => ph.update_id === updateId)
+  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      <header className="bg-[#0f2a4a] text-white py-6 px-4">
+        <div className="max-w-4xl mx-auto">
+          <p className="text-xs font-medium tracking-widest text-[#c9a84c] uppercase mb-1">JDC Remodeling</p>
+          <h1 className="text-2xl font-bold leading-snug" style={{ fontFamily: 'var(--font-playfair, Georgia, serif)' }}>
+            {lead?.title ?? 'Your project'}
+          </h1>
+          {(lead?.client_name || lead?.address) && (
+            <p className="text-sm text-blue-100 mt-1">{[lead?.client_name, lead?.address].filter(Boolean).join(' · ')}</p>
+          )}
+        </div>
+      </header>
+
+      {staff && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs text-amber-800">
+          You’re viewing this as JDC staff ({staff.name}). This visit isn’t counted as the customer opening it.
+        </div>
+      )}
+
+      <main className="flex-1 py-6 px-4">
+        <div className="max-w-4xl mx-auto space-y-6">
+          {view.attention.length > 0 && (
+            <section aria-label="Needs your attention" className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-5 py-4">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="text-amber-600 shrink-0 mt-0.5" size={22} />
+                <div>
+                  <p className="font-semibold text-amber-900">Needs your attention</p>
+                  <ul className="mt-1 space-y-1">
+                    {view.attention.map(a => (
+                      <li key={a.kind}>
+                        <a href="#contract" className="text-amber-900 underline font-medium">{a.text}</a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {nothingYet && (
+            <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-gray-500 text-sm">
+              Nothing here yet. We’ll let you know when there is.
+            </div>
+          )}
+
+          {view.proposals.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
+                {view.proposals.length > 1 ? 'Your proposal options' : 'Your proposal'}
+              </h2>
+              {view.proposals.map(pr => (
+                <article key={pr.id} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                  <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText size={18} className="text-[#0f2a4a] shrink-0" />
+                      <h3 className="font-semibold text-gray-800 truncate">{pr.name}</h3>
+                      {pr.chosen && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">
+                          <CheckCircle2 size={12} /> Your choice
+                        </span>
+                      )}
+                    </div>
+                    <a
+                      href={`/p/${pr.public_token}?embed=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-sm font-medium text-[#0f2a4a] hover:underline shrink-0"
+                    >
+                      Full screen <ExternalLink size={14} />
+                    </a>
+                  </div>
+                  <iframe
+                    src={`/p/${pr.public_token}?embed=1`}
+                    title={pr.name}
+                    className="block w-full h-[75vh] border-0"
+                    loading="lazy"
+                  />
+                </article>
+              ))}
+              <p className="text-xs text-gray-500 text-center">Questions? Tap any part of a proposal to leave a comment for us.</p>
+            </section>
+          )}
+
+          {contractRow && view.contract && (
+            <section id="contract" className="space-y-2 scroll-mt-4">
+              {contractRow.estimate?.public_token && (
+                <p className="text-sm text-gray-500 text-right">
+                  <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#0f2a4a] hover:underline">
+                    See the full estimate <ExternalLink size={13} />
+                  </a>
+                </p>
+              )}
+              <ContractSection
+                token={contractRow.estimate?.public_token ?? ''}
+                title="Construction Contract Proposal"
+                clauses={contractClauses}
+                payments={contractRow.payments}
+                ownerNames={contractRow.owner_names}
+                jdcSignerName={contractRow.jdc_signer_name}
+                signed={contractRow.status === 'signed' && contractRow.signed_at
+                  ? { names: (contractRow.signers ?? []).map(s => s.name).join(' and '), at: contractRow.signed_at }
+                  : null}
+                signUrl={`/api/public/customer-pages/${token}/contract`}
+                pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
+              />
+            </section>
+          )}
+
+          {view.updates.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Project updates</h2>
+              {view.updates.map(u => {
+                const photos = photosFor(u.id)
+                return (
+                  <article key={u.id} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      <Megaphone size={14} className="text-[#c9a84c]" />
+                      {longDate(u.posted_at)}
+                    </div>
+                    {u.body && <p className="text-[15px] text-gray-800 leading-relaxed whitespace-pre-wrap">{u.body}</p>}
+                    {photos.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {photos.map(ph => {
+                          const src = `/api/public/customer-pages/${token}/photos/${ph.id}`
+                          return (
+                            <a key={ph.id} href={src} target="_blank" rel="noopener noreferrer" className="block aspect-square overflow-hidden rounded-lg bg-gray-100">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={src} alt="Project photo" loading="lazy" className="h-full w-full object-cover" />
+                            </a>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+            </section>
+          )}
+        </div>
+      </main>
+
+      <footer className="py-6 text-center text-xs text-gray-500 space-y-1">
+        <p>Questions? Call JDC Remodeling at <a href="tel:+18126372684" className="underline">(812) 637-2684</a>.</p>
+        <p className="text-gray-400">Keep this link: it’s your project page. No password needed.</p>
+      </footer>
+    </div>
+  )
+}

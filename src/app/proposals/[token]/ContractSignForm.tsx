@@ -87,7 +87,7 @@ function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) 
 
 interface Signer { name: string; png: string | null }
 
-export function ContractSignForm({ token, ownerNames }: { token: string; ownerNames: string }) {
+export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; ownerNames: string }) {
   const router = useRouter()
   const [consent, setConsent] = useState(false)
   const [signers, setSigners] = useState<Signer[]>([{ name: '', png: null }])
@@ -103,7 +103,7 @@ export function ContractSignForm({ token, ownerNames }: { token: string; ownerNa
     setBusy(true)
     setError('')
     try {
-      const res = await fetch(`/api/proposals/client/${token}`, {
+      const res = await fetch(signUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

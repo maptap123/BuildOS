@@ -53,6 +53,7 @@ export async function updateSession(request: NextRequest) {
     path.startsWith('/co/') ||
     path.startsWith('/proposals/') ||
     path.startsWith('/p/') || // customer proposal pages (token-authenticated)
+    path.startsWith('/c/') || // Customer Pages: the Homeowner's one link (token-authenticated)
     path.startsWith('/appt/') ||
     path.startsWith('/selections/') ||
     path.startsWith('/auth/') ||

@@ -73,6 +73,14 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - Homeowner comments: on Proposals only.
 - The page stays open after the Job ends, until the office turns the link off or makes a new one.
 
+## Customer Page built (2026-12-07)
+
+- Homeowner page at `/c/<token>`; "Customer Page" panel on the Lead and the Job (office only, leads permission; contract items need estimate edit rights).
+- Old `/p/` links open the Customer Page once something is shown on it; an empty page (made just by opening the Lead) leaves already-sent links alone.
+- Hiding or removing an unsigned Contract withdraws it from signing everywhere (its Estimate goes back to draft). "Make a new link" also replaces the proposal links.
+- Email: the "Email the customer?" prompt offers Copy message / Copy link until `CUSTOMER_EMAIL_ENABLED=1` is set in Vercel, which needs Mail.Send granted on the BuildOS Azure app first.
+- Rosie Swanson-Hall: Customer Page made, both options shown and tied to their Estimates, Option 2 chosen, her draft Contract added hidden.
+
 ## File and code cleanup (2026-12-04)
 
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.

@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveProposalDisplay, clientLineTotal } from '@/lib/estimates/proposalDisplay'
 import { comparePhases } from '@/lib/estimates/divisions'
 import { convertAcceptedProposalToJob } from '@/lib/proposals/conversion'
-import { graphFetch, isGraphConfigured } from '@/lib/integrations/microsoft/graphClient'
+import { sendCustomerEmail, escapeHtml } from '@/lib/email/customerMail'
 import { pushChatMessage } from '@/lib/teamChat/server'
 import { absoluteUrl } from '@/lib/appUrl'
 import {
@@ -260,46 +260,28 @@ async function fileSignedPdf(admin: Admin, c: ContractRow, jobId: string, upload
   return { pdf }
 }
 
-const FROM_MAILBOX = process.env.CONTRACT_EMAIL_FROM || 'customerservice@jdcremodeling.com'
-
 async function emailSignedPdf(admin: Admin, est: any, c: ContractRow, pdf: Uint8Array) {
   const to = (est.job?.client_email || est.lead?.client_email || '').trim()
-  const record = async (ok: boolean, error: string | null) => {
-    await admin.from('contracts').update(ok ? { emailed_at: new Date().toISOString(), email_error: null } : { email_error: error }).eq('id', c.id)
-    return { ok, error: error ?? '' }
-  }
-  if (!to) return record(false, 'no customer email on file')
-  if (!isGraphConfigured()) return record(false, 'email sending is not set up')
-
-  const link = absoluteUrl(`/proposals/${est.public_token}`)
-  const body =
+  // The Customer Page link only when this Contract is shown there; else the Estimate's link.
+  const { data: page } = await admin.from('customer_pages').select('id, public_token, link_enabled').eq('lead_id', est.lead_id).maybeSingle()
+  const { data: item } = page?.link_enabled
+    ? await admin.from('customer_page_items').select('id').eq('customer_page_id', page.id).eq('contract_id', c.id).eq('shown', true).maybeSingle()
+    : { data: null }
+  const link = absoluteUrl(item ? `/c/${page!.public_token}` : `/proposals/${est.public_token}`)
+  const html =
     `<p>Hello ${escapeHtml(c.owner_names)},</p>` +
     `<p>Thank you for choosing ${COMPANY_NAME}. Your signed contract is attached.</p>` +
     `<p>You can see it any time on your project page: <a href="${link}">${link}</a></p>` +
     `<p>JDC Remodeling<br>(812) 637-2684</p>`
-  const res = await graphFetch(`/users/${encodeURIComponent(FROM_MAILBOX)}/sendMail`, {
-    method: 'POST',
-    body: JSON.stringify({
-      message: {
-        subject: `Your signed contract with ${COMPANY_NAME}`,
-        body: { contentType: 'HTML', content: body },
-        toRecipients: [{ emailAddress: { address: to } }],
-        attachments: [{
-          '@odata.type': '#microsoft.graph.fileAttachment',
-          name: contractFileName(c),
-          contentType: 'application/pdf',
-          contentBytes: Buffer.from(pdf).toString('base64'),
-        }],
-      },
-      saveToSentItems: true,
-    }),
+  const sent = await sendCustomerEmail({
+    to,
+    subject: `Your signed contract with ${COMPANY_NAME}`,
+    html,
+    attachments: [{ name: contractFileName(c), contentType: 'application/pdf', bytes: pdf }],
   })
-  if (res.ok) return record(true, null)
-  const detail = res.status === 403 ? 'BuildOS is not allowed to send email yet' : `email failed (${res.status})`
-  return record(false, detail)
+  await admin.from('contracts').update(sent.ok ? { emailed_at: new Date().toISOString(), email_error: null } : { email_error: sent.error }).eq('id', c.id)
+  return sent.ok ? { ok: true, error: '' } : { ok: false, error: sent.error }
 }
-
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]!))
 
 async function tellOffice(admin: Admin, m: { jobId: string; jobName: string; names: string; amount: number; problems: string[] }) {
   try {
