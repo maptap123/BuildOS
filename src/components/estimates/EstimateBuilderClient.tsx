@@ -29,6 +29,7 @@ import { EstimateLineRow, EstimateLineCard } from './EstimateLineRow'
 import { EstimateTotals } from './EstimateTotals'
 import { EstimateFixerPanel } from './EstimateFixerPanel'
 import { DeleteEstimateButton } from './DeleteEstimateButton'
+import { ContractPanel } from './ContractPanel'
 import { comparePhases, divisionPhase, UNASSIGNED_PHASE } from '@/lib/estimates/divisions'
 import type { Lead, Estimate, EstimateLine, CostCatalogItem, EstimateStatus } from '@/types'
 import {
@@ -962,6 +963,15 @@ export function EstimateBuilderClient({
             className="w-full text-sm text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:border-gold-400 resize-none disabled:opacity-60"
           />
         </div>
+      )}
+
+      {/* Contract */}
+      {activeEstimate && (
+        <ContractPanel
+          estimateId={activeEstimate.id}
+          canEdit={permissions.can_edit}
+          refreshKey={`${activeEstimate.status}:${activeEstimate.updated_at}:${lines.length}`}
+        />
       )}
 
       {/* Proposal Settings */}

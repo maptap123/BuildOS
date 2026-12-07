@@ -9,6 +9,8 @@ import {
   type ProposalDisplay,
 } from '@/lib/estimates/proposalDisplay'
 import { comparePhases } from '@/lib/estimates/divisions'
+import { buildSnapshot, draftProblem, getContract, loadEstimate } from '@/lib/contracts/server'
+import { ContractSection } from './ContractSection'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
@@ -162,6 +164,20 @@ export default async function PublicProposalPage({
   }
 
   const proposal = data as unknown as ProposalRow
+
+  // The Contract, when the office has set one up: signing it is how this estimate is accepted.
+  const contract = await getContract(admin, proposal.id)
+  let contractView: { clauses: string[]; ready: boolean } | null = null
+  if (contract) {
+    if (contract.status === 'signed' && contract.wording_snapshot) {
+      contractView = { clauses: contract.wording_snapshot.clauses, ready: true }
+    } else {
+      const est = await loadEstimate(admin, { id: proposal.id })
+      const ready = Boolean(est) && !draftProblem(est, contract) && proposal.status === 'sent'
+      contractView = ready ? { clauses: buildSnapshot(est, contract).clauses, ready: true } : { clauses: [], ready: false }
+    }
+  }
+  const contractSigned = contract?.status === 'signed'
   const title = proposal.title ?? proposal.job_name ?? proposal.lead?.title ?? `Proposal v${proposal.version}`
   const clientName = proposal.client_name ?? proposal.lead?.client_name ?? 'Client'
 
@@ -178,7 +194,7 @@ export default async function PublicProposalPage({
     <div className="min-h-screen bg-gray-50 flex flex-col">
       <header className="bg-[#0f2a4a] text-white py-5 px-4">
         <div className="max-w-4xl mx-auto">
-          <p className="text-xs font-medium tracking-widest text-blue-300 uppercase mb-1">JDC Construction</p>
+          <p className="text-xs font-medium tracking-widest text-blue-300 uppercase mb-1">JDC Remodeling</p>
           <h1 className="text-lg font-bold">Proposal Review</h1>
         </div>
       </header>
@@ -334,7 +350,13 @@ export default async function PublicProposalPage({
             )}
 
             <div className="border-t border-gray-100 px-6 py-6">
-              {proposal.status === 'approved' || proposal.client_approved_at ? (
+              {contract && !contractSigned ? (
+                <p className="py-2 text-center text-sm text-gray-500">
+                  {contractView?.ready
+                    ? 'Please review your contract below and sign to accept.'
+                    : 'Your contract is being prepared. We will let you know when it is ready to sign.'}
+                </p>
+              ) : proposal.status === 'approved' || proposal.client_approved_at ? (
                 <div className="flex flex-col items-center gap-3 py-2 text-center">
                   <CheckCircle className="text-green-500" size={40} />
                   <p className="font-semibold text-green-700 text-lg">Accepted</p>
@@ -365,6 +387,20 @@ export default async function PublicProposalPage({
               )}
             </div>
           </div>
+
+          {contract && contractView?.ready && (
+            <ContractSection
+              token={token}
+              title="Construction Contract Proposal"
+              clauses={contractView.clauses}
+              payments={contract.payments}
+              ownerNames={contract.owner_names}
+              jdcSignerName={contract.jdc_signer_name}
+              signed={contractSigned && contract.signed_at
+                ? { names: (contract.signers ?? []).map(s => s.name).join(' and '), at: contract.signed_at }
+                : null}
+            />
+          )}
         </div>
       </main>
 

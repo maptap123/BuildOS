@@ -51,6 +51,16 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - The ~71 unmatched QuickBooks customers (mostly old, finished jobs): skipped (August, 2026-12-07).
 - Stopped on the VPS (2026-12-05), set not to restart: the looping privacy dispatch helper, and the phone message intake (August dropped that idea, team chat in BuildOS replaces it). Files kept.
 
+## Customer Page + Contract decisions (August, 2026-12-07)
+
+- One link per Job for its whole life: the Proposal link becomes the Customer Page.
+- Signing the Contract is how the Homeowner accepts the Estimate (one step). E-sign consent box, typed name, drawn signature. Room for two Homeowners; one signature is enough.
+- JDC side: Lisa Cox's signature is already on the Contract, as a handwriting-style font. Nobody countersigns by hand.
+- On signing: signed PDF emailed to the Homeowner and saved to the Job, the Job's contract amount locks, and a message posts in the Office team chat. No bell, no email to staff.
+- Payment Schedule: office enters how many payments; $500 deposit first, the rest split evenly in whole dollars, leftover cents on the last. Any amount can be edited. Standard wording: "upon execution of the contract", "when ordering materials", then "when project begins", "when drywall is finished", last "balance upon substantial completion, plus any agreed upon extras". Editable per Contract.
+- Office can edit until the Homeowner signs; then it is locked.
+- Same contract wording for every state.
+
 ## File and code cleanup (2026-12-04)
 
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.

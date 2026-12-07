@@ -2,7 +2,10 @@ import type { NextConfig } from "next";
 import { withSentryConfig } from "@sentry/nextjs";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // The contract PDF draws Lisa's signature with this font, read from disk at runtime.
+  outputFileTracingIncludes: {
+    '/api/proposals/**': ['./src/lib/contracts/fonts/**'],
+  },
 };
 
 export default withSentryConfig(nextConfig, {

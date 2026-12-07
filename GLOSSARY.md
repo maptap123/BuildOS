@@ -22,7 +22,11 @@ The single private link a Homeowner keeps for one Job. It starts as the Proposal
 _Avoid_: Proposal Page (the old name, from when it only held the Proposal), portal
 
 **Contract**
-The signed agreement after a Proposal is accepted. Being moved from paper to signing on the Customer Page. Countersigned for JDC by August, Lisa or Jason.
+The signed agreement for a Job: JDC's standard contract wording plus the accepted Estimate, price and Payment Schedule. The Homeowner signs it on the Customer Page, and signing it is how they accept the Estimate. It comes already signed for JDC by Lisa Cox, so it is complete the moment one Homeowner signs (room for two, one is enough). Once signed it cannot be edited; changes go through Change Orders.
+_Avoid_: countersign (nobody at JDC signs by hand)
+
+**Payment Schedule**
+The agreed list of payments on a Contract, each an amount and a "when". Starts with a deposit (usually $500 upon execution) and ends with the balance upon substantial completion. Set per Contract by choosing how many payments; the rest of the price is split evenly. An agreement only: invoices and payments stay in QuickBooks.
 
 **Budget**
 The internal spend plan for a Job.
