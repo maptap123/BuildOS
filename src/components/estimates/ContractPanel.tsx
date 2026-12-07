@@ -105,7 +105,7 @@ export function ContractPanel({ estimateId, canEdit, refreshKey }: { estimateId:
   if (!c) badge = { text: 'Not set up', cls: 'bg-gray-50 text-gray-500 border-gray-200' }
   else if (signed) badge = { text: 'Signed', cls: 'bg-green-50 text-green-700 border-green-200' }
   else if (data?.problem) badge = { text: 'Needs attention', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
-  else badge = { text: data?.estimate_status === 'sent' ? 'Ready to sign' : 'Ready (send the estimate)', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
+  else badge = { text: data?.estimate_status === 'sent' ? 'Ready to sign' : 'Ready (mark the estimate as sent)', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
 
   const input = 'w-full text-sm text-gray-800 bg-white border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:border-gold-400 disabled:bg-gray-50 disabled:text-gray-500'
 
@@ -230,7 +230,7 @@ export function ContractPanel({ estimateId, canEdit, refreshKey }: { estimateId:
                   </a>
                 )}
                 {!signed && data?.estimate_status !== 'sent' && (
-                  <span className="text-xs text-gray-500">The customer can sign once the estimate is sent.</span>
+                  <span className="text-xs text-gray-500">The customer can sign once the estimate is marked as sent.</span>
                 )}
                 {editable && (
                   <button onClick={remove} className="ml-auto inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-600">

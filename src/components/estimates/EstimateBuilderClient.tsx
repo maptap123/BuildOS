@@ -668,8 +668,8 @@ export function EstimateBuilderClient({
     setSuccessMsg(null)
     try {
       await patchEstimate({ status: 'sent' })
-      setSuccessMsg('Proposal marked sent')
-      setTimeout(() => setSuccessMsg(null), 3000)
+      setSuccessMsg('Marked as sent. Nothing was emailed: open "Client Link" and send that page to the customer.')
+      setTimeout(() => setSuccessMsg(null), 12000)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to mark proposal sent')
     } finally {
@@ -802,7 +802,7 @@ export function EstimateBuilderClient({
                     className="flex items-center gap-1.5 border border-blue-200 text-blue-700 hover:bg-blue-50 text-sm font-medium px-3 py-2 rounded-lg transition-colors disabled:opacity-50"
                   >
                     {saving ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                    Send
+                    Mark as sent
                   </button>
                 )}
                 {activeEstimate.public_token && activeEstimate.status === 'sent' && (
