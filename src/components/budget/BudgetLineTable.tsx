@@ -3,6 +3,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { ChevronDown, ChevronRight, Plus, Receipt, Pencil, Search, X, AlertTriangle } from 'lucide-react'
 import type { BudgetLine, Actual, BudgetLineStatus, ActualStatus } from '@/types'
+import { computeBudgetSpend, tradeOfLine, type BudgetSpend } from '@/lib/budget/lineSpend'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -90,15 +91,19 @@ function SpendBar({ committed, revised }: { committed: number; revised: number }
 function ActualsList({
   lineId,
   actuals,
+  spend,
   canCreate,
   onAddActual,
 }: {
   lineId: string
   actuals: Actual[]
+  spend: BudgetSpend
   canCreate: boolean
   onAddActual: () => void
 }) {
-  const lineActuals = actuals.filter(a => a.budget_line_id === lineId)
+  const ls = spend.byLine.get(lineId)
+  const ids = new Set(ls?.billIds ?? [])
+  const lineActuals = actuals.filter(a => ids.has(a.id))
   return (
     <div className="bg-gray-50 border-t border-gray-100 px-6 py-3">
       {lineActuals.length === 0 ? (
@@ -108,7 +113,14 @@ function ActualsList({
           {lineActuals.map(a => (
             <div key={a.id} className="flex items-start justify-between gap-3 text-sm">
               <div className="min-w-0 flex-1">
-                <p className="text-navy-800 font-medium truncate">{a.description}</p>
+                <p className="text-navy-800 font-medium truncate">
+                  {a.description}
+                  {ls?.matchedIds.has(a.id) && (
+                    <span className="ml-1.5 text-[10px] font-normal text-gray-400" title="Matched to this line by its QuickBooks trade code">
+                      · by trade
+                    </span>
+                  )}
+                </p>
                 <p className="text-gray-400 text-xs mt-0.5">
                   {a.vendor_name && <span>{a.vendor_name} · </span>}
                   {new Date(a.incurred_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
@@ -142,6 +154,7 @@ interface PhaseGroupProps {
   phase: string
   phaseLines: BudgetLine[]
   actuals: Actual[]
+  spend: BudgetSpend
   permissions: Permissions
   expandedId: string | null
   onToggle: (id: string) => void
@@ -149,16 +162,21 @@ interface PhaseGroupProps {
   onEdit?: (line: BudgetLine) => void
 }
 
-function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onToggle, onAddActual, onEdit }: PhaseGroupProps) {
+function PhaseGroup({ phase, phaseLines, actuals, spend, permissions, expandedId, onToggle, onAddActual, onEdit }: PhaseGroupProps) {
   const [collapsed, setCollapsed] = useState(false)
 
   const phaseBudget    = phaseLines.reduce((s, l) => s + l.revised_budget, 0)
   const phaseCommitted = phaseLines.reduce((s, l) => s + l.committed_cost, 0)
-  const phaseForecast  = phaseLines.reduce((s, l) => s + (l.forecast_cost ?? l.revised_budget), 0)
-  const phaseVariance  = phaseBudget - phaseForecast
-  const overBudgetCount = phaseLines.filter(l => (l.forecast_cost ?? l.revised_budget) > l.revised_budget).length
+  // When the phase is one whole trade, use the trade's numbers: they include bills that
+  // matched the trade but couldn't be pinned to a single line.
+  const phaseTrade = phaseTradeOf(phaseLines, spend)
+  const phaseBilled    = phaseTrade?.billed ?? phaseLines.reduce((s, l) => s + (spend.byLine.get(l.id)?.billed ?? 0), 0)
+  const phaseProjected = phaseTrade?.projected ?? phaseLines.reduce((s, l) => s + (spend.byLine.get(l.id)?.projected ?? 0), 0)
+  const phaseVariance  = phaseBudget - phaseProjected
+  const overBudgetCount = phaseLines.filter(l => spend.byLine.get(l.id)?.over).length
+  const phaseOver = phaseVariance < -0.005
 
-  const colCount = permissions.can_edit ? 10 : 9
+  const colCount = permissions.can_edit ? 11 : 10
 
   return (
     <>
@@ -177,10 +195,10 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
               <span className="text-xs text-gray-400 font-normal">
                 {phaseLines.length} line{phaseLines.length !== 1 ? 's' : ''}
               </span>
-              {overBudgetCount > 0 && (
+              {(overBudgetCount > 0 || phaseOver) && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">
                   <AlertTriangle size={9} />
-                  {overBudgetCount} over budget
+                  {overBudgetCount > 0 ? `${overBudgetCount} over budget` : 'trade over budget'}
                 </span>
               )}
             </div>
@@ -190,6 +208,9 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
               </span>
               <span className="text-gray-500">
                 Committed <span className="font-semibold text-navy-700 ml-1">{fmt(phaseCommitted)}</span>
+              </span>
+              <span className="text-gray-500">
+                Billed <span className="font-semibold text-navy-700 ml-1">{fmt(phaseBilled)}</span>
               </span>
               <span className="text-gray-500">
                 Variance{' '}
@@ -205,9 +226,11 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
       {/* Lines within phase */}
       {!collapsed && phaseLines.map(line => {
         const isExpanded = expandedId === line.id
-        const lineActuals = actuals.filter(a => a.budget_line_id === line.id)
-        const forecast = line.forecast_cost ?? line.revised_budget
-        const isOverBudget = forecast > line.revised_budget
+        const ls = spend.byLine.get(line.id)
+        const billed = ls?.billed ?? 0
+        const billCount = ls?.billIds.length ?? 0
+        const forecast = ls?.projected ?? (line.forecast_cost ?? line.revised_budget)
+        const isOverBudget = ls?.over ?? false
 
         return (
           <Fragment key={line.id}>
@@ -225,18 +248,19 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
                     {line.description}
                   </span>
                   {isOverBudget && <AlertTriangle size={12} className="text-red-400 flex-shrink-0" />}
-                  {lineActuals.length > 0 && (
+                  {billCount > 0 && (
                     <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
-                      {lineActuals.length} actual{lineActuals.length !== 1 ? 's' : ''}
+                      {billCount} bill{billCount !== 1 ? 's' : ''}
                     </span>
                   )}
                 </div>
-                <SpendBar committed={line.committed_cost} revised={line.revised_budget} />
+                <SpendBar committed={Math.max(line.committed_cost, billed)} revised={line.revised_budget} />
               </td>
               <td className="px-3 py-3"><StatusBadge status={line.status} /></td>
               <td className="px-3 py-3 text-right text-gray-400 tabular-nums text-sm">{fmt(line.original_budget)}</td>
               <td className="px-3 py-3 text-right text-navy-700 tabular-nums text-sm">{fmt(line.revised_budget)}</td>
               <td className="px-3 py-3 text-right text-navy-700 tabular-nums text-sm">{fmt(line.committed_cost)}</td>
+              <td className="px-3 py-3 text-right text-navy-700 tabular-nums text-sm">{fmt(billed)}</td>
               <td className={`px-3 py-3 text-right tabular-nums text-sm font-medium ${isOverBudget ? 'text-red-700' : 'text-navy-700'}`}>
                 {fmt(forecast)}
               </td>
@@ -267,6 +291,7 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
                   <ActualsList
                     lineId={line.id}
                     actuals={actuals}
+                    spend={spend}
                     canCreate={permissions.can_create}
                     onAddActual={() => onAddActual(line.id)}
                   />
@@ -280,11 +305,21 @@ function PhaseGroup({ phase, phaseLines, actuals, permissions, expandedId, onTog
   )
 }
 
+/** The phase's trade numbers, when the phase is exactly one trade's lines. */
+function phaseTradeOf(phaseLines: BudgetLine[], spend: BudgetSpend) {
+  const trades = new Set(phaseLines.map(l => tradeOfLine(l)))
+  if (trades.size !== 1) return null
+  const t = [...trades][0]
+  return t ? spend.byTrade.get(t) ?? null : null
+}
+
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddActual, onEdit }: Props) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  // Computed over ALL lines, not the filtered ones: a search must not change what a bill matches.
+  const spend = useMemo(() => computeBudgetSpend(lines, actuals), [lines, actuals])
   const [statusFilter, setStatusFilter] = useState<BudgetLineStatus | 'all'>('all')
 
   const filtered = useMemo(() => {
@@ -323,7 +358,9 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
     setExpandedId(prev => prev === id ? null : id)
   }
 
-  const colCount = permissions.can_edit ? 10 : 9
+  const colCount = permissions.can_edit ? 11 : 10
+  const filteredBilled = filtered.reduce((s, l) => s + (spend.byLine.get(l.id)?.billed ?? 0), 0)
+  const filteredProjected = filtered.reduce((s, l) => s + (spend.byLine.get(l.id)?.projected ?? 0), 0)
 
   if (lines.length === 0) {
     return (
@@ -425,7 +462,8 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
               <th className="text-right px-3 py-3 w-28">Original</th>
               <th className="text-right px-3 py-3 w-28">Revised</th>
               <th className="text-right px-3 py-3 w-28">Committed</th>
-              <th className="text-right px-3 py-3 w-28">Forecast</th>
+              <th className="text-right px-3 py-3 w-28">Billed</th>
+              <th className="text-right px-3 py-3 w-28" title="The highest of Forecast, Committed and Billed">Projected</th>
               <th className="text-right px-3 py-3 w-28">Variance</th>
               {permissions.can_edit && <th className="px-5 py-3 w-10" />}
             </tr>
@@ -444,6 +482,7 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                   phase={phase}
                   phaseLines={phaseLines}
                   actuals={actuals}
+                  spend={spend}
                   permissions={permissions}
                   expandedId={expandedId}
                   onToggle={toggleExpanded}
@@ -455,9 +494,11 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
               // No phase data — flat list
               filtered.map(line => {
                 const isExpanded = expandedId === line.id
-                const lineActuals = actuals.filter(a => a.budget_line_id === line.id)
-                const forecast = line.forecast_cost ?? line.revised_budget
-                const isOverBudget = forecast > line.revised_budget
+                const ls = spend.byLine.get(line.id)
+                const billed = ls?.billed ?? 0
+                const billCount = ls?.billIds.length ?? 0
+                const forecast = ls?.projected ?? (line.forecast_cost ?? line.revised_budget)
+                const isOverBudget = ls?.over ?? false
 
                 return (
                   <Fragment key={line.id}>
@@ -475,18 +516,19 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                             {line.description}
                           </span>
                           {isOverBudget && <AlertTriangle size={12} className="text-red-400 flex-shrink-0" />}
-                          {lineActuals.length > 0 && (
+                          {billCount > 0 && (
                             <span className="text-[10px] text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">
-                              {lineActuals.length} actual{lineActuals.length !== 1 ? 's' : ''}
+                              {billCount} bill{billCount !== 1 ? 's' : ''}
                             </span>
                           )}
                         </div>
-                        <SpendBar committed={line.committed_cost} revised={line.revised_budget} />
+                        <SpendBar committed={Math.max(line.committed_cost, billed)} revised={line.revised_budget} />
                       </td>
                       <td className="px-3 py-3"><StatusBadge status={line.status} /></td>
                       <td className="px-3 py-3 text-right text-gray-400 tabular-nums">{fmt(line.original_budget)}</td>
                       <td className="px-3 py-3 text-right text-navy-700 tabular-nums">{fmt(line.revised_budget)}</td>
                       <td className="px-3 py-3 text-right text-navy-700 tabular-nums">{fmt(line.committed_cost)}</td>
+                      <td className="px-3 py-3 text-right text-navy-700 tabular-nums">{fmt(billed)}</td>
                       <td className={`px-3 py-3 text-right tabular-nums font-medium ${isOverBudget ? 'text-red-700' : 'text-navy-700'}`}>
                         {fmt(forecast)}
                       </td>
@@ -517,6 +559,7 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                           <ActualsList
                             lineId={line.id}
                             actuals={actuals}
+                            spend={spend}
                             canCreate={permissions.can_create}
                             onAddActual={() => onAddActual(line.id)}
                           />
@@ -542,13 +585,12 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
               <td className="px-3 py-3 text-right tabular-nums">
                 {fmt(filtered.reduce((s, l) => s + l.committed_cost, 0))}
               </td>
-              <td className="px-3 py-3 text-right tabular-nums">
-                {fmt(filtered.reduce((s, l) => s + (l.forecast_cost ?? l.revised_budget), 0))}
-              </td>
+              <td className="px-3 py-3 text-right tabular-nums">{fmt(filteredBilled)}</td>
+              <td className="px-3 py-3 text-right tabular-nums">{fmt(filteredProjected)}</td>
               <td className={`px-3 py-3 text-right tabular-nums${permissions.can_edit ? '' : ' pr-5'}`}>
                 <VarianceCell
                   revised={filtered.reduce((s, l) => s + l.revised_budget, 0)}
-                  forecast={filtered.reduce((s, l) => s + (l.forecast_cost ?? l.revised_budget), 0)}
+                  forecast={filteredProjected}
                 />
               </td>
               {permissions.can_edit && <td className="px-5 py-3" />}
@@ -565,9 +607,11 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
           </div>
         ) : filtered.map(line => {
           const isExpanded = expandedId === line.id
-          const lineActuals = actuals.filter(a => a.budget_line_id === line.id)
-          const forecast = line.forecast_cost ?? line.revised_budget
-          const isOverBudget = forecast > line.revised_budget
+          const ls = spend.byLine.get(line.id)
+          const billed = ls?.billed ?? 0
+          const billCount = ls?.billIds.length ?? 0
+          const forecast = ls?.projected ?? (line.forecast_cost ?? line.revised_budget)
+          const isOverBudget = ls?.over ?? false
 
           return (
             <div key={line.id} className={isOverBudget ? 'bg-red-50/40' : ''}>
@@ -616,7 +660,7 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                   </div>
                 </div>
 
-                <SpendBar committed={line.committed_cost} revised={line.revised_budget} />
+                <SpendBar committed={Math.max(line.committed_cost, billed)} revised={line.revised_budget} />
 
                 <div className="grid grid-cols-3 gap-2 mt-2">
                   <div>
@@ -624,7 +668,7 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                     <p className="text-sm font-semibold text-navy-800 tabular-nums">{fmt(line.revised_budget)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] text-gray-400 mb-0.5">Forecast</p>
+                    <p className="text-[10px] text-gray-400 mb-0.5">Projected</p>
                     <p className={`text-sm font-semibold tabular-nums ${isOverBudget ? 'text-red-600' : 'text-navy-800'}`}>
                       {fmt(forecast)}
                     </p>
@@ -637,9 +681,9 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                   </div>
                 </div>
 
-                {lineActuals.length > 0 && (
+                {(billCount > 0 || line.committed_cost > 0) && (
                   <p className="text-[11px] text-gray-400 mt-2">
-                    {lineActuals.length} actual{lineActuals.length !== 1 ? 's' : ''} · committed {fmt(line.committed_cost)}
+                    {billCount} bill{billCount !== 1 ? 's' : ''} · billed {fmt(billed)} · committed {fmt(line.committed_cost)}
                   </p>
                 )}
               </div>
@@ -648,6 +692,7 @@ export function BudgetLineTable({ lines, actuals, permissions, onAddLine, onAddA
                 <ActualsList
                   lineId={line.id}
                   actuals={actuals}
+                  spend={spend}
                   canCreate={permissions.can_create}
                   onAddActual={() => onAddActual(line.id)}
                 />

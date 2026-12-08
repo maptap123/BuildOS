@@ -223,6 +223,8 @@ export interface Actual {
   qb_bill_id: string | null;
   qb_vendor_id: string | null;
   qb_synced: boolean;
+  /** QuickBooks item, e.g. "16 Elec-Light SI:Subcontract" — its leading number is the trade. */
+  qb_item_name?: string | null;
   po_number: string | null;
   payment_method: PaymentMethod | null;
   created_by: string;

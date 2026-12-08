@@ -219,7 +219,7 @@ export function BudgetClient({
         </div>
       )}
 
-      <BudgetSummary job={job} lines={lines} approvedCOTotal={approvedCOTotal} actualsTotal={actualsTotal} />
+      <BudgetSummary job={job} lines={lines} actuals={actuals} approvedCOTotal={approvedCOTotal} actualsTotal={actualsTotal} />
 
       {/* Tab switcher — swipeable on mobile so it never widens the page */}
       <div className="flex gap-1 overflow-x-auto scrollbar-none -mx-4 px-4 md:mx-0 md:px-0">

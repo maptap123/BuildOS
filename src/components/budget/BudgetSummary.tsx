@@ -1,6 +1,8 @@
 'use client'
 
-import type { Job, BudgetLine } from '@/types'
+import type { Job, BudgetLine, Actual } from '@/types'
+import { computeBudgetSpend, tradeOfLine } from '@/lib/budget/lineSpend'
+import { DIVISION_NAMES } from '@/lib/estimates/divisions'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
@@ -8,6 +10,8 @@ const fmt = (n: number) =>
 interface Props {
   job: Pick<Job, 'contract_amount' | 'estimated_cost'>
   lines: BudgetLine[]
+  /** All bills on the job — the summary matches them to trades the same way the table does. */
+  actuals?: Actual[]
   approvedCOTotal?: number
   actualsTotal?: number
 }
@@ -76,17 +80,26 @@ function SpendProgressBar({
   )
 }
 
-export function BudgetSummary({ job, lines, approvedCOTotal = 0, actualsTotal }: Props) {
+export function BudgetSummary({ job, lines, actuals = [], approvedCOTotal = 0, actualsTotal }: Props) {
+  const spend = computeBudgetSpend(lines, actuals)
   const totalRevised   = lines.reduce((s, l) => s + l.revised_budget, 0)
   const totalCommitted = lines.reduce((s, l) => s + l.committed_cost, 0)
-  const totalForecast  = lines.reduce((s, l) => s + (l.forecast_cost ?? l.revised_budget), 0)
+  // "Forecast" here is where the job is heading: each trade at the worst of its forecast,
+  // open POs and bills, plus any bills in trades that have no budget line.
+  const totalForecast  = spend.totalProjected
   const variance       = totalRevised - totalForecast
 
   const revisedContract = (job.contract_amount ?? 0) + approvedCOTotal
   const margin          = revisedContract - totalForecast
   const marginPct       = revisedContract > 0 ? (margin / revisedContract) * 100 : 0
 
-  const overBudgetLines = lines.filter(l => (l.forecast_cost ?? l.revised_budget) > l.revised_budget)
+  // Over-budget is reported per trade, so a trade whose bills couldn't be pinned to one
+  // line still shows up. Lines with no trade are checked on their own.
+  const overNames = [
+    ...[...spend.byTrade.entries()].filter(([, t]) => t.over).map(([n]) => `${n} ${DIVISION_NAMES[n]}`),
+    ...lines.filter(l => !tradeOfLine(l) && spend.byLine.get(l.id)?.over).map(l => l.description),
+  ]
+  const overBudgetLines = overNames
 
   return (
     <div className="space-y-3">
@@ -96,13 +109,24 @@ export function BudgetSummary({ job, lines, approvedCOTotal = 0, actualsTotal }:
           <span className="text-red-500 mt-0.5 flex-shrink-0">⚠</span>
           <div className="text-sm">
             <span className="font-semibold text-red-700">
-              {overBudgetLines.length} line{overBudgetLines.length !== 1 ? 's' : ''} over budget
+              {overBudgetLines.length} {overBudgetLines.length !== 1 ? 'areas' : 'area'} over budget
             </span>
             <span className="text-red-600 ml-2">
-              {overBudgetLines.map(l => l.description).slice(0, 3).join(', ')}
+              {overBudgetLines.slice(0, 3).join(', ')}
               {overBudgetLines.length > 3 && ` +${overBudgetLines.length - 3} more`}
             </span>
           </div>
+        </div>
+      )}
+
+      {spend.unbudgeted.count > 0 && (
+        <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-800">
+          <span className="flex-shrink-0">⚠</span>
+          <span>
+            {spend.unbudgeted.count} bill{spend.unbudgeted.count !== 1 ? 's' : ''} ({fmt(spend.unbudgeted.billed)}) in{' '}
+            {spend.unbudgeted.trades.map(t => `${t} ${DIVISION_NAMES[t]}`).join(', ')} — no budget line for{' '}
+            {spend.unbudgeted.trades.length !== 1 ? 'those trades' : 'that trade'}.
+          </span>
         </div>
       )}
 

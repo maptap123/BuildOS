@@ -13,7 +13,8 @@
     "test:fixer:routes": "tsx scripts/test-fixer-routes.ts",
     "test:fixer:browser": "tsx scripts/test-fixer-browser.ts",
     "test:fixer:fixture": "tsx scripts/fixer-browser-fixture.ts",
-    "test:contact-links": "tsx scripts/verify-contact-links.ts"
+    "test:contact-links": "tsx scripts/verify-contact-links.ts",
+    "test:budget-spend": "tsx scripts/verify-budget-spend.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
