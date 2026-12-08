@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Camera, Check, CheckCircle2, Copy, ExternalLink, Eye, EyeOff, FileSignature, FileText, Link2, Link2Off,
+  Camera, Check, CheckCircle2, ClipboardPen, Copy, ExternalLink, Eye, EyeOff, FileSignature, FileText, Link2, Link2Off,
   Loader2, Mail, Megaphone, Pencil, Plus, RefreshCw, Trash2, Upload, X,
 } from 'lucide-react'
 
@@ -13,7 +13,7 @@ import {
 interface UpdatePhoto { id?: string; source: 'upload' | 'log_photo'; storage_path: string | null; log_photo_id: string | null; url: string }
 interface Item {
   id: string
-  kind: 'proposal' | 'contract' | 'update'
+  kind: 'proposal' | 'contract' | 'update' | 'change_order'
   shown: boolean
   ref_id: string
   label: string
@@ -33,7 +33,12 @@ interface State {
   customer: { email: string; name: string }
   email_enabled: boolean
   items: Item[]
-  addable: { proposals: { id: string; name: string; ready: boolean }[]; contracts: { id: string; label: string; status: string }[] }
+  addable: {
+    proposals: { id: string; name: string; ready: boolean }[]
+    contracts: { id: string; label: string; status: string }[]
+    change_orders: { id: string; label: string; status: string }[]
+  }
+  has_job: boolean
   emails: { id: string; to_address: string; subject: string; status: string; error: string | null; sent_at: string }[]
 }
 interface EmailDraft { to: string; subject: string; body: string }
@@ -41,7 +46,7 @@ interface EmailDraft { to: string; subject: string; body: string }
 const when = (iso: string) =>
   new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
 
-const KIND_ICON = { proposal: FileText, contract: FileSignature, update: Megaphone }
+const KIND_ICON = { proposal: FileText, contract: FileSignature, update: Megaphone, change_order: ClipboardPen }
 
 export function CustomerPagePanel({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
   const [state, setState] = useState<State | null>(null)
@@ -259,7 +264,7 @@ function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
   onAdd: (body: Record<string, unknown>) => void
   onNewUpdate: () => void
 }) {
-  const { proposals, contracts } = state.addable
+  const { proposals, contracts, change_orders } = state.addable
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -281,8 +286,17 @@ function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
           <FileSignature size={14} className="text-[#0f2a4a]" /> Contract: {c.label} {c.status === 'signed' && <span className="text-xs text-green-600">(signed)</span>}
         </button>
       ))}
-      {proposals.length === 0 && contracts.length === 0 && (
-        <p className="text-xs text-gray-500">Every proposal page and contract on this lead is already on the page. Set up a contract in the estimate builder’s Contract panel.</p>
+      {change_orders.map(c => (
+        <button key={c.id} disabled={busy !== null} onClick={() => onAdd({ action: 'add_change_order', change_order_id: c.id })}
+          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-2">
+          <ClipboardPen size={14} className="text-[#0f2a4a]" /> Change order {c.label} {c.status === 'approved' && <span className="text-xs text-green-600">(approved)</span>}
+        </button>
+      ))}
+      {proposals.length === 0 && contracts.length === 0 && change_orders.length === 0 && (
+        <p className="text-xs text-gray-500">
+          Everything on this {state.has_job ? 'job' : 'lead'} is already on the page. Set up a contract in the estimate builder’s Contract panel
+          {state.has_job ? '; make change orders on the job’s Change Orders tab.' : '.'}
+        </p>
       )}
     </div>
   )

@@ -25,6 +25,7 @@ function page(): CustomerPageData {
       u2: { id: 'u2', body: 'Hidden one', posted_at: '2026-12-03T12:00:00Z', photo_ids: ['p2'] },
       u3: { id: 'u3', body: 'Tile set', posted_at: '2026-12-05T12:00:00Z', photo_ids: [] },
     },
+    change_orders: {},
     chosen_proposal_page_id: null,
   }
 }
@@ -88,4 +89,43 @@ test('an item whose record is gone is skipped', () => {
   const p = page()
   delete p.proposals.opt1
   assert.deepEqual(customerView(p).proposals, [])
+})
+
+// ─── Change Orders ─────────────────────────────────────────────────────────────
+
+function withChangeOrders(): CustomerPageData {
+  const p = page()
+  p.items.push(
+    { id: 'i7', kind: 'change_order', shown: true, sort_order: 6, ref_id: 'co1' },
+    { id: 'i8', kind: 'change_order', shown: false, sort_order: 7, ref_id: 'co2' },
+  )
+  p.change_orders = {
+    co1: { id: 'co1', co_number: 'CO-001', title: 'Add a window', status: 'awaiting' },
+    co2: { id: 'co2', co_number: 'CO-002', title: 'Hidden change', status: 'awaiting' },
+  }
+  return p
+}
+
+test('a shown change order waiting for a signature needs their attention', () => {
+  const v = customerView(withChangeOrders())
+  assert.deepEqual(v.changeOrders.map(c => c.co_number), ['CO-001'])
+  assert.deepEqual(v.attention, [{ kind: 'sign_change_order', text: 'Sign change order CO-001: Add a window', ref_id: 'co1' }])
+})
+
+test('a draft or voided change order is never offered, even when shown', () => {
+  const p = withChangeOrders()
+  p.change_orders.co1.status = 'not_offered'
+  const v = customerView(p)
+  assert.deepEqual(v.changeOrders, [])
+  assert.deepEqual(v.attention, [])
+})
+
+test('signed, office-approved and declined change orders stay visible but ask nothing', () => {
+  for (const status of ['signed', 'approved', 'declined'] as const) {
+    const p = withChangeOrders()
+    p.change_orders.co1.status = status
+    const v = customerView(p)
+    assert.deepEqual(v.changeOrders.map(c => c.status), [status])
+    assert.deepEqual(v.attention, [])
+  }
 })

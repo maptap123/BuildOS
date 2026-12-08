@@ -284,11 +284,16 @@ async function emailSignedPdf(admin: Admin, est: any, c: ContractRow, pdf: Uint8
 }
 
 async function tellOffice(admin: Admin, m: { jobId: string; jobName: string; names: string; amount: number; problems: string[] }) {
+  let body = `✍️ ${m.names} signed their contract for ${m.jobName} – ${money(m.amount)}.\n${absoluteUrl(`/jobs/${m.jobId}`)}`
+  if (m.problems.length) body += `\n⚠️ Heads up: ${m.problems.join('; ')}. The signed PDF can be downloaded from the customer’s link or the job.`
+  await postOfficeChat(admin, body)
+}
+
+/** A message from Fixer in the Office team chat (env CONTRACT_OFFICE_CHAT_NAME overrides, for tests). Never throws. */
+export async function postOfficeChat(admin: Admin, body: string) {
   try {
     const { data: room } = await admin.from('team_chats').select('id,name').eq('name', process.env.CONTRACT_OFFICE_CHAT_NAME || 'Office').maybeSingle()
     if (!room) return
-    let body = `✍️ ${m.names} signed their contract for ${m.jobName} – ${money(m.amount)}.\n${absoluteUrl(`/jobs/${m.jobId}`)}`
-    if (m.problems.length) body += `\n⚠️ Heads up: ${m.problems.join('; ')}. The signed PDF can be downloaded from the customer’s link or the job.`
     await admin.from('team_chat_messages').insert({ chat_id: room.id, is_fixer: true, body })
     await pushChatMessage(admin, room, { senderId: null, senderName: 'Fixer', body })
   } catch (err) {

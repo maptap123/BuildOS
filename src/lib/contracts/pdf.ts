@@ -30,6 +30,8 @@ export interface ContractPdfInput {
   consentText: string
   signedIp: string | null
   contractId: string
+  /** A Change Order has no Specifications page; its wording says what changed. Default: contract. */
+  documentKind?: 'contract' | 'change_order'
 }
 
 const SIG_FONT = path.join(process.cwd(), 'src/lib/contracts/fonts/GreatVibes-Regular.ttf')
@@ -145,29 +147,33 @@ export async function renderContractPdf(input: ContractPdfInput): Promise<Uint8A
 
   para(
     `Signed electronically. ${input.consentText} Owner signature recorded ${fmtWhen(firstSigned)}` +
-      `${input.signedIp ? ` from ${input.signedIp}` : ''}. ${COMPANY_NAME}'s signature was applied by BuildOS. Contract ID ${input.contractId}.`,
+      `${input.signedIp ? ` from ${input.signedIp}` : ''}. ${COMPANY_NAME}'s signature was applied by BuildOS. ${input.documentKind === 'change_order' ? 'Change order' : 'Contract'} ID ${input.contractId}.`,
     { size: 7.5, color: grey, gap: 10 },
   )
 
-  // The estimate the contract refers to
-  page = pdf.addPage([W, H])
-  y = H - M
-  para(`Specifications: ${input.snapshot.estimate.title}`, { size: 14, f: bold, gap: 10 })
-  for (const g of input.snapshot.estimate.groups) {
-    if (g.phase) {
-      need(24)
-      y -= 4
-      para(g.phase, { size: 9, f: bold, color: grey, gap: 2 })
+  function specifications() {
+    page = pdf.addPage([W, H])
+    y = H - M
+    para(`Specifications: ${input.snapshot.estimate.title}`, { size: 14, f: bold, gap: 10 })
+    for (const g of input.snapshot.estimate.groups) {
+      if (g.phase) {
+        need(24)
+        y -= 4
+        para(g.phase, { size: 9, f: bold, color: grey, gap: 2 })
+      }
+      for (const l of g.lines) {
+        row(l.description, input.snapshot.estimate.showAmounts && l.amount !== null ? money(l.amount) : '')
+      }
     }
-    for (const l of g.lines) {
-      row(l.description, input.snapshot.estimate.showAmounts && l.amount !== null ? money(l.amount) : '')
-    }
+    y -= 8
+    need(20)
+    page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.7, color: grey })
+    y -= 6
+    row('Total', money(input.snapshot.estimate.total), 11, bold)
   }
-  y -= 8
-  need(20)
-  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.7, color: grey })
-  y -= 6
-  row('Total', money(input.snapshot.estimate.total), 11, bold)
+
+  // The estimate the contract refers to
+  if (input.documentKind !== 'change_order') specifications()
 
   // Page numbers
   const pages = pdf.getPages()

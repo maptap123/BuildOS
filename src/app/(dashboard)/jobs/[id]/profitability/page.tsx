@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ProfitabilityClient } from '@/components/profitability'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 export default async function JobProfitabilityPage({
   params,
@@ -37,7 +38,7 @@ export default async function JobProfitabilityPage({
       .single(),
     admin.from('budget_lines').select('*').eq('job_id', id),
     admin.from('actuals').select('*').eq('job_id', id),
-    admin.from('change_orders').select('*').eq('job_id', id),
+    admin.from('change_orders').select(CHANGE_ORDER_LIST_COLUMNS).eq('job_id', id),
   ])
 
   if (!job) notFound()

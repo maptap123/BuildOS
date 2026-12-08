@@ -5,6 +5,8 @@ import { recordView } from '@/lib/customerPages/server'
 import { getStaffViewer } from '@/lib/proposalPages/staff'
 import { buildSnapshot } from '@/lib/contracts/server'
 import { ContractSection } from '@/app/proposals/[token]/ContractSection'
+import { ChangeOrderSection } from '@/components/changeOrders/ChangeOrderSection'
+import { changeOrderDisplay } from '@/lib/changeOrders/server'
 
 // The Customer Page: the one private link a Homeowner keeps for their project (GLOSSARY.md).
 // No login (docs/adr/0001-customers-never-log-in.md). Shows only what the office has shown.
@@ -48,8 +50,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
       : buildSnapshot(contractRow.estimate, contractRow).clauses
     : []
 
+  const changeOrders = await Promise.all(view.changeOrders.map(async ref => {
+    const row = loaded.changeOrders.find(c => c.id === ref.id)!
+    return { coId: ref.id, ...(await changeOrderDisplay(admin, row)) }
+  }))
+
   const photosFor = (updateId: string) => loaded.photos.filter(ph => ph.update_id === updateId)
-  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length
+  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length && !changeOrders.length
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -81,8 +88,8 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
                   <p className="font-semibold text-amber-900">Needs your attention</p>
                   <ul className="mt-1 space-y-1">
                     {view.attention.map(a => (
-                      <li key={a.kind}>
-                        <a href="#contract" className="text-amber-900 underline font-medium">{a.text}</a>
+                      <li key={a.ref_id ?? a.kind}>
+                        <a href={a.kind === 'sign_change_order' ? `#co-${a.ref_id}` : '#contract'} className="text-amber-900 underline font-medium">{a.text}</a>
                       </li>
                     ))}
                   </ul>
@@ -157,6 +164,23 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
                 signUrl={`/api/public/customer-pages/${token}/contract`}
                 pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
               />
+            </section>
+          )}
+
+          {changeOrders.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
+                {changeOrders.length > 1 ? 'Change orders' : 'Change order'}
+              </h2>
+              {changeOrders.map(({ coId, ...co }) => (
+                <ChangeOrderSection
+                  key={coId}
+                  id={`co-${coId}`}
+                  {...co}
+                  signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
+                  pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
+                />
+              ))}
             </section>
           )}
 

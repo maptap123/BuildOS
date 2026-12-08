@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 export async function GET(request: Request) {
   const supabase = await createClient()
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
   const admin = createAdminClient()
   let query = admin
     .from('change_orders')
-    .select('*, approved_by_user:approved_by(full_name)')
+    .select(`${CHANGE_ORDER_LIST_COLUMNS}, approved_by_user:approved_by(full_name)`)
     .order('co_number')
 
   if (jobId) query = query.eq('job_id', jobId)

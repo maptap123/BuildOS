@@ -81,6 +81,17 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - Email: the "Email the customer?" prompt offers Copy message / Copy link until `CUSTOMER_EMAIL_ENABLED=1` is set in Vercel, which needs Mail.Send granted on the BuildOS Azure app first.
 - Rosie Swanson-Hall: Customer Page made, both options shown and tied to their Estimates, Option 2 chosen, her draft Contract added hidden.
 
+## Change Orders signed online (2026-12-08, roadmap step 4)
+
+- Change Orders go on the Customer Page like the Contract: "Add to page" lists the Job's Change Orders (added hidden); Show offers it for signing (a draft becomes submitted) and adds "Sign change order CO-001: …" to "Needs your attention". Needs estimate edit rights, like the Contract.
+- The Homeowner signs the same way as the Contract (e-sign consent, typed name, drawn signature; room for two). The card shows the contract price before, this change, and the new price. JDC's side carries the Contract's signer (Lisa Cox).
+- Wording (src/lib/changeOrders/wording.ts): it changes the signed Contract; an addition is added to the final balance payment (matching the Contract's "plus any agreed upon extras"), a deduction taken off it; all other terms stay the same. Not lawyer-reviewed, like the Contract.
+- On signing: approved and frozen in the database (can't be edited, or deleted except with its whole Job), PDF saved to the Job's Documents under "Change Orders", emailed to the Homeowner (waits on Mail.Send like the Contract), message in the Office chat. No bell.
+- "I don't want this change": tells the Office chat; the card says they declined and still lets them sign. Hide then Show to offer it again.
+- Hidden on the page = can't be signed anywhere, including the Change Order's own older /co link; a shown one's /co link opens the Customer Page. A Change Order not on any Customer Page signs on its /co link the same way (the old Approve button without a signature is gone).
+- Signing is refused if the office edited the Change Order after the Homeowner opened the page ("please reload and review again").
+- Fixer and office lists no longer load the drawn signatures (src/lib/changeOrders/columns.ts).
+
 ## File and code cleanup (2026-12-04)
 
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.

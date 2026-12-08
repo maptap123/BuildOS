@@ -87,7 +87,26 @@ function SignaturePad({ onChange }: { onChange: (png: string | null) => void }) 
 
 interface Signer { name: string; png: string | null }
 
-export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; ownerNames: string }) {
+interface FormProps {
+  signUrl: string
+  ownerNames: string
+  /** Defaults are the Contract's; a Change Order passes its own. */
+  intro?: string
+  buttonLabel?: string
+  consentText?: string
+  action?: string
+  /** More fields sent with the signature (a Change Order sends the version the Homeowner read). */
+  extra?: Record<string, unknown>
+}
+
+export function ContractSignForm({
+  signUrl, ownerNames,
+  intro = 'Please review the estimate and contract above. Signing accepts the estimate and the contract.',
+  buttonLabel = 'Sign contract',
+  consentText = CONSENT_TEXT,
+  action = 'sign_contract',
+  extra,
+}: FormProps) {
   const router = useRouter()
   const [consent, setConsent] = useState(false)
   const [signers, setSigners] = useState<Signer[]>([{ name: '', png: null }])
@@ -107,7 +126,8 @@ export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; own
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'sign_contract',
+          ...extra,
+          action,
           consent,
           signers: signers.map(s => ({ name: s.name.trim(), signature_png: s.png })),
         }),
@@ -123,9 +143,7 @@ export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; own
 
   return (
     <div className="space-y-5">
-      <p className="text-center text-sm text-gray-500">
-        Please review the estimate and contract above. Signing accepts the estimate and the contract.
-      </p>
+      <p className="text-center text-sm text-gray-500">{intro}</p>
 
       {signers.map((s, i) => (
         <div key={i} className="space-y-2 rounded-xl border border-gray-200 p-4">
@@ -162,7 +180,7 @@ export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; own
 
       <label className="flex items-start gap-3 rounded-xl bg-blue-50/60 border border-blue-100 px-4 py-3 cursor-pointer">
         <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#0f2a4a]" />
-        <span className="text-sm text-gray-700">{CONSENT_TEXT}</span>
+        <span className="text-sm text-gray-700">{consentText}</span>
       </label>
 
       {error && (
@@ -175,7 +193,7 @@ export function ContractSignForm({ signUrl, ownerNames }: { signUrl: string; own
         className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-green-600 px-6 py-3.5 text-base font-semibold text-white shadow-sm transition-colors hover:bg-green-700 disabled:opacity-40"
       >
         {busy ? <Loader2 size={18} className="animate-spin" /> : <PenLine size={18} />}
-        Sign contract
+        {buttonLabel}
       </button>
     </div>
   )

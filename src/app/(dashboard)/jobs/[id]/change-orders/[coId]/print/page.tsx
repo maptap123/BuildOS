@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
@@ -37,7 +38,7 @@ export default async function PrintChangeOrderPage({
   const [{ data: co }, { data: job }] = await Promise.all([
     admin
       .from('change_orders')
-      .select('*')
+      .select(CHANGE_ORDER_LIST_COLUMNS)
       .eq('id', coId)
       .eq('job_id', id)
       .single(),

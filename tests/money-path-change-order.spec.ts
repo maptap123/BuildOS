@@ -1,13 +1,15 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { adminClient } from './helpers/supabase-admin'
 
 /**
  * Money path 2/3: change order → client sign → status updated.
  *
  * Seeds a throwaway job + submitted change order via the service-role client,
- * drives the actual public CO approval page (no login — this is the same
- * token-based link a homeowner receives), and verifies the DB reflects the
- * approval. Cleans up everything it creates.
+ * drives the change order's own public link (no login — the token-based link a
+ * homeowner receives when the change order isn't on a Customer Page), signs it
+ * with a typed name and drawn signature, and verifies the DB reflects it.
+ * Cleans up everything it creates. Run the app with CONTRACT_OFFICE_CHAT_NAME
+ * set to a chat that doesn't exist so signing never posts in the real Office chat.
  *
  * Note (found during Week 2 Day 10 smoke testing): approving a change order
  * here does NOT currently touch budget_lines — src/app/api/change-orders/
@@ -69,20 +71,31 @@ test.describe('Money path: change order sign', () => {
 
   test.afterAll(async () => {
     if (!admin) return
-    await admin.from('change_orders').delete().eq('id', coId)
+    const { data: docs } = await admin.from('documents').select('id, file_path').eq('job_id', jobId)
+    if (docs?.length) {
+      await admin.storage.from('documents').remove(docs.map(d => d.file_path))
+      await admin.from('documents').delete().in('id', docs.map(d => d.id))
+    }
+    // A signed change order can only go with its job (the job delete cascades to it).
     await admin.from('jobs').delete().eq('id', jobId)
   })
 
   test('public CO page renders the seeded change order', async ({ page }) => {
     await page.goto(`/co/${clientToken}`)
-    await expect(page.getByText('Smoke test change order')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Approve Change Order' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Smoke test change order' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sign change order' })).toBeVisible()
+    await expect(page.getByText('This change adds $1,250.00 to the contract price')).toBeVisible()
   })
 
-  test('approving flips status and stamps client_approved_at', async ({ page }) => {
+  test('signing flips status and stamps client_approved_at', async ({ page }) => {
     await page.goto(`/co/${clientToken}`)
-    await page.getByRole('button', { name: 'Approve Change Order' }).click()
-    await expect(page.getByText('Change Order Approved')).toBeVisible({ timeout: 15_000 })
+    await page.getByPlaceholder(/Full name/).fill('Smoke Test Client')
+    await drawSignature(page)
+    await page.getByRole('checkbox').check()
+    await page.getByRole('button', { name: 'Sign change order' }).click()
+    await expect(page.getByText('Change order signed')).toBeVisible({ timeout: 15_000 })
+    const pdf = await page.request.get(`/api/change-orders/client/${clientToken}/pdf`)
+    expect(pdf.headers()['content-type']).toContain('application/pdf')
 
     if (!admin) return
     const { data: co } = await admin
@@ -95,3 +108,13 @@ test.describe('Money path: change order sign', () => {
     expect(co?.approved_date).toBeTruthy()
   })
 })
+
+async function drawSignature(page: Page) {
+  const pad = page.getByLabel('Draw your signature')
+  await pad.scrollIntoViewIfNeeded()
+  const box = (await pad.boundingBox())!
+  await page.mouse.move(box.x + 20, box.y + 40)
+  await page.mouse.down()
+  for (let i = 1; i <= 12; i++) await page.mouse.move(box.x + 20 + i * 15, box.y + 40 + (i % 2 ? 25 : -10))
+  await page.mouse.up()
+}

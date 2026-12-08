@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { absoluteUrl } from '@/lib/appUrl'
 import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import { customerEmailEnabled } from '@/lib/email/customerMail'
+import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/changeOrders/server'
 import type { CustomerPageData, ItemKind, PageItem } from './view'
 
 // The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
@@ -65,6 +66,7 @@ interface ItemRow {
   proposal_page_id: string | null
   contract_id: string | null
   update_id: string | null
+  change_order_id: string | null
 }
 
 export interface UpdatePhotoRow {
@@ -85,21 +87,27 @@ export interface LoadedPage {
   contracts: (ContractRow & { estimate: any; problem: string | null })[]
   updates: any[]
   photos: UpdatePhotoRow[]
+  changeOrders: ChangeOrderRow[]
 }
 
-const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id)!
+const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id)!
 
 /** Everything on the page and behind it: what the customer view and the office panel both need. */
 export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Promise<LoadedPage> {
-  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }] = await Promise.all([
-    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id')
+  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }] = await Promise.all([
+    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id')
       .eq('customer_page_id', page.id).order('sort_order'),
     admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, view_count, last_viewed_at')
       .eq('lead_id', page.lead_id).order('sort_order').order('created_at'),
     admin.from('contracts').select('*').eq('lead_id', page.lead_id).order('created_at'),
     admin.from('customer_page_updates').select('id, body, posted_at, updated_at, posted_by, poster:posted_by ( full_name )')
       .eq('customer_page_id', page.id).order('posted_at', { ascending: false }),
+    // Change Orders belong to the Job, so a page has none until its Lead becomes a Job.
+    page.job_id
+      ? admin.from('change_orders').select(CHANGE_ORDER_SELECT).eq('job_id', page.job_id).order('co_number')
+      : Promise.resolve({ data: [] as ChangeOrderRow[] }),
   ])
+  const cos = (changeOrders ?? []) as unknown as ChangeOrderRow[]
   const updateIds = (updates ?? []).map(u => u.id)
   const { data: photos } = updateIds.length
     ? await admin.from('customer_page_update_photos').select('id, update_id, source, storage_path, log_photo_id, sort_order')
@@ -127,11 +135,12 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
       posted_at: u.posted_at,
       photo_ids: (photos ?? []).filter(p => p.update_id === u.id).map(p => p.id),
     }])),
+    change_orders: Object.fromEntries(cos.map(c => [c.id, { id: c.id, co_number: c.co_number, title: c.title, status: customerStatus(c) }])),
     chosen_proposal_page_id: page.chosen_proposal_page_id,
   }
   return {
     page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, contracts,
-    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[],
+    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos,
   }
 }
 
@@ -163,6 +172,7 @@ export type OfficeAction =
   | { action: 'show' | 'hide' | 'remove'; item_id: string }
   | { action: 'add_proposal'; proposal_page_id: string }
   | { action: 'add_contract'; contract_id: string }
+  | { action: 'add_change_order'; change_order_id: string }
   | { action: 'choose'; proposal_page_id: string | null }
   | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[] }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
@@ -175,10 +185,13 @@ export class ActionError extends Error {
   constructor(message: string, public status = 400) { super(message) }
 }
 
-/** Contract items need the estimate permission (budget); everything else needs leads. */
+/** Contract and Change Order items need the estimate permission (budget); everything else needs leads. */
 export function actionNeedsContractPerm(loaded: LoadedPage, a: OfficeAction): boolean {
-  if (a.action === 'add_contract') return true
-  if ('item_id' in a) return loaded.items.find(i => i.id === a.item_id)?.kind === 'contract'
+  if (a.action === 'add_contract' || a.action === 'add_change_order') return true
+  if ('item_id' in a) {
+    const kind = loaded.items.find(i => i.id === a.item_id)?.kind
+    return kind === 'contract' || kind === 'change_order'
+  }
   return false
 }
 
@@ -202,6 +215,7 @@ export function parseAction(body: any): OfficeAction | null {
   if (a === 'show' || a === 'hide' || a === 'remove') return typeof body.item_id === 'string' ? { action: a, item_id: body.item_id } : null
   if (a === 'add_proposal') return typeof body.proposal_page_id === 'string' ? { action: a, proposal_page_id: body.proposal_page_id } : null
   if (a === 'add_contract') return typeof body.contract_id === 'string' ? { action: a, contract_id: body.contract_id } : null
+  if (a === 'add_change_order') return typeof body.change_order_id === 'string' ? { action: a, change_order_id: body.change_order_id } : null
   if (a === 'choose') return { action: a, proposal_page_id: typeof body.proposal_page_id === 'string' ? body.proposal_page_id : null }
   if (a === 'add_update' || a === 'edit_update') {
     return {
@@ -267,11 +281,25 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
           throw new ActionError(`The estimate for this contract is ${c.estimate?.status ?? 'missing'}, so it can’t be signed.`)
         }
       }
+      if (item!.kind === 'change_order') {
+        const co = loaded.changeOrders.find(x => x.id === item!.change_order_id)
+        if (!co) throw new ActionError('That change order no longer exists.', 404)
+        if (co.status === 'voided' || co.status === 'rejected') throw new ActionError(`This change order is ${co.status}, so it can’t be shown.`)
+        // Showing a Change Order is what offers it for signing, as with the Contract.
+        if (co.status === 'draft' || (co.status === 'submitted' && co.client_rejected_at)) {
+          await admin.from('change_orders').update({
+            status: 'submitted', client_rejected_at: null,
+            submitted_date: new Date().toISOString().slice(0, 10),
+          }).eq('id', co.id).is('signed_at', null)
+        }
+      }
       await admin.from('customer_page_items').update({ shown: true, updated_at: new Date().toISOString() }).eq('id', item!.id)
       return draft(itemEvent(loaded, item!))
     }
     case 'hide':
-      await withdrawContract(admin, loaded, item!)
+      // A hidden Change Order keeps its status: hidden on the page means it can't be signed anywhere
+      // (changeOrderAccess), and staying "submitted" keeps allowance-overage reconciling off it.
+      if (item!.kind !== 'change_order') await withdrawContract(admin, loaded, item!)
       await admin.from('customer_page_items').update({ shown: false, updated_at: new Date().toISOString() }).eq('id', item!.id)
       return draft({ kind: 'changed' })
     case 'remove':
@@ -295,6 +323,13 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       if (!c) throw new ActionError('That contract is not on this lead.', 404)
       if (loaded.items.some(i => i.contract_id === c.id)) throw new ActionError('That contract is already on the page.', 409)
       await insertItem(admin, page.id, { kind: 'contract', contract_id: c.id, shown: false })
+      return null
+    }
+    case 'add_change_order': {
+      const co = loaded.changeOrders.find(x => x.id === a.change_order_id)
+      if (!co) throw new ActionError('That change order is not on this job.', 404)
+      if (loaded.items.some(i => i.change_order_id === co.id)) throw new ActionError('That change order is already on the page.', 409)
+      await insertItem(admin, page.id, { kind: 'change_order', change_order_id: co.id, shown: false })
       return null
     }
     case 'choose': {
@@ -347,8 +382,15 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
   }
 }
 
-/** A hidden or removed Contract can't be signed anywhere, including the Estimate's own link. */
+/** A hidden or removed Contract, or a removed Change Order, can't be signed anywhere, including its own older link. */
 async function withdrawContract(admin: Admin, loaded: LoadedPage, item: ItemRow) {
+  if (item.kind === 'change_order') {
+    const co = loaded.changeOrders.find(x => x.id === item.change_order_id)
+    if (co && co.status === 'submitted' && !co.signed_at) {
+      await admin.from('change_orders').update({ status: 'draft', client_rejected_at: null }).eq('id', co.id).is('signed_at', null)
+    }
+    return
+  }
   if (item.kind !== 'contract') return
   const c = loaded.contracts.find(x => x.id === item.contract_id)
   if (c?.status === 'draft' && c.estimate?.status === 'sent') {
@@ -366,6 +408,7 @@ async function insertItem(admin: Admin, pageId: string, row: Record<string, unkn
 type DraftEvent =
   | { kind: 'proposal'; name: string }
   | { kind: 'contract' }
+  | { kind: 'change_order'; name: string }
   | { kind: 'update'; body: string }
   | { kind: 'chosen'; name: string }
   | { kind: 'changed' }
@@ -374,6 +417,10 @@ type DraftEvent =
 function itemEvent(loaded: LoadedPage, item: ItemRow): DraftEvent {
   if (item.kind === 'proposal') return { kind: 'proposal', name: loaded.proposalPages.find(p => p.id === item.proposal_page_id)?.name ?? 'your proposal' }
   if (item.kind === 'contract') return { kind: 'contract' }
+  if (item.kind === 'change_order') {
+    const co = loaded.changeOrders.find(x => x.id === item.change_order_id)
+    return { kind: 'change_order', name: co ? `${co.co_number}: ${co.title}` : 'a change order' }
+  }
   const u = loaded.updates.find(x => x.id === item.update_id)
   return { kind: 'update', body: u?.body ?? '' }
 }
@@ -401,6 +448,8 @@ export async function emailDraft(admin: Admin, page: CustomerPageRow, e: DraftEv
       `We’ve put ${'name' in e ? e.name : 'your proposal'} on your project page. Have a look, and you can leave a question right on any part of it:`],
     contract: ['Your contract is ready to sign',
       'Your contract is ready. You can read it and sign with your finger on your phone, right on your project page:'],
+    change_order: ['A change order to sign',
+      `We’ve put change order ${'name' in e ? e.name : ''} on your project page. You can read it and sign with your finger on your phone:`],
     update: ['An update on your project',
       'We posted an update on your project. You can see it, with any photos, on your project page:'],
     chosen: ['Thank you for choosing JDC Remodeling',
@@ -444,6 +493,21 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
         chosen: false, preview: null,
       }
     }
+    if (i.kind === 'change_order') {
+      const co = loaded.changeOrders.find(x => x.id === i.change_order_id)
+      const state = co ? customerStatus(co) : null
+      return {
+        id: i.id, kind: i.kind, shown: i.shown, ref_id: i.change_order_id,
+        label: co ? `Change order ${co.co_number}: ${co.title}` : 'Change order',
+        detail: !co ? 'Missing'
+          : state === 'signed' ? `Signed ${new Date(co.signed_at!).toLocaleDateString('en-US', { timeZone: 'America/New_York' })}`
+          : state === 'approved' ? 'Approved by the office (no customer signature)'
+          : state === 'declined' ? 'The customer declined it. Hide and show it again to offer it again.'
+          : co.status === 'voided' || co.status === 'rejected' ? `This change order is ${co.status}`
+          : i.shown ? 'Waiting for the customer to sign' : 'Ready to show',
+        chosen: false, preview: null,
+      }
+    }
     const u = loaded.updates.find(x => x.id === i.update_id)
     return {
       id: i.id, kind: i.kind, shown: i.shown, ref_id: i.update_id,
@@ -477,7 +541,11 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
         .map(p => ({ id: p.id, name: p.name, ready: p.has_html })),
       contracts: loaded.contracts.filter(c => !loaded.items.some(i => i.contract_id === c.id))
         .map(c => ({ id: c.id, label: c.estimate ? estimateTitle(c.estimate) : 'Contract', status: c.status })),
+      change_orders: loaded.changeOrders
+        .filter(c => c.status !== 'voided' && c.status !== 'rejected' && !loaded.items.some(i => i.change_order_id === c.id))
+        .map(c => ({ id: c.id, label: `${c.co_number}: ${c.title}`, status: c.status })),
     },
+    has_job: Boolean(page.job_id),
     emails: emails ?? [],
   }
 }

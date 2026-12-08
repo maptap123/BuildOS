@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { BudgetClient } from '@/components/budget'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 export default async function JobBudgetPage({
   params,
@@ -53,7 +54,7 @@ export default async function JobBudgetPage({
       .order('incurred_date', { ascending: false }),
     admin
       .from('change_orders')
-      .select('*')
+      .select(CHANGE_ORDER_LIST_COLUMNS)
       .eq('job_id', id)
       .order('co_number'),
     // Client invoices/payments mirrored from QuickBooks (read-only)

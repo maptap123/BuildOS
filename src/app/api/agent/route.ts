@@ -24,6 +24,7 @@ import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
 import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
 import { isJobTrashed } from '@/lib/jobs/trash'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 // The gateway calls back into this route for every tool an estimating turn needs, and
 // all of those round-trips run inside the caller's own window. Left unset it ran on the
@@ -626,7 +627,7 @@ export async function POST(request: Request) {
 
       case 'list_change_orders': {
         if (!await hasPerm('budget', 'can_view')) return permError()
-        let query = admin.from('change_orders').select('*').eq('job_id', params.job_id).order('co_number')
+        let query = admin.from('change_orders').select(CHANGE_ORDER_LIST_COLUMNS).eq('job_id', params.job_id).order('co_number')
         if (params.status) query = query.eq('status', params.status)
         const { data, error } = await query
         if (error) throw error

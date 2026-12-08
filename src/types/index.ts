@@ -251,6 +251,8 @@ export interface ChangeOrder {
   client_approved_at: string | null;
   client_rejected_at: string | null;
   client_name: string | null;
+  /** Set once the Homeowner signs it online; a signed Change Order can't be changed. */
+  signed_at?: string | null;
   created_by: string;
   created_at: string;
   updated_at: string;

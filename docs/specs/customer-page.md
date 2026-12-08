@@ -89,7 +89,7 @@ In BuildOS, the Lead and the Job each have a "Customer Page" section that lists 
 
 ## Out of Scope
 
-- Change Orders signed on the Customer Page (next step, same signing pattern).
+- ~~Change Orders signed on the Customer Page~~: built 2026-12-08, see CLEANUP.md "Change Orders signed online".
 - Selections on the Customer Page.
 - Text-message notifications to Homeowners (the Fixer number is text-only and replies go to Fixer).
 - Homeowner comments on anything other than Proposals.

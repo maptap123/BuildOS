@@ -28,6 +28,7 @@ test.describe('Customer Page: one link for the whole project', () => {
   const ids = {
     user: '', lead: '', job: '', est1: '', est2: '', opt1: '', opt2: '', contract: '',
     log: '', pickedPhoto: '', otherPhoto: '', cpToken: '', opt1Token: '', opt2Token: '',
+    co1: '', co1Token: '', co2: '',
   }
   const storagePaths: string[] = []
 
@@ -129,7 +130,7 @@ test.describe('Customer Page: one link for the whole project', () => {
   async function itemId(kind: string, ref: string) {
     const page = await ensureCustomerPage(admin!, ids.lead, ids.user)
     const loaded = await loadCustomerPage(admin!, page)
-    return loaded.items.find(i => i.kind === kind && (i.proposal_page_id ?? i.contract_id ?? i.update_id) === ref)!.id
+    return loaded.items.find(i => i.kind === kind && (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id) === ref)!.id
   }
   const expectPrompt = (d: EmailDraft | null) => {
     expect(d, 'every change the customer can see offers "Email the customer?"').not.toBeNull()
@@ -216,6 +217,106 @@ test.describe('Customer Page: one link for the whole project', () => {
     expect(c!.status).toBe('signed')
     expect(c!.job_id).toBe(ids.job)
     expect((c!.signers as { name: string }[])[0].name).toBe('Pat Tester')
+  })
+
+  test('office shows a change order: it is offered for signing and asks for attention', async ({ page }) => {
+    for (const [key, n, title, amount] of [['co1', 1, 'Add a window', 1500], ['co2', 2, 'Swap the vanity', 400]] as const) {
+      const { data: co, error } = await admin!.from('change_orders').insert({
+        job_id: ids.job, co_number: `CO-00${n}`, title, description: `${title} (test).`, type: 'additive', amount, status: 'draft', created_by: ids.user,
+      }).select('id, client_token').single()
+      if (error) throw new Error(error.message)
+      ids[key] = co!.id
+      if (key === 'co1') ids.co1Token = co!.client_token
+      await office({ action: 'add_change_order', change_order_id: co!.id })
+    }
+    const draft = await office({ action: 'show', item_id: await itemId('change_order', ids.co1) })
+    expectPrompt(draft)
+    expect(draft!.subject).toMatch(/change order/i)
+    const { data: co } = await admin!.from('change_orders').select('status').eq('id', ids.co1).single()
+    expect(co!.status, 'showing a change order offers it for signing').toBe('submitted')
+
+    await page.goto(`/c/${ids.cpToken}`)
+    await expect(page.getByRole('link', { name: 'Sign change order CO-001: Add a window' })).toBeVisible()
+    await expect(page.getByText('Swap the vanity'), 'a hidden change order is not on the page').toHaveCount(0)
+    // Signed contract $3,000 (Option 2) + this $1,500 change.
+    await expect(page.getByText('New contract price')).toBeVisible()
+    await expect(page.getByText('$4,500.00').first()).toBeVisible()
+  })
+
+  test('the change order’s own older link opens the Customer Page', async ({ page }) => {
+    await page.goto(`/co/${ids.co1Token}`)
+    await expect(page).toHaveURL(new RegExp(`/c/${ids.cpToken}`))
+  })
+
+  test('Homeowner signs the change order; it is approved, filed, frozen and downloadable', async ({ page }) => {
+    await page.goto(`/c/${ids.cpToken}`)
+    const card = page.locator(`#co-${ids.co1}`)
+    await card.getByPlaceholder(/Full name/).fill('Pat Tester')
+    await drawSignature(page)
+    await card.getByRole('checkbox').check()
+    await card.getByRole('button', { name: 'Sign change order' }).click()
+    await expect(page.getByText('Change order signed')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText('Needs your attention')).toHaveCount(0)
+
+    const pdf = await page.request.get(`/api/public/customer-pages/${ids.cpToken}/change-orders/${ids.co1}/pdf`)
+    expect(pdf.status()).toBe(200)
+    expect(pdf.headers()['content-type']).toContain('application/pdf')
+
+    const { data: co } = await admin!.from('change_orders').select('status, signed_at, signers, pdf_path, wording_snapshot').eq('id', ids.co1).single()
+    expect(co!.status).toBe('approved')
+    expect(co!.signed_at).not.toBeNull()
+    expect((co!.signers as { name: string }[])[0].name).toBe('Pat Tester')
+    expect((co!.wording_snapshot as { summary: { newTotal: number } }).summary.newTotal).toBe(4500)
+    const { data: doc } = await admin!.from('documents').select('folder').eq('related_record_id', ids.co1).single()
+    expect(doc!.folder).toBe('Change Orders')
+
+    const { error: changeErr } = await admin!.from('change_orders').update({ amount: 1 }).eq('id', ids.co1)
+    expect(changeErr?.message, 'a signed change order can’t be changed').toMatch(/signed by the customer/)
+    const { error: delErr } = await admin!.from('change_orders').delete().eq('id', ids.co1)
+    expect(delErr?.message, 'or deleted on its own').toMatch(/signed by the customer/)
+
+    const hiddenSign = await page.request.post(`/api/public/customer-pages/${ids.cpToken}/change-orders/${ids.co2}`, {
+      data: { action: 'sign', seen: '2000-01-01T00:00:00Z', consent: true, signers: [] },
+    })
+    expect(hiddenSign.status(), 'a hidden change order can’t be signed').toBe(404)
+
+    const again = await page.request.post(`/api/public/customer-pages/${ids.cpToken}/change-orders/${ids.co1}`, { data: { action: 'decline' } })
+    expect(again.status(), 'a signed change order can’t be declined afterwards').toBe(409)
+  })
+
+  test('signing is refused when the office changed the change order since the page loaded', async ({ page }) => {
+    const item = await itemId('change_order', ids.co2)
+    await office({ action: 'show', item_id: item })
+    await page.goto(`/c/${ids.cpToken}`)
+    await admin!.from('change_orders').update({ amount: 450 }).eq('id', ids.co2)
+    const card = page.locator(`#co-${ids.co2}`)
+    await card.getByPlaceholder(/Full name/).fill('Pat Tester')
+    await drawSignature(page)
+    await card.getByRole('checkbox').check()
+    await card.getByRole('button', { name: 'Sign change order' }).click()
+    await expect(card.getByText(/just updated by JDC/)).toBeVisible()
+    const { data: co } = await admin!.from('change_orders').select('signed_at').eq('id', ids.co2).single()
+    expect(co!.signed_at).toBeNull()
+  })
+
+  test('Homeowner can decline a change order; hiding one closes it everywhere', async ({ page }) => {
+    const item = await itemId('change_order', ids.co2)
+    await page.goto(`/c/${ids.cpToken}`)
+    page.once('dialog', d => d.accept())
+    await page.locator(`#co-${ids.co2}`).getByRole('button', { name: 'I don’t want this change' }).click()
+    await expect(page.getByText('You declined this change.')).toBeVisible()
+    await expect(page.getByText('Needs your attention')).toHaveCount(0)
+    const { data: declined } = await admin!.from('change_orders').select('client_rejected_at').eq('id', ids.co2).single()
+    expect(declined!.client_rejected_at).not.toBeNull()
+
+    await office({ action: 'hide', item_id: item })
+    const res = await page.request.post(`/api/public/customer-pages/${ids.cpToken}/change-orders/${ids.co2}`, { data: { action: 'decline' } })
+    expect(res.status(), 'a hidden change order can’t be acted on').toBe(404)
+    const { data: co2 } = await admin!.from('change_orders').select('client_token').eq('id', ids.co2).single()
+    const own = await page.request.post(`/api/change-orders/client/${co2!.client_token}`, { data: { action: 'decline' } })
+    expect(own.status(), 'nor on its own older link').toBe(404)
+    await page.goto(`/co/${co2!.client_token}`)
+    await expect(page.getByText('This change order isn’t available')).toBeVisible()
   })
 
   test('turning the link off closes the page', async ({ page }) => {

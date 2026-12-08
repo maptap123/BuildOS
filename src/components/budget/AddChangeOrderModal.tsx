@@ -29,6 +29,7 @@ const TYPE_OPTS: { value: ChangeOrderType; label: string; hint: string }[] = [
 
 export function AddChangeOrderModal({ jobId, order, lines, canDelete, onClose, onSaved }: Props) {
   const isEdit = !!order
+  const isSigned = !!order?.signed_at
   const [title, setTitle]               = useState(order?.title ?? '')
   const [description, setDescription]   = useState(order?.description ?? '')
   const [status, setStatus]             = useState<ChangeOrderStatus>(order?.status ?? 'draft')
@@ -125,7 +126,7 @@ export function AddChangeOrderModal({ jobId, order, lines, canDelete, onClose, o
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white rounded-t-2xl">
           <h2 className="font-display font-semibold text-navy-900 text-base">
-            {isEdit ? `Edit ${order!.co_number}` : 'New Change Order'}
+            {isSigned ? `${order!.co_number} (signed)` : isEdit ? `Edit ${order!.co_number}` : 'New Change Order'}
           </h2>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600 transition-colors">
             <X size={18} />
@@ -133,6 +134,13 @@ export function AddChangeOrderModal({ jobId, order, lines, canDelete, onClose, o
         </div>
 
         <div className="px-6 py-5 space-y-4">
+          {isSigned && (
+            <p className="rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
+              {order!.client_name ?? 'The customer'} signed this change order online on{' '}
+              {new Date(order!.signed_at!).toLocaleDateString('en-US', { timeZone: 'America/New_York' })}. It can’t be changed; make a new change order instead.
+              The signed PDF is in the job’s Documents, under Change Orders.
+            </p>
+          )}
 
           {/* Type selector */}
           <div>
@@ -290,7 +298,7 @@ export function AddChangeOrderModal({ jobId, order, lines, canDelete, onClose, o
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 sticky bottom-0 bg-white rounded-b-2xl">
           <div>
-            {isEdit && canDelete && (
+            {isEdit && canDelete && !isSigned && (
               <button
                 onClick={handleDelete}
                 disabled={deleting}
@@ -307,13 +315,13 @@ export function AddChangeOrderModal({ jobId, order, lines, canDelete, onClose, o
             >
               Cancel
             </button>
-            <button
+            {!isSigned && <button
               onClick={handleSave}
               disabled={saving}
               className="px-5 py-2 rounded-lg text-sm font-semibold bg-navy-900 hover:bg-navy-800 text-white transition-colors disabled:opacity-50"
             >
               {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create CO'}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import { findLinePricing } from '@/lib/estimates/linePricing'
 import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
 import { isJobTrashed } from '@/lib/jobs/trash'
+import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
 // ─── Tool schemas for Claude ──────────────────────────────────────────────────
 
@@ -536,7 +537,7 @@ export async function executeTool(
 
     case 'list_change_orders': {
       if (!await hasPerm(admin, userId, 'budget', 'can_view')) return { error: 'Permission denied' }
-      let q = admin.from('change_orders').select('*').eq('job_id', params.job_id).order('co_number')
+      let q = admin.from('change_orders').select(CHANGE_ORDER_LIST_COLUMNS).eq('job_id', params.job_id).order('co_number')
       if (params.status) q = q.eq('status', params.status)
       const { data, error } = await q
       if (error) throw error
