@@ -14,8 +14,7 @@ import { fetchGroupSplits, groupKey } from './aiLines'
  * Results come back newest first because unit costs move: the same enclosure was
  * $2,000 in 2024 and $3,000 in 2026, and the most recent price is the one to reuse.
  *
- * Shared by both tool dispatchers (`lib/hermes/tools.ts` and `api/agent/route.ts`)
- * so the two cannot drift apart.
+ * Backs Fixer's find_line_pricing tool (`lib/fixer/tools/estimating.ts`).
  */
 
 export interface LinePricingRow {

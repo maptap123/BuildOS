@@ -10,7 +10,7 @@
  * and the phase subtotals meant nothing across jobs.
  *
  * So the phase is not a field anyone types. It is derived from the line's cost code, here,
- * and both tool dispatchers plus the builder's catalog picker go through this one function.
+ * and Fixer's estimate tools plus the builder's catalog picker go through this one function.
  *
  * The names below are the cost book's own (`cost_catalog.division_name`). The imported
  * workbooks spell several of them differently — `historical_estimate_lines` says "Site

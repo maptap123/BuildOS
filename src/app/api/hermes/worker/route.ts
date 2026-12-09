@@ -1,8 +1,7 @@
 import { timingSafeEqual } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { BACKGROUND_TOOLS, canUseBackground, UUID } from '@/lib/hermes/background'
-import { HERMES_TOOLS } from '@/lib/hermes/tools'
-import { FIXER_LINE_TOOLS } from '@/lib/hermes/fixerLineTools'
+import { canUseBackground, UUID } from '@/lib/hermes/background'
+import { toolSchemas } from '@/lib/fixer/tools'
 
 export const maxDuration = 30
 
@@ -37,7 +36,7 @@ export async function POST(request: Request) {
       await admin.rpc('update_fixer_request', { p_id: job.id, p_lease: job.lease_token, p_action: 'fail', p_text: 'Could not load the estimate context, or the estimate is locked. Please try again after checking it.' })
       return Response.json({ job: null })
     }
-    return Response.json({ job: { ...job, estimate: { ...estimate, lines }, tools: [...HERMES_TOOLS, ...FIXER_LINE_TOOLS].filter(t => BACKGROUND_TOOLS.has(t.name)).map(t => ({ name: t.name, description: t.name === 'add_estimate_lines' ? 'Propose lines for human review on this request’s estimate. Never directly applies lines. Preserve source citations and labor/material/sub breakdowns.' : t.description, parameters: t.input_schema })), history: (history ?? []).reverse().flatMap(h => [
+    return Response.json({ job: { ...job, estimate: { ...estimate, lines }, tools: toolSchemas('background').map(t => ({ name: t.name, description: t.name === 'add_estimate_lines' ? 'Propose lines for human review on this request’s estimate. Never directly applies lines. Preserve source citations and labor/material/sub breakdowns.' : t.description, parameters: t.input_schema })), history: (history ?? []).reverse().flatMap(h => [
       { role: 'user', content: h.message }, { role: 'assistant', content: h.result },
     ]) } }, { headers: { 'Cache-Control': 'no-store' } })
   }

@@ -83,7 +83,7 @@ any authenticated user regardless of what the nav hides):
 
 1. `GET/PATCH /api/jobs/[id]` — now strips/gates `contract_amount`/`estimated_cost` on
    `budget.can_view`/`can_edit`, matching `GET /api/jobs` (list) which already did this.
-2. Hermes `list_jobs`/`get_job` (`src/lib/hermes/tools.ts`, `src/app/api/agent/route.ts`) — same
+2. Fixer `list_jobs`/`get_job` (`src/lib/fixer/tools/jobs.ts`, run by `src/app/api/agent/route.ts`) — same
    fields, same gate. Fixer could previously be asked "what's the contract value on job X" and
    answer it regardless of the asker's budget permission.
 3. `leads/**` and `vendors/**` API routes were checking `module='jobs'` instead of their own

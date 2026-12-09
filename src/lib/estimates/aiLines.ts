@@ -12,11 +12,11 @@ import { divisionPhase } from './divisions'
 /**
  * Turning what Fixer cites into priced estimate lines
  * ===================================================
- * Shared by both tool dispatchers (`api/agent/route.ts` and `lib/hermes/tools.ts`) so a
- * line built in the app and the same line built over SMS come out identical. The Hermes
- * copy used to insert a bare unit_cost with no split, no source_line_id and no comp — the
- * dual-dispatch rule exists precisely because that kind of drift is invisible until an
- * estimate looks wrong.
+ * Used by Fixer's add_estimate_lines tool (`lib/fixer/tools/estimating.ts`), both for the
+ * background worker and the gateway, so a line built in the app and the same line built
+ * over SMS come out identical. An old second dispatcher used to insert a bare unit_cost
+ * with no split, no source_line_id and no comp — that kind of drift is invisible until an
+ * estimate looks wrong, which is why every tool now lives in one registry.
  */
 
 /** JDC prices every line at 50% unless an estimator changes it by hand in the builder. */

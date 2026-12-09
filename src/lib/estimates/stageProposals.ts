@@ -8,8 +8,8 @@ import { priceEstimate } from '@/lib/estimates/totals'
  * =======================================
  * Every add_estimate_lines call that does not come from the Estimate Builder's background
  * worker (which stages through the `stage_fixer_lines` RPC) lands here: the gateway's
- * shared service key, used by SMS and the floating Fixer panel. Shared by both tool
- * dispatchers (`api/agent/route.ts` and `lib/hermes/tools.ts`).
+ * shared service key, used by SMS and the floating Fixer panel. Called from Fixer's
+ * add_estimate_lines tool (`lib/fixer/tools/estimating.ts`).
  *
  * There is deliberately no direct-write branch. It used to depend on a "review window"
  * (`estimate_proposal_sessions`) that the builder opened before each turn; when the builder
