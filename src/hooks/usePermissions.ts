@@ -1,9 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { PermissionModule, UserPermission } from '@/types'
+import { accessFrom, type Action } from '@/lib/access/access'
 
-type PermissionAction = 'view' | 'create' | 'edit' | 'delete' | 'export' | 'manage'
 type PermissionMap = Partial<Record<PermissionModule, UserPermission>>
 
 export function usePermissions() {
@@ -28,14 +28,18 @@ export function usePermissions() {
     load()
   }, [])
 
-  function can(module: PermissionModule, action: PermissionAction): boolean {
+  // Same rules as the server (src/lib/access/access.ts). `can` is the module's own flag only,
+  // because screens already pair it with isAdmin(); `allows` is the full rule, office included.
+  const access = useMemo(() => accessFrom('', Object.values(permissions) as UserPermission[]), [permissions])
+
+  function can(module: PermissionModule, action: Action): boolean {
     const key = `can_${action}` as keyof UserPermission
     return permissions[module]?.[key] === true
   }
 
   function isAdmin(): boolean {
-    return can('admin', 'manage')
+    return access.isOffice
   }
 
-  return { permissions, loading, can, isAdmin }
+  return { permissions, loading, can, isAdmin, allows: access.can, seesMoney: access.seesMoney }
 }
