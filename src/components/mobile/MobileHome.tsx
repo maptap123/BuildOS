@@ -48,7 +48,7 @@ export function MobileHome() {
   const [logPickerOpen, setLogPickerOpen] = useState(false)
   const [traditionalSheetOpen, setTraditionalSheetOpen] = useState(false)
   const [traditionalSheetJob, setTraditionalSheetJob] = useState<{ id: string; name: string } | null>(null)
-  const [hermesForcedOpen, setHermesForcedOpen] = useState(false)
+  const [fixerForcedOpen, setFixerForcedOpen] = useState(false)
 
   const totalAlerts = agenda.past_due.length + agenda.due_today.length
 
@@ -96,9 +96,9 @@ export function MobileHome() {
           )}
         </div>
 
-        {/* Hermes hero button */}
+        {/* Fixer hero button */}
         <button
-          onClick={() => setHermesForcedOpen(true)}
+          onClick={() => setFixerForcedOpen(true)}
           className="w-full text-left rounded-2xl p-4 transition-all active:scale-[0.98]"
           style={{
             background: 'linear-gradient(135deg, #243558 0%, #1b2b4a 60%, #0f1d36 100%)',
@@ -366,26 +366,26 @@ export function MobileHome() {
         />
       )}
 
-      {/* Hermes panel — forced open when hero button tapped */}
-      {hermesForcedOpen && (
-        <HermesForcedPanel onDismiss={() => setHermesForcedOpen(false)} />
+      {/* Fixer panel — forced open when hero button tapped */}
+      {fixerForcedOpen && (
+        <FixerForcedPanel onDismiss={() => setFixerForcedOpen(false)} />
       )}
     </div>
   )
 }
 
-function HermesForcedPanel({ onDismiss }: { onDismiss: () => void }) {
+function FixerForcedPanel({ onDismiss }: { onDismiss: () => void }) {
   return (
     <div className="fixed inset-0 z-50">
       <div className="absolute inset-0 bg-black/50" onClick={onDismiss} />
       <div className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-white overflow-hidden" style={{ maxHeight: '85dvh' }}>
-        <HermesChatPanelInline onClose={onDismiss} />
+        <FixerChatPanelInline onClose={onDismiss} />
       </div>
     </div>
   )
 }
 
-function HermesChatPanelInline({ onClose }: { onClose: () => void }) {
+function FixerChatPanelInline({ onClose }: { onClose: () => void }) {
   const [messages, setMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string; streaming?: boolean }>>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)

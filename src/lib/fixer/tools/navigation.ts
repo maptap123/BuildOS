@@ -3,7 +3,7 @@ import { fail, ok, type FixerTool } from './types'
 
 /**
  * Sends the person to a page in the app. Stores the destination as
- * hermes_user_context.preferences.pending_nav; lib/hermes/agent.ts picks it up and
+ * hermes_user_context.preferences.pending_nav; lib/fixer/agent.ts picks it up and
  * clears it after the reply.
  */
 export const NAVIGATION_TOOLS: FixerTool[] = [

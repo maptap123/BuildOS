@@ -6,8 +6,8 @@
  * never writes estimate lines directly — every line is staged for an estimator's approval.
  */
 import { createHash } from 'crypto'
-import { canonicalJson } from '@/lib/hermes/requestPayload'
-import { UUID } from '@/lib/hermes/background'
+import { canonicalJson } from '@/lib/fixer/requestPayload'
+import { UUID } from '@/lib/fixer/background'
 import { findLinePricing } from '@/lib/estimates/linePricing'
 import { mergeCostTypeRows } from '@/lib/estimates/costBreakdown'
 import { buildAiEstimateLines } from '@/lib/estimates/aiLines'

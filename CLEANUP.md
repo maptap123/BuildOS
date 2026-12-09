@@ -111,3 +111,17 @@ Order:
 6. **Screens, one area at a time, busiest first:** jobs, estimates, leads, time clock, schedule, then the rest. Screen text follows GLOSSARY.md: "proposal page" → Proposal (opened from the Customer Page), estimate printout titled Estimate, schedule "phase" → Schedule Item, "Claude"/"Hermes" → Fixer.
 
 Rules: real breakage gets fixed and listed (Fixer `navigate_to`; the two Fixer test scripts pointing at a missing `privacy-delivery` route; Fixer's `read_estimate_lines` and `change_estimate_line` tools in `/api/agent` call database functions `read_fixer_estimate_lines` / `change_fixer_estimate_line` that do not exist and never did, so both always fail — found by the database types, 2026-12-09). Database names stay for now (ADR 0002). Crew-facing areas (time clock, daily logs) get a phone click-through by August before going live; office-only areas go on Claude's checks.
+
+## Cleanup progress (2026-12-09, branch `cleanup/foundations`, not live)
+
+- Step 1 done: Vitest (`npm test`).
+- Step 2 done: `src/lib/estimates/totals.ts` is the only estimate money math.
+- Step 3 done: `src/lib/access/` is the only permission and money-visibility rule. Left as is: the estimate delete rule and the time-clock "no row = allowed" default (both depend on whether a permission row exists).
+- Step 4 done: generated `src/types/database.ts`; every Supabase client is typed.
+- Step 5 done: one Fixer tool registry in `src/lib/fixer/tools/`; `src/lib/hermes` → `src/lib/fixer`, `HermesChatPanel` → `FixerChatPanel`; `navigate_to` works. Deleted two Fixer test scripts for the removed answer-by-text flow.
+
+Open decisions:
+- **Fixer editing existing estimate lines** (`read_estimate_lines` / `change_estimate_line`, background scope): August wants them built (2026-12-09). Pending: propose-and-approve (recommended) or direct edit on explicit instruction. Also, the tool's `run()` needs an `operation_id` its schema does not list.
+- **Privacy review subsystem** (`/api/hermes/privacy-*`, `approval-sms`, `fixer_privacy_*`, `fixer_employee_*` tables): nothing in the app feeds it since the in-app chat stopped queuing to it (2026-11-24), phone intake was dropped and the dispatch helper stopped (2026-12-05). Probably removable; needs August's call and a VPS check.
+- `find_comparable_estimates` with no matches still tells Fixer to price "from market rates" and mark lines source "market", which conflicts with "Fixer never names lines".
+- The VPS gateway keeps its own tool list; `navigate_to` works in BuildOS now but Fixer only uses it if the gateway offers it.

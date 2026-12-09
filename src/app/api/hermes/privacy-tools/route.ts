@@ -1,5 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { PRIVACY_UUID } from '@/lib/hermes/employeePrivacy'
+import { PRIVACY_UUID } from '@/lib/fixer/employeePrivacy'
 export const maxDuration = 30
 export async function POST(request: Request) {
   const token = request.headers.get('authorization')?.match(/^Bearer privacy\.([^.]+)\.([^.]+)$/)

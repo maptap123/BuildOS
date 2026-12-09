@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { askFixer } from '@/lib/hermes/fixerApi'
+import { askFixer } from '@/lib/fixer/fixerApi'
 import { loadPayroll, parseRange } from '@/lib/payrollServer'
 import { periodLabel } from '@/lib/payroll'
 import { requireAccess } from '@/lib/access/server'

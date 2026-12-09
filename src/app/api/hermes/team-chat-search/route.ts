@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { readableChats, readChat } from '@/lib/teamChat/hermesAccess'
+import { readableChats, readChat } from '@/lib/teamChat/fixerAccess'
 
 export const maxDuration = 30
 

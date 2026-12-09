@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { hermesStream } from '@/lib/hermes/agent'
+import { fixerStream } from '@/lib/fixer/agent'
 
 // An estimating turn is several tool round-trips through the gateway's model, so the
 // ceiling here has to clear askFixer's own budget (FIXER_TIMEOUT_MS, 4 min by default)
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   }
 
   const encoder = new TextEncoder()
-  const iterator = hermesStream(user.id, message, body.conversation_id, {
+  const iterator = fixerStream(user.id, message, body.conversation_id, {
     jobId: body.job_id,
     estimateId: body.estimate_id,
   })

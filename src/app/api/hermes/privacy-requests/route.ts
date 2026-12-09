@@ -1,4 +1,4 @@
-import { employeeGuard } from '@/lib/hermes/employeePrivacy'
+import { employeeGuard } from '@/lib/fixer/employeePrivacy'
 
 /** One jsonb element of list_fixer_employee_requests. */
 type SavedRequest = { id: string; status: string; created_at: string; finished_at: string | null; progress: unknown; conversationId: unknown; result: unknown }

@@ -1,6 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { privacyWorkerAuthorized, PRIVACY_UUID } from '@/lib/hermes/employeePrivacy'
-import { EMPLOYEE_TOOLS } from '@/lib/hermes/employeeTools'
+import { privacyWorkerAuthorized, PRIVACY_UUID } from '@/lib/fixer/employeePrivacy'
+import { EMPLOYEE_TOOLS } from '@/lib/fixer/employeeTools'
 export const maxDuration = 30
 export async function POST(request: Request) {
   if (!privacyWorkerAuthorized(request)) return Response.json({ error: 'Unauthorized' }, { status: 401 })

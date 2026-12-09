@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import { createClient } from '@/lib/supabase/server'
 import type { createAdminClient } from '@/lib/supabase/admin'
-import { canUseBackground, UUID } from '@/lib/hermes/background'
+import { canUseBackground, UUID } from '@/lib/fixer/background'
 
 /**
  * Who is calling /api/agent. Three ways in:
@@ -35,11 +35,11 @@ export async function authenticateAgentRequest(
   }
 
   if (configuredKey && bearerToken && safeTokenEqual(bearerToken, configuredKey)) {
-    const hermesUserId = process.env.HERMES_JDC_USER_ID
-    if (!hermesUserId) {
+    const fixerUserId = process.env.HERMES_JDC_USER_ID
+    if (!fixerUserId) {
       return {
         response: NextResponse.json(
-          { error: 'Hermes service user is not configured' },
+          { error: 'Fixer service user is not configured' },
           { status: 500 }
         ),
       }
@@ -48,13 +48,13 @@ export async function authenticateAgentRequest(
     const { data: user, error } = await admin
       .from('users')
       .select('id, email, full_name, is_active')
-      .eq('id', hermesUserId)
+      .eq('id', fixerUserId)
       .single()
 
     if (error || !user?.is_active) {
       return {
         response: NextResponse.json(
-          { error: 'Hermes service user is invalid or inactive' },
+          { error: 'Fixer service user is invalid or inactive' },
           { status: 403 }
         ),
       }

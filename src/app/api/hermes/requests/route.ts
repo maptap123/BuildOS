@@ -1,4 +1,4 @@
-import { backgroundGuard, PUBLIC_REQUEST_FIELDS, UUID } from '@/lib/hermes/background'
+import { backgroundGuard, PUBLIC_REQUEST_FIELDS, UUID } from '@/lib/fixer/background'
 
 export const maxDuration = 30
 

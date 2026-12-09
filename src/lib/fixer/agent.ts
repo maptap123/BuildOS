@@ -1,11 +1,11 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Json } from '@/types/database'
 import { askFixer } from './fixerApi'
-import { createChatAccess, readableChats } from '@/lib/teamChat/hermesAccess'
+import { createChatAccess, readableChats } from '@/lib/teamChat/fixerAccess'
 
-export type HermesChannel = 'app' | 'discord'
+export type FixerChannel = 'app' | 'discord'
 
-export type HermesStreamEvent =
+export type FixerStreamEvent =
   | { type: 'delta'; text: string }
   | { type: 'navigate'; url: string; label?: string }
   | { type: 'ping'; elapsedMs: number }
@@ -18,7 +18,7 @@ interface StoredMessage {
   timestamp: string
 }
 
-export interface HermesContext {
+export interface FixerContext {
   jobId?: string
   /** Set by the Estimate Builder's own Fixer panel so tools know which estimate is open. */
   estimateId?: string
@@ -34,12 +34,12 @@ async function chatAccessTag(admin: ReturnType<typeof createAdminClient>, userId
   return `[BuildOS team chats: if this question involves what was said in one, use the BuildOS agent API tools list_team_chats then read_team_chat, passing chat_access:${createChatAccess(userId)}]`
 }
 
-export async function* hermesStream(
+export async function* fixerStream(
   userId: string,
   userMessage: string,
   conversationId: string | undefined,
-  context: HermesContext = {}
-): AsyncGenerator<HermesStreamEvent> {
+  context: FixerContext = {}
+): AsyncGenerator<FixerStreamEvent> {
   const admin = createAdminClient()
 
   // Load or create conversation for UI history
@@ -112,7 +112,7 @@ async function* finishTurn(
   convId: string,
   reply: string,
   history: StoredMessage[]
-): AsyncGenerator<HermesStreamEvent> {
+): AsyncGenerator<FixerStreamEvent> {
   // Check for navigation queued by the navigate_to tool during this request
   const { data: userCtx } = await admin
     .from('hermes_user_context')

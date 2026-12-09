@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createFixerTestDb } from './fixer-test-db'
-import { canonicalJson } from '../src/lib/hermes/requestPayload'
+import { canonicalJson } from '../src/lib/fixer/requestPayload'
 
 async function main() {
   const db = await createFixerTestDb()

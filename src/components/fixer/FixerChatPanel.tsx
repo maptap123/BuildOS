@@ -5,7 +5,7 @@ import { MessageCircle, X, Send, Loader2, Bot, Mic, Square } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useSpeechInput } from '@/hooks/useSpeechInput'
 import { useFixerChat, formatElapsed } from '@/hooks/useFixerChat'
-import { OPEN_FIXER_EVENT, type OpenFixerDetail } from '@/lib/hermes/openFixer'
+import { OPEN_FIXER_EVENT, type OpenFixerDetail } from '@/lib/fixer/openFixer'
 
 function extractJobId(pathname: string): string | undefined {
   const segments = pathname.split('/').filter(Boolean)
@@ -28,7 +28,7 @@ const PERSISTENT_CHIPS = [
   'Summarize this job',
 ]
 
-export function HermesChatPanel() {
+export function FixerChatPanel() {
   const pathname = usePathname()
   const router = useRouter()
   const jobId = extractJobId(pathname)
@@ -63,7 +63,7 @@ export function HermesChatPanel() {
     }
   }, [open])
 
-  // Other pages hand work to Fixer by dispatching this event — see lib/hermes/openFixer.
+  // Other pages hand work to Fixer by dispatching this event — see lib/fixer/openFixer.
   useEffect(() => {
     function onOpenRequest(e: Event) {
       const draft = (e as CustomEvent<OpenFixerDetail>).detail?.draft

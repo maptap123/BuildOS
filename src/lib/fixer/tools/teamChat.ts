@@ -4,13 +4,13 @@
  * Reading the team's group chats. `chat_access` is the signed pass BuildOS attaches to an
  * in-app question; it limits reads to that person's chats.
  */
-import { readChat, readableChats, verifyChatAccess } from '@/lib/teamChat/hermesAccess'
+import { readChat, readableChats, verifyChatAccess } from '@/lib/teamChat/fixerAccess'
 import { fail, ok, type FixerTool, type ToolResult } from './types'
 
 const CHAT_ACCESS = { type: 'string', description: 'The chat_access value given in their latest message. Never repeat it in a reply.' }
 
 function noChatAccess(): ToolResult {
-  return fail('This tool only works for someone asking inside BuildOS, using the chat_access value from their latest message. In Discord or the Hermes app, use the team_chat_search tool instead. If neither is available, tell them to ask Fixer in the BuildOS app.', 403)
+  return fail('This tool only works for someone asking inside BuildOS, using the chat_access value from their latest message. Outside BuildOS, use the team_chat_search tool instead. If neither is available, tell them to ask Fixer in the BuildOS app.', 403)
 }
 
 export const TEAM_CHAT_TOOLS: FixerTool[] = [

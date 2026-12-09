@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { canUseBackground, UUID } from '@/lib/hermes/background'
+import { canUseBackground, UUID } from '@/lib/fixer/background'
 import { toolSchemas } from '@/lib/fixer/tools'
 
 export const maxDuration = 30

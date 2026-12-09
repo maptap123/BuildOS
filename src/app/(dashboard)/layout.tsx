@@ -13,7 +13,7 @@ import { createClient } from '@/lib/supabase/client'
 import { useJob } from '@/hooks/useJob'
 import { usePermissions } from '@/hooks/usePermissions'
 import { JobPickerSheet, DesktopJobPanel } from '@/components/jobs'
-import { HermesChatPanel } from '@/components/hermes/HermesChatPanel'
+import { FixerChatPanel } from '@/components/fixer/FixerChatPanel'
 import { LogDraftSync } from '@/components/logs/LogDraftSync'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { UnreadBadge, useUnreadChats } from '@/components/chat/ChatNavIcon'
@@ -529,7 +529,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
       {/* Fixer float button — every screen except Chat, where it would cover the
           send button and Fixer is already in the conversation */}
-      {!inChat && <HermesChatPanel />}
+      {!inChat && <FixerChatPanel />}
 
       {/* Offline log drafts: retry pending sends on app open / reconnect */}
       <LogDraftSync />
