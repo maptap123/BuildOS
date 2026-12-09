@@ -1,6 +1,7 @@
 import { chatMember, chatMembers, listDone, listReactions, presentMessages, MESSAGE_FIELDS, type MessageRow } from '@/lib/teamChat/server'
 import { listProposals } from '@/lib/teamChat/proposals'
 import { UUID } from '@/lib/teamChat/types'
+import type { TablesUpdate } from '@/types/database'
 
 const PAGE = 60
 
@@ -94,7 +95,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     updates.fixer_mode = body.fixer_mode
   }
   if (Object.keys(updates).length) {
-    const { error } = await g.admin.from('team_chats').update(updates).eq('id', g.chat.id)
+    const { error } = await g.admin.from('team_chats').update(updates as TablesUpdate<'team_chats'>).eq('id', g.chat.id)
     if (error) return Response.json({ error: 'Could not save settings' }, { status: 500 })
     if (updates.fixer_mode === 'off') {
       await g.admin.from('team_chat_fixer_jobs').update({ status: 'passed', lease: null, lease_until: null })

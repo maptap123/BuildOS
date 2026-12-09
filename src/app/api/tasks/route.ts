@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { notify, getJobNotifyTargets } from '@/lib/notifications'
 import { NextResponse } from 'next/server'
 import { requireAccess } from '@/lib/access/server'
+import type { TablesUpdate } from '@/types/database'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -122,7 +123,7 @@ export async function PATCH(request: Request) {
 
   const { data, error } = await admin
     .from('tasks')
-    .update(updates)
+    .update(updates as TablesUpdate<'tasks'>)
     .eq('id', id)
     .select()
     .single()

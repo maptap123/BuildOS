@@ -26,7 +26,8 @@ export async function POST(request: Request, { params }: Params) {
   const { data: lead, error: leadErr } = await admin.from('leads').select('*').eq('id', id).single()
   if (leadErr || !lead) return NextResponse.json({ error: 'Lead not found.' }, { status: 404 })
   if (lead.converted_job_id) return NextResponse.json({ error: 'This lead has already been converted to a job.', job_id: lead.converted_job_id }, { status: 409 })
-  const { data: job, error } = await admin.rpc('ensure_lead_conversion_job', { p_lead_id: id, p_actor: user.id, p_seed: { status: 'presale' } })
+  const { data: jobData, error } = await admin.rpc('ensure_lead_conversion_job', { p_lead_id: id, p_actor: user.id, p_seed: { status: 'presale' } })
+  const job = jobData as unknown as { id: string; job_number: string } | null
   if (error || !job) return NextResponse.json({ error: 'Could not save conversion. No separate job was created. Check the project-setup migration and retry.' }, { status: 500 })
   await admin.from('lead_activities').insert({ lead_id: id, note: `Converted to job ${job.job_number}.`, created_by: user.id })
   const folder_note = await carryLeadFolderToJob(admin, id, job.id)

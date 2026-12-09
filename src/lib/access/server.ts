@@ -3,9 +3,10 @@ import type { SupabaseClient, User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { PermissionModule } from '@/types'
+import type { Database } from '@/types/database'
 import { accessFrom, type Access, type Action, type PermissionRow } from './access'
 
-type Db = ReturnType<typeof createAdminClient> | SupabaseClient
+type Db = SupabaseClient<Database>
 
 /** Every permission row for one person, read once, as an Access. */
 export async function loadAccess(db: Db, userId: string): Promise<Access> {
@@ -13,7 +14,7 @@ export async function loadAccess(db: Db, userId: string): Promise<Access> {
     .from('user_permissions')
     .select('module, can_view, can_create, can_edit, can_delete, can_export, can_manage')
     .eq('user_id', userId)
-  return accessFrom(userId, (data ?? []) as PermissionRow[])
+  return accessFrom(userId, (data ?? []) satisfies PermissionRow[])
 }
 
 export interface Signed {

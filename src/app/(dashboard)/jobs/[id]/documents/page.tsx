@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import { DocumentsClient } from '@/components/documents'
+import type { Document } from '@/types'
 
 export default async function JobDocumentsPage({
   params,
@@ -39,7 +40,7 @@ export default async function JobDocumentsPage({
           jobId={id}
           folder={folder ?? null}
           basePath={`/jobs/${id}/documents`}
-          initialDocuments={documents ?? []}
+          initialDocuments={(documents ?? []) as Document[]}
           permissions={{
             can_create: access.can('documents', 'create'),
             can_edit:   access.can('documents', 'edit'),

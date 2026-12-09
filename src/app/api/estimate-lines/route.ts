@@ -2,6 +2,7 @@ import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { BREAKDOWN_FIELDS, reconcileLineUpdate, splitOrDefault, toCost, touchesPricing, unitCostFrom } from '@/lib/estimates/costBreakdown'
 import { DEFAULT_MARKUP_PCT } from '@/lib/estimates/aiLines'
+import type { TablesUpdate } from '@/types/database'
 
 // GET /api/estimate-lines?estimate_id=<uuid>
 export async function GET(request: Request) {
@@ -111,7 +112,7 @@ export async function PATCH(request: Request) {
 
   const { data, error } = await admin
     .from('estimate_lines')
-    .update(merged)
+    .update(merged as TablesUpdate<'estimate_lines'>)
     .eq('id', id)
     .select()
     .single()

@@ -6,6 +6,9 @@ import { FIXER_LINE_TOOLS } from '@/lib/hermes/fixerLineTools'
 
 export const maxDuration = 30
 
+/** Shape of the jsonb claim_fixer_request returns (a fixer_requests row). */
+type ClaimedRequest = { id: string; user_id: string; estimate_id: string; lease_token: string; created_at: string; [key: string]: unknown }
+
 export async function POST(request: Request) {
   const key = process.env.FIXER_WORKER_KEY
   const supplied = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
@@ -16,7 +19,8 @@ export async function POST(request: Request) {
   if (!body) return Response.json({ error: 'Invalid request' }, { status: 400 })
   const admin = createAdminClient()
   if (body.action === 'claim') {
-    const { data: job, error } = await admin.rpc('claim_fixer_request')
+    const { data: claimed, error } = await admin.rpc('claim_fixer_request')
+    const job = claimed as unknown as ClaimedRequest | null
     if (error) return Response.json({ error: 'Queue unavailable' }, { status: 503 })
     if (!job) return Response.json({ job: null })
     if (!await canUseBackground(admin, job.user_id)) {

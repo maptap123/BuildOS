@@ -1,6 +1,7 @@
 // Shared by the job and lead "link a folder" endpoints: browse, search, and normalise folders.
 
 import type { createAdminClient } from '@/lib/supabase/admin'
+import type { Json } from '@/types/database'
 import {
   searchSharePointDriveItems,
   listSharePointFolderChildren,
@@ -108,7 +109,7 @@ export async function linkFolderToJob(admin: Admin, jobId: string, item: SPDrive
       job_id: jobId, provider: 'sharepoint', external_id: f.id, display_name: f.name,
       external_url: f.web_url, external_path: f.path, link_type: 'folder',
       status: 'linked', confidence: 1, match_reason: 'manually selected',
-      matched_by: matchedBy, raw_metadata: item as unknown as Record<string, unknown>,
+      matched_by: matchedBy, raw_metadata: item as unknown as NonNullable<Json>,
       last_verified_at: now,
     },
     { onConflict: 'job_id,provider,external_id' }

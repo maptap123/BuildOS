@@ -3,6 +3,7 @@ import { currentAccess } from '@/lib/access/server'
 import { FinanceDashboardClient } from '@/components/finance'
 import type { FinanceJobRow } from '@/components/finance'
 import { SummaryHeader } from '@/components/summary/SummaryKit'
+import type { JobStatus, QBSyncStatus } from '@/types'
 
 export const metadata = { title: 'Finance Overview — BuildOS' }
 
@@ -57,11 +58,11 @@ export default async function FinancePage() {
       id:               job.id,
       job_number:       job.job_number ?? '',
       name:             job.name ?? '',
-      status:           job.status,
+      status:           job.status as JobStatus,
       contract_amount:  job.contract_amount ?? 0,
       estimated_cost:   estimatedCost,
       actuals_total:    actualsByJob.get(job.id) ?? 0,
-      qb_sync_status:   job.qb_sync_status ?? 'not_synced',
+      qb_sync_status:   (job.qb_sync_status ?? 'not_synced') as QBSyncStatus,
       qb_last_synced_at: job.qb_last_synced_at ?? null,
     }
   })

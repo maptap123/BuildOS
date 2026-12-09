@@ -1,6 +1,7 @@
 import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { estimateDeletionBlockedReason, resolveDeletePermission } from '@/lib/estimates/deleteGuard'
+import type { TablesUpdate } from '@/types/database'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -24,7 +25,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const { data, error } = await admin
     .from('estimates')
-    .update(updates)
+    .update(updates as TablesUpdate<'estimates'>)
     .eq('id', id)
     .select()
     .single()
@@ -117,7 +118,7 @@ export async function DELETE(_request: Request, { params }: Params) {
   }
 
   // Do not cascade review/chat history or detach linked job allowances.
-  for (const table of ['chat_messages', 'estimate_line_proposals', 'estimate_proposal_sessions']) {
+  for (const table of ['chat_messages', 'estimate_line_proposals', 'estimate_proposal_sessions'] as const) {
     const { data: refs, error } = await admin.from(table).select('estimate_id').eq('estimate_id', id).limit(1)
     if (error) return NextResponse.json({ error: 'History check failed' }, { status: 500 })
     if (refs?.length) return NextResponse.json({ error: 'This estimate has conversation or review history and cannot be deleted.' }, { status: 422 })

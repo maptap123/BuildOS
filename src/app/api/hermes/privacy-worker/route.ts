@@ -10,7 +10,7 @@ export async function POST(request: Request) {
   if (body.action === 'claim') {
     const { data: job, error } = await admin.rpc('claim_fixer_employee_request')
     if (error) return Response.json({ error: 'Queue unavailable' }, { status: 503 })
-    return Response.json({ job: job ? { ...job, tools: EMPLOYEE_TOOLS } : null }, { headers: { 'Cache-Control': 'no-store' } })
+    return Response.json({ job: job ? { ...(job as Record<string, unknown>), tools: EMPLOYEE_TOOLS } : null }, { headers: { 'Cache-Control': 'no-store' } })
   }
   if (!['heartbeat', 'complete', 'fail', 'hold'].includes(body.action) || !PRIVACY_UUID.test(body.id ?? '')
     || !PRIVACY_UUID.test(body.lease ?? '') || typeof body.text !== 'string' || body.text.length > 20000) {

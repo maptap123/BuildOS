@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { TaskClient } from '@/components/tasks'
+import type { Task } from '@/types'
 
 export default async function JobTasksPage({
   params,
@@ -40,7 +41,7 @@ export default async function JobTasksPage({
     <TaskClient
       jobId={id}
       currentUserId={user.id}
-      initialTasks={tasks ?? []}
+      initialTasks={(tasks ?? []) as Task[]}
       permissions={{
         can_create: access.can('tasks', 'create'),
         can_edit: access.can('tasks', 'edit'),

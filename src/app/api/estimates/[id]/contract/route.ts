@@ -2,6 +2,7 @@ import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { draftDefaults, draftProblem, estimateClientTotal, getContract, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import type { ContractPayment } from '@/lib/contracts/wording'
+import type { Json, TablesInsert, TablesUpdate } from '@/types/database'
 
 // The office sets up an Estimate's Contract here: owner names, address and Payment
 // Schedule. Editable until the Homeowner signs. Same permission as editing estimates.
@@ -67,17 +68,18 @@ export async function PUT(request: Request, { params }: Params) {
 
   let saved
   if (existing) {
-    const { data, error } = await g.admin.from('contracts').update(update).eq('id', existing.id).eq('status', 'draft').select('*').single()
+    const { data, error } = await g.admin.from('contracts').update(update as TablesUpdate<'contracts'>).eq('id', existing.id).eq('status', 'draft').select('*').single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     saved = data
   } else {
+    const defaults = draftDefaults(est)
     const { data, error } = await g.admin.from('contracts')
-      .insert({ ...draftDefaults(est), ...update, estimate_id: id, lead_id: est.lead_id, job_id: est.job_id, created_by: g.user.id })
+      .insert({ ...defaults, payments: defaults.payments as unknown as Json, ...update, estimate_id: id, lead_id: est.lead_id, job_id: est.job_id, created_by: g.user.id } as TablesInsert<'contracts'>)
       .select('*').single()
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
     saved = data
   }
-  return NextResponse.json(present(est, saved as ContractRow))
+  return NextResponse.json(present(est, saved as unknown as ContractRow))
 }
 
 export async function DELETE(_req: Request, { params }: Params) {

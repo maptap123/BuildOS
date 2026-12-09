@@ -25,6 +25,7 @@ import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import { proposeQuickBooksChange, listQuickBooksChangeRequests } from '@/lib/quickbooks/changeRequests'
 import { isJobTrashed } from '@/lib/jobs/trash'
 import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
+import type { Json, TablesInsert, TablesUpdate } from '@/types/database'
 
 // The gateway calls back into this route for every tool an estimating turn needs, and
 // all of those round-trips run inside the caller's own window. Left unset it ran on the
@@ -142,7 +143,9 @@ export async function POST(request: Request) {
         if (!background) return permError()
         if (tool === 'read_estimate_lines') {
           if (!await hasPerm('budget', 'can_view')) return permError()
-          const { data, error } = await admin.rpc('read_fixer_estimate_lines', {
+          // read_fixer_estimate_lines is not in the generated types (it does not exist
+          // in the live database), so it goes through the untyped call.
+          const { data, error } = await untypedRpc(admin)('read_fixer_estimate_lines', {
             p_request: background.id, p_lease: background.lease_token,
           })
           if (error) return NextResponse.json({ error: error.message }, { status: 409 })
@@ -159,7 +162,8 @@ export async function POST(request: Request) {
           || !params.patch || typeof params.patch !== 'object' || Array.isArray(params.patch)) {
           return NextResponse.json({ error: 'A stable operation ID, current line revision, patch and explicit user instruction are required' }, { status: 400 })
         }
-        const { data, error } = await admin.rpc('change_fixer_estimate_line', {
+        // Same as read_fixer_estimate_lines: missing from the generated types.
+        const { data, error } = await untypedRpc(admin)('change_fixer_estimate_line', {
           p_request: background.id, p_lease: background.lease_token,
           p_operation_id: params.operation_id, p_operation: params.operation, p_line: params.line_id,
           p_revision: params.expected_revision, p_patch: params.patch,
@@ -266,7 +270,7 @@ export async function POST(request: Request) {
         for (const k of allowed) { if (k in params) updates[k] = params[k] }
         if (updates.status === 'done') { updates.completed_at = new Date().toISOString(); updates.completed_by = user.id }
         const { data: existingTask } = await admin.from('tasks').select('job_id, status, assigned_to').eq('id', params.task_id).single()
-        const { data, error } = await admin.from('tasks').update(updates).eq('id', params.task_id).select().single()
+        const { data, error } = await admin.from('tasks').update(updates as TablesUpdate<'tasks'>).eq('id', params.task_id).select().single()
         if (error) throw error
         if (existingTask) {
           if ('assigned_to' in updates && updates.assigned_to && updates.assigned_to !== existingTask.assigned_to) {
@@ -296,7 +300,7 @@ export async function POST(request: Request) {
         const allowed = ['title','description','status','start_date','end_date','sort_order','percent_complete','trade']
         const updates: Record<string, unknown> = {}
         for (const k of allowed) { if (k in params) updates[k] = params[k] }
-        const { data, error } = await admin.from('schedule_items').update(updates).eq('id', params.item_id).select().single()
+        const { data, error } = await admin.from('schedule_items').update(updates as TablesUpdate<'schedule_items'>).eq('id', params.item_id).select().single()
         if (error) throw error
         return ok({ item: data, message: 'Schedule item updated' })
       }
@@ -401,10 +405,10 @@ export async function POST(request: Request) {
           aiGenerated: direction === 'outbound',
         })
 
-        const timestampField = direction === 'inbound' ? 'last_inbound_at' : 'last_outbound_at'
+        const now = new Date().toISOString()
         await admin
           .from('schedule_assignments')
-          .update({ [timestampField]: new Date().toISOString() })
+          .update(direction === 'inbound' ? { last_inbound_at: now } : { last_outbound_at: now })
           .eq('id', ctx.assignment.id)
 
         return ok({ message: 'Added to the thread the office sees' })
@@ -702,7 +706,7 @@ export async function POST(request: Request) {
             inspection_notes: trimOrNull(params.inspection_notes),
             ai_summary: trimOrNull(params.ai_summary),
             created_by: user.id,
-          })
+          } as TablesInsert<'daily_logs'>)
           .select()
           .single()
         if (error) throw error
@@ -828,8 +832,9 @@ export async function POST(request: Request) {
         if (background) {
           const drafts = await buildAiEstimateLines(admin, incoming, 0)
           const { data: count, error } = await admin.rpc('stage_fixer_lines', {
-            p_request: background.id, p_lease: background.lease_token,
-            p_hash: createHash('sha256').update(canonicalJson(incoming)).digest('hex'), p_lines: drafts,
+            // The lease was matched with .eq('lease_token', lease) at auth, so it is set.
+            p_request: background.id, p_lease: background.lease_token as string,
+            p_hash: createHash('sha256').update(canonicalJson(incoming)).digest('hex'), p_lines: drafts as unknown as Json,
           })
           if (error) throw error
           return ok({ proposed: count, message: 'Lines saved for human review. Nothing has been added to the estimate. Unsourced lines need a name and price before approval.' })
@@ -1112,6 +1117,13 @@ function safeTokenEqual(value: string, expected: string) {
   const valueBuffer = Buffer.from(value)
   const expectedBuffer = Buffer.from(expected)
   return valueBuffer.length === expectedBuffer.length && timingSafeEqual(valueBuffer, expectedBuffer)
+}
+
+type UntypedRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+
+/** For RPCs the generated Database type does not know about. Same call, no type check. */
+function untypedRpc(admin: ReturnType<typeof createAdminClient>): UntypedRpc {
+  return admin.rpc.bind(admin) as unknown as UntypedRpc
 }
 
 function trimOrNull(value: unknown) {

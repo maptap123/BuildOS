@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { ShiftsClient } from '@/components/time-clock/ShiftsClient'
+import type { ComponentProps } from 'react'
 
 // ─── Date range helpers ────────────────────────────────────────────────────────
 
@@ -87,7 +88,7 @@ export default async function ShiftsPage({
 
   return (
     <ShiftsClient
-      initialEntries={entries ?? []}
+      initialEntries={(entries ?? []) as ComponentProps<typeof ShiftsClient>['initialEntries']}
       users={users ?? []}
       jobs={jobs ?? []}
       currentRange={range}

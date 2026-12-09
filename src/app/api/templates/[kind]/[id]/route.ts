@@ -5,7 +5,8 @@ import { DEFAULT_WORK_DAYS } from '@/lib/templates/workdays'
 type Params = { params: Promise<{ kind: string; id: string }> }
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-const TABLES: Record<string, string> = { job: 'job_templates', activity: 'activity_templates', document: 'document_templates' }
+type TemplateTable = 'job_templates' | 'activity_templates' | 'document_templates'
+const TABLES: Record<string, TemplateTable | undefined> = { job: 'job_templates', activity: 'activity_templates', document: 'document_templates' }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
@@ -61,14 +62,14 @@ export async function PUT(request: Request, { params }: Params) {
       body: str(s.body),
       assign_to: String(s.assign_to ?? 'salesperson'),
     }))
-    const { error } = await admin.from(table).update({
+    const { error } = await admin.from('activity_templates').update({
       name: String(b.name).trim(), description: str(b.description), steps, updated_at: now,
     }).eq('id', id)
     return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true })
   }
 
   if (kind === 'document') {
-    const { error } = await admin.from(table).update({
+    const { error } = await admin.from('document_templates').update({
       name: String(b.name).trim(), kind: b.kind ?? 'other', body: String(b.body ?? ''), is_default: !!b.is_default, updated_at: now,
     }).eq('id', id)
     return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true })
@@ -134,7 +135,7 @@ export async function PUT(request: Request, { params }: Params) {
   if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 })
 
   // Children: tasks first (they point at schedule items), then re-insert in dependency order.
-  for (const t of ['job_template_tasks', 'job_template_selections', 'job_template_schedule_items']) {
+  for (const t of ['job_template_tasks', 'job_template_selections', 'job_template_schedule_items'] as const) {
     const { error } = await admin.from(t).delete().eq('template_id', id)
     if (error) return NextResponse.json({ error: `${t}: ${error.message}` }, { status: 500 })
   }

@@ -81,6 +81,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
 
       // Approve: re-resolve from the stored URL so the job gets a verified drive ID.
+      if (!link.external_url) throw new Error('This link has no folder URL.')
       const item = await resolveFolderByUrl(link.external_url)
       await linkFolder(admin, id, item, 'admin')
       return NextResponse.json({ ok: true, folder: toFolder(item) })

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { DocumentsClient } from '@/components/documents'
+import type { Document } from '@/types'
 
 export default async function DocumentsPage({
   searchParams,
@@ -37,7 +38,7 @@ export default async function DocumentsPage({
   return (
     <DocumentsClient
       key={`${job ?? ''}|${folder ?? ''}`}
-      initialDocuments={visibleDocuments}
+      initialDocuments={visibleDocuments as Document[]}
       jobs={jobs ?? []}
       jobId={job ?? null}
       folder={folder ?? null}

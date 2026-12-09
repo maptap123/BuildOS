@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireAccess } from '@/lib/access/server'
 import { hideMoney } from '@/lib/access/access'
 import { laborCost } from '@/lib/timeClock'
+import type { TablesUpdate } from '@/types/database'
 
 export async function GET(
   _request: Request,
@@ -115,7 +116,7 @@ export async function PATCH(
 
   const { data, error } = await admin
     .from('time_entries')
-    .update(updates)
+    .update(updates as TablesUpdate<'time_entries'>)
     .eq('id', id)
     .select('*, user:users!user_id(id, full_name, avatar_url, hourly_rate), job:jobs!job_id(id, name, job_number)')
     .single()

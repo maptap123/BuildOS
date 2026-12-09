@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import type { Json } from '@/types/database'
 import { requireAccess } from '@/lib/access/server'
 import {
   scoreQuickBooksCandidate,
@@ -93,7 +94,7 @@ export async function POST(
           confidence:         score,
           match_reason:       `auto-match: name scoring (${score.toFixed(3)})`,
           matched_by:         'system',
-          raw_metadata:       customer as unknown as Record<string, unknown>,
+          raw_metadata:       customer as unknown as NonNullable<Json>,
           last_verified_at:   new Date().toISOString(),
         },
         { onConflict: 'job_id,provider,external_id' }
@@ -157,7 +158,7 @@ export async function POST(
           confidence:       score,
           match_reason:     `auto-match: folder name scoring (${score.toFixed(3)})`,
           matched_by:       'system',
-          raw_metadata:     item as unknown as Record<string, unknown>,
+          raw_metadata:     item as unknown as NonNullable<Json>,
           last_verified_at: new Date().toISOString(),
         },
         { onConflict: 'job_id,provider,external_id' }

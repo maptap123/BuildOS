@@ -1,5 +1,6 @@
 import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
+import type { TablesUpdate } from '@/types/database'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -34,7 +35,7 @@ export async function PATCH(request: Request, { params }: Params) {
     update.status = body.status
   }
 
-  const { error } = await admin.from('proposal_pages').update(update).eq('id', id)
+  const { error } = await admin.from('proposal_pages').update(update as TablesUpdate<'proposal_pages'>).eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })
 }

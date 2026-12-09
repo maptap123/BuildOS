@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { ProfitabilityClient } from '@/components/profitability'
 import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
+import type { Actual, BudgetLine, ChangeOrder, Job } from '@/types'
 
 export default async function JobProfitabilityPage({
   params,
@@ -36,10 +37,10 @@ export default async function JobProfitabilityPage({
 
   return (
     <ProfitabilityClient
-      job={job}
-      lines={linesResult.data ?? []}
-      actuals={actualsResult.data ?? []}
-      changeOrders={cosResult.data ?? []}
+      job={job as Pick<Job, 'id' | 'name' | 'status' | 'contract_amount' | 'estimated_cost'>}
+      lines={(linesResult.data ?? []) as BudgetLine[]}
+      actuals={(actualsResult.data ?? []) as Actual[]}
+      changeOrders={(cosResult.data ?? []) as ChangeOrder[]}
     />
   )
 }

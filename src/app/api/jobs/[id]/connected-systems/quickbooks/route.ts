@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import type { Json } from '@/types/database'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { requireAccess } from '@/lib/access/server'
 import { getQuickBooksCustomer, qbQuery, searchQuickBooksCustomers, type QBCustomerResult } from '@/lib/integrations/quickbooks/readOnlyClient'
@@ -38,7 +39,7 @@ async function writeApproved(admin: ReturnType<typeof createAdminClient>, userId
   if (claimed.error || !claimed.data) return { error: claimed.error?.message ?? 'Could not approve the change.', status: 409 }
   try {
     const done = await executeApprovedChange(admin, claimed.data as ChangeRow)
-    await admin.from('qb_change_requests').update({ status: 'executed', result: done.result, result_qb_id: done.qbId, error: null }).eq('id', requestId)
+    await admin.from('qb_change_requests').update({ status: 'executed', result: done.result as Json, result_qb_id: done.qbId, error: null }).eq('id', requestId)
     if (!done.qbId) throw new Error('QuickBooks did not return an ID')
     return { qbId: done.qbId }
   } catch (e) {
@@ -135,7 +136,7 @@ export async function POST(req: Request, { params }: Context) {
         if ('error' in made) return fail(made.error, made.status)
         newId = made.qbId
       }
-      const { data, error } = await admin.rpc('set_job_quickbooks_project', { p_job_id: id, p_version: body.version, p_parent_id: parentId, p_project_id: newId, p_name: name, p_actor: user.id, p_graphql_id: null })
+      const { data, error } = await admin.rpc('set_job_quickbooks_project', { p_job_id: id, p_version: body.version, p_parent_id: parentId, p_project_id: newId, p_name: name, p_actor: user.id, p_graphql_id: undefined })
       if (error) return fail(`The job exists in QuickBooks (#${newId}) under ${parentName} but BuildOS did not save the connection. Reopen this window and select it from the existing jobs.`, 409)
       return NextResponse.json({ ok: true, version: data, qb_id: newId, homeowner_created: !!createdHomeowner })
     } catch {

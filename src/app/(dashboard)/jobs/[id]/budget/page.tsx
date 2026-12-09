@@ -2,6 +2,7 @@ import { redirect, notFound } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { BudgetClient } from '@/components/budget'
 import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
+import type { Actual, BudgetLine, ChangeOrder, Job, JobBillingRecord } from '@/types'
 
 export default async function JobBudgetPage({
   params,
@@ -59,12 +60,12 @@ export default async function JobBudgetPage({
   return (
     <BudgetClient
       jobId={id}
-      job={job}
+      job={job as Pick<Job, 'id' | 'qb_customer_id' | 'contract_amount' | 'estimated_cost' | 'qb_last_synced_at' | 'qb_sync_status'>}
       leadId={job.lead_id ?? undefined}
-      initialLines={lines ?? []}
-      initialActuals={actuals ?? []}
-      initialChangeOrders={changeOrders ?? []}
-      qbBilling={billing ?? []}
+      initialLines={(lines ?? []) as BudgetLine[]}
+      initialActuals={(actuals ?? []) as Actual[]}
+      initialChangeOrders={(changeOrders ?? []) as ChangeOrder[]}
+      qbBilling={(billing ?? []) as JobBillingRecord[]}
       permissions={{
         can_create: access.can('budget', 'create'),
         can_edit: access.can('budget', 'edit'),

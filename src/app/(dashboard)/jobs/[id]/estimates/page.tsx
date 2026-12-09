@@ -61,7 +61,7 @@ export default async function JobEstimatesPage({
     .order('version', { ascending: false })
 
   // Load line counts + totals per estimate
-  const estimateIds = (estimates ?? []).map((e: Estimate) => e.id)
+  const estimateIds = (estimates ?? []).map((e) => e.id)
   const { data: allLines } = estimateIds.length > 0
     ? await admin.from('estimate_lines').select('estimate_id, quantity, unit_cost').in('estimate_id', estimateIds)
     : { data: [] }

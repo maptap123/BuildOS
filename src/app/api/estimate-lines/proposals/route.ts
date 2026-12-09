@@ -1,5 +1,6 @@
 import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
+import type { TablesUpdate } from '@/types/database'
 
 /**
  * Lines Fixer priced, waiting on a human
@@ -95,7 +96,7 @@ export async function PATCH(request: Request) {
 
   const { data, error } = await g.admin
     .from('estimate_line_proposals')
-    .update(updates)
+    .update(updates as TablesUpdate<'estimate_line_proposals'>)
     .eq('id', id)
     .eq('status', 'pending')
     .select('*')

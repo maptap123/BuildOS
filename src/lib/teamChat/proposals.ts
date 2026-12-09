@@ -9,6 +9,7 @@
 import { notify, getJobNotifyTargets } from '@/lib/notifications'
 import { senderNames, type Admin } from './server'
 import { UUID, type ChatProposal, type ProposalAction, type ProposalStatus } from './types'
+import type { Tables, TablesInsert, TablesUpdate } from '@/types/database'
 
 type Params = Record<string, unknown>
 type Flag = 'can_create' | 'can_edit'
@@ -251,7 +252,7 @@ export async function saveProposal(
 
   const { error } = await admin.from('team_chat_proposals').insert({
     chat_id: context.chatId, fixer_job_id: context.fixerJobId, requested_by: context.requestedBy, action, ...draft,
-  })
+  } as TablesInsert<'team_chat_proposals'>)
   if (error) throw new Error('Could not save the change')
   return {
     waiting_for_approval: true,
@@ -300,6 +301,9 @@ export async function listProposals(admin: Admin, chatId: string, viewerId: stri
   })
 }
 
+type InsertTable = 'schedule_items' | 'tasks' | 'daily_logs' | 'lead_activities'
+type UpdatedRow<T extends 'schedule_items' | 'tasks'> = T extends 'tasks' ? Tables<'tasks'> : Tables<'schedule_items'>
+
 const STALE = 'This changed after Fixer drafted it, so nothing was applied. Ask Fixer again.'
 
 /** Writes exactly the approved fields. Throws a message fit to show on the card. */
@@ -307,8 +311,14 @@ export async function applyProposal(admin: Admin, proposal: ProposalRow, approve
   const p = proposal.payload
 
   /** An insert uses the proposal's id, so a repeated approval can't create a second record. */
-  async function insert(table: string, values: Params) {
-    const { error } = await admin.from(table).insert({ id: proposal.id, ...values })
+  async function insert(table: InsertTable, values: Params) {
+    const row = { id: proposal.id, ...values }
+    // One explicit call per table keeps the generated types checkable.
+    const { error } = await (
+      table === 'schedule_items' ? admin.from('schedule_items').insert(row as TablesInsert<'schedule_items'>)
+      : table === 'tasks' ? admin.from('tasks').insert(row as TablesInsert<'tasks'>)
+      : table === 'daily_logs' ? admin.from('daily_logs').insert(row as TablesInsert<'daily_logs'>)
+      : admin.from('lead_activities').insert(row as TablesInsert<'lead_activities'>))
     if (error && error.code !== '23505') {
       console.error('[team-chat proposal]', error)
       throw new Error('BuildOS could not save it')
@@ -317,15 +327,18 @@ export async function applyProposal(admin: Admin, proposal: ProposalRow, approve
   }
 
   /** An update only lands if the record is exactly as it was when drafted. */
-  async function update(table: string, values: Params) {
-    const { data, error } = await admin.from(table).update(values)
-      .eq('id', proposal.record_id!).eq('updated_at', proposal.expected_updated_at!).select('*')
+  async function update<T extends 'schedule_items' | 'tasks'>(table: T, values: Params) {
+    const { data, error } = await (table === 'tasks'
+      ? admin.from('tasks').update(values as TablesUpdate<'tasks'>)
+        .eq('id', proposal.record_id!).eq('updated_at', proposal.expected_updated_at!).select('*')
+      : admin.from('schedule_items').update(values as TablesUpdate<'schedule_items'>)
+        .eq('id', proposal.record_id!).eq('updated_at', proposal.expected_updated_at!).select('*'))
     if (error) {
       console.error('[team-chat proposal]', error)
       throw new Error('BuildOS could not save it')
     }
     if (!data?.length) throw new Error(STALE)
-    return data[0]
+    return data[0] as UpdatedRow<T>
   }
 
   switch (proposal.action) {

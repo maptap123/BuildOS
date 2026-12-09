@@ -1,6 +1,7 @@
 import { redirect, notFound } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { ScheduleClient } from '@/components/schedule'
+import type { ScheduleItem } from '@/types'
 
 export default async function JobSchedulePage({
   params,
@@ -40,7 +41,7 @@ export default async function JobSchedulePage({
   return (
     <ScheduleClient
       jobId={id}
-      initialItems={items ?? []}
+      initialItems={(items ?? []) as ScheduleItem[]}
       permissions={{
         can_create: access.can('schedule', 'create'),
         can_edit: access.can('schedule', 'edit'),

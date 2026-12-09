@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import type { Json } from '@/types/database'
 import { isQuickBooksApprover } from '@/lib/quickbooks/approvers'
 import { executeApprovedChange, type ChangeRow } from '@/lib/quickbooks/approvedWrite'
 import { requireAccess } from '@/lib/access/server'
@@ -36,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   try {
     const { qbId, result } = await executeApprovedChange(admin, row)
-    await admin.from('qb_change_requests').update({ status: 'executed', result, result_qb_id: qbId, decision_note: note, error: null }).eq('id', id)
+    await admin.from('qb_change_requests').update({ status: 'executed', result: result as Json, result_qb_id: qbId, decision_note: note, error: null }).eq('id', id)
     return NextResponse.json({ ok: true, status: 'executed', qb_id: qbId })
   } catch (e) {
     const raw = e instanceof Error ? e.message : 'Unknown error'

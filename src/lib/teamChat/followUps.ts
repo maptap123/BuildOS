@@ -351,7 +351,7 @@ async function close(admin: Admin, job: Job, summary: string | null) {
     ?? []
   if (!closed.length) return
   if (job.kind === 'scan') {
-    check(await admin.from('team_chats').update({ followups_scanned_seq: job.to_seq })
+    check(await admin.from('team_chats').update({ followups_scanned_seq: job.to_seq! })
       .eq('id', job.chat_id).lt('followups_scanned_seq', job.to_seq!))
     // Check the mail for anyone just added without waiting for the next round.
     check(await admin.from('team_chats').update({ followups_checked_at: null }).eq('id', job.chat_id))

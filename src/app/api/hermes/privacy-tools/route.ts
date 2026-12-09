@@ -9,9 +9,10 @@ export async function POST(request: Request) {
     || typeof body.params !== 'object' || JSON.stringify(body.params).length > 2000) return Response.json({ error: 'Invalid tool request' }, { status: 400 })
   // DB locks this request; checks current identity, lease, grant, modules, record IDs
   // and safe projection in the SAME transaction as retrieval. No caller user ID.
-  const { data, error } = await createAdminClient().rpc('read_fixer_employee_tool', {
+  const { data: raw, error } = await createAdminClient().rpc('read_fixer_employee_tool', {
     p_id: token[1], p_lease: token[2], p_tool: body.tool, p_params: body.params,
   })
+  const data = raw as { error?: string } | null
   if (error || !data) return Response.json({ error: 'Read unavailable' }, { status: 503 })
   if (data.error) return Response.json({ error: data.error }, { status: data.error === 'invalid_parameters' ? 400 : 409 })
   return Response.json(data, { headers: { 'Cache-Control': 'no-store' } })

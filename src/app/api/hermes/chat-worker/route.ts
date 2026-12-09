@@ -6,6 +6,9 @@ import { chatToolSchemas, easternDate, runChatTool } from '@/lib/teamChat/fixerT
 import { claimFollowUp, findFollowUpJob, finishFollowUp, runFollowUpTool } from '@/lib/teamChat/followUps'
 import { UUID } from '@/lib/teamChat/types'
 
+/** reply_snapshot is jsonb; the app always writes { name, text } or null. */
+type Quotable = { reply_to_id: string | null; reply_snapshot?: { name: string; text: string } | null }
+
 // Email and QuickBooks lookups can take a while.
 export const maxDuration = 60
 
@@ -77,7 +80,7 @@ async function claim(admin: Admin) {
     const mark = done.find(d => d.message_id === messageId)
     return mark ? ` [marked done by ${mark.name}]` : ''
   }
-  const quoted = (r: { reply_to_id: string | null; reply_snapshot?: { name: string; text: string } | null }) => {
+  const quoted = (r: Quotable) => {
     const original = r.reply_to_id ? originals.get(r.reply_to_id) : undefined
     const name = original ? (original.is_fixer ? 'Fixer (you)' : names.get(original.sender_id!) ?? 'Former user') : r.reply_snapshot?.name
     const body = original ? original.body : r.reply_snapshot?.text
@@ -96,7 +99,7 @@ async function claim(admin: Admin) {
     timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
   })
   const transcript = rows.reverse().map(r =>
-    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}${quoted(r)}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${reactedTo(r.id)}${doneBy(r.id)}${cardsFor(r.id)}`,
+    `[${when.format(new Date(r.created_at))}] ${r.is_fixer ? 'Fixer (you)' : names.get(r.sender_id!) ?? 'Former user'}${quoted(r as Quotable)}: ${r.body}${r.photo_path ? ' [photo — you cannot see it]' : ''}${reactedTo(r.id)}${doneBy(r.id)}${cardsFor(r.id)}`,
   ).join('\n')
 
   const system = [

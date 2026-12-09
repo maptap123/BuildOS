@@ -3,6 +3,7 @@ import { requireAccess } from '@/lib/access/server'
 import { hideMoney } from '@/lib/access/access'
 import { getJobClientContact } from '@/lib/jobClientContact'
 import { TRASH_DAYS } from '@/lib/jobs/trash'
+import type { TablesUpdate } from '@/types/database'
 
 const VALID_STATUSES = ['lead', 'presale', 'active', 'warranty', 'closed', 'archived'] as const
 
@@ -77,7 +78,7 @@ export async function PATCH(
   // A job in the trash can't be edited (restore it first).
   const { data, error } = await admin
     .from('jobs')
-    .update(update)
+    .update(update as TablesUpdate<'jobs'>)
     .eq('id', id)
     .is('deleted_at', null)
     .select('*')

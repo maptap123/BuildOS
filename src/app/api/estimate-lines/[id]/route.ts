@@ -2,6 +2,7 @@ import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { BREAKDOWN_FIELDS, reconcileLineUpdate, touchesPricing } from '@/lib/estimates/costBreakdown'
 import { rememberAllowance } from '@/lib/estimates/allowances'
+import type { TablesUpdate } from '@/types/database'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -54,7 +55,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const { data, error } = await admin
     .from('estimate_lines')
-    .update(merged)
+    .update(merged as TablesUpdate<'estimate_lines'>)
     .eq('id', id)
     .select()
     .single()

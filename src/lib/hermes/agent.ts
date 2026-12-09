@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { Json } from '@/types/database'
 import { askFixer } from './fixerApi'
 import { createChatAccess, readableChats } from '@/lib/teamChat/hermesAccess'
 
@@ -52,7 +53,7 @@ export async function* hermesStream(
       .eq('id', convId)
       .eq('user_id', userId)
       .single()
-    if (conv) history = (conv.messages as StoredMessage[]) ?? []
+    if (conv) history = (conv.messages as unknown as StoredMessage[]) ?? []
   } else {
     const { data: conv } = await admin
       .from('hermes_conversations')
@@ -71,7 +72,7 @@ export async function* hermesStream(
     { role: 'user', content: userMessage, timestamp: askedAt },
   ]
   if (convId) {
-    await admin.from('hermes_conversations').update({ messages: withUserTurn }).eq('id', convId)
+    await admin.from('hermes_conversations').update({ messages: withUserTurn as unknown as Json[] }).eq('id', convId)
   }
 
   const tags = [
@@ -127,7 +128,7 @@ async function* finishTurn(
     delete clearedPrefs.pending_nav
     await admin.from('hermes_user_context').upsert({
       user_id: userId,
-      preferences: clearedPrefs,
+      preferences: clearedPrefs as { [key: string]: Json | undefined },
       updated_at: new Date().toISOString(),
     })
   }
@@ -152,7 +153,7 @@ async function* finishTurn(
     { role: 'assistant', content: reply, timestamp: new Date().toISOString() },
   ]
   if (convId) {
-    await admin.from('hermes_conversations').update({ messages: updatedHistory }).eq('id', convId)
+    await admin.from('hermes_conversations').update({ messages: updatedHistory as unknown as Json[] }).eq('id', convId)
   }
 
   yield { type: 'done', conversationId: convId }

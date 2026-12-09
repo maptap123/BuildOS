@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { notify, getJobNotifyTargets } from '@/lib/notifications'
 import { sendSms } from '@/lib/twilio/client'
 import { appUrl } from '@/lib/appUrl'
+import type { TablesUpdate } from '@/types/database'
 
 type AdminClient = ReturnType<typeof createAdminClient>
 
@@ -232,7 +233,7 @@ export async function sendAssignmentSms(
   }
   if (opts.incrementReminder) updates.reminder_count = assignment.reminder_count + 1
 
-  await admin.from('schedule_assignments').update(updates).eq('id', assignment.id)
+  await admin.from('schedule_assignments').update(updates as TablesUpdate<'schedule_assignments'>).eq('id', assignment.id)
   return { ok: true }
 }
 

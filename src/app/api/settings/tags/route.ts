@@ -51,7 +51,7 @@ export async function DELETE(request: Request) {
   const { error } = await admin
     .from('job_tag_options')
     .delete()
-    .eq('id', id)
+    .eq('id', Number(id))
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ ok: true })

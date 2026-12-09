@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Use APPROVE or DENY followed by the exact request ID' }, { status: 400 })
   }
   const { data, error } = await createAdminClient().rpc('decide_fixer_privacy_request', {
-    p_id: decision[2].toLowerCase(), p_from: form.get('From'), p_approve: decision[1].toUpperCase() === 'APPROVE', p_sid: sid,
+    p_id: decision[2].toLowerCase(), p_from: form.get('From') as string, p_approve: decision[1].toUpperCase() === 'APPROVE', p_sid: sid,
   })
   if (error) return Response.json({ error: 'Could not record decision' }, { status: 503 })
   if (!data) return Response.json({ error: 'Request unavailable, expired, already decided or access changed' }, { status: 409 })

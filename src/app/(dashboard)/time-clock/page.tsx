@@ -2,6 +2,7 @@
 import { redirect } from 'next/navigation'
 import { currentAccess } from '@/lib/access/server'
 import { TimeClockClient } from '@/components/time-clock/TimeClockClient'
+import type { ComponentProps } from 'react'
 
 export default async function TimeClockPage() {
   const auth = await currentAccess()
@@ -63,7 +64,7 @@ export default async function TimeClockPage() {
     <TimeClockClient
       currentUserId={user.id}
       currentUser={myUser ? hideMoney(access, 'person', myUser) : null}
-      initialEntries={hideMoney(access, 'shift', myEntries ?? [])}
+      initialEntries={hideMoney(access, 'shift', (myEntries ?? []) as ComponentProps<typeof TimeClockClient>['initialEntries'])}
       jobs={jobs ?? []}
       isAdmin={isAdmin}
     />

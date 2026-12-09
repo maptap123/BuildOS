@@ -1,5 +1,6 @@
 import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
+import type { TablesUpdate } from '@/types/database'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -67,7 +68,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const { data, error } = await admin
     .from('leads')
-    .update(updates)
+    .update(updates as TablesUpdate<'leads'>)
     .eq('id', id)
     .select()
     .single()
