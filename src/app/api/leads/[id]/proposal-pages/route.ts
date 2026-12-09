@@ -1,19 +1,12 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
 
 async function authorize(action: 'can_view' | 'can_edit') {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', action))) {
-    return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  }
-  return { user, admin }
+  const auth = await requireAccess('leads', action === 'can_view' ? 'view' : 'edit')
+  if ('error' in auth) return { error: auth.error }
+  return { user: auth.user, admin: auth.db }
 }
 
 export async function GET(_req: Request, { params }: Params) {

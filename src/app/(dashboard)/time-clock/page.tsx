@@ -1,15 +1,12 @@
-﻿import { hidePay } from '@/lib/timeClock'
+﻿import { hideMoney } from '@/lib/access/access'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { TimeClockClient } from '@/components/time-clock/TimeClockClient'
 
 export default async function TimeClockPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
 
   // Last 8 days covers today + this week in any timezone. The browser decides
   // which of these are "today" / "this week" — the server runs in UTC, where
@@ -21,7 +18,6 @@ export default async function TimeClockPage() {
     { data: myEntries },
     { data: jobs },
     { data: myUser },
-    { data: adminPerm },
     { data: timePerm },
   ] = await Promise.all([
     // Recent entries for this user, plus any open shift
@@ -46,15 +42,8 @@ export default async function TimeClockPage() {
       .eq('id', user.id)
       .single(),
 
-    // Admin check (for "Manage Shifts" link)
-    admin
-      .from('user_permissions')
-      .select('can_manage')
-      .eq('user_id', user.id)
-      .eq('module', 'admin')
-      .single(),
-
-    // time_clock module permission
+    // time_clock module row. Read directly: a missing row means allowed (crew default),
+    // which Access cannot tell apart from a row with can_view = false.
     admin
       .from('user_permissions')
       .select('can_view')
@@ -63,7 +52,7 @@ export default async function TimeClockPage() {
       .single(),
   ])
 
-  const isAdmin = !!adminPerm?.can_manage
+  const isAdmin = access.isOffice
 
   // Access check: allow if admin, or if no row exists (default allow for crew),
   // or if can_view is explicitly true. Block only if row exists AND can_view = false.
@@ -73,8 +62,8 @@ export default async function TimeClockPage() {
   return (
     <TimeClockClient
       currentUserId={user.id}
-      currentUser={myUser ? (isAdmin ? myUser : hidePay(myUser)) : null}
-      initialEntries={isAdmin ? (myEntries ?? []) : (myEntries ?? []).map(hidePay)}
+      currentUser={myUser ? hideMoney(access, 'person', myUser) : null}
+      initialEntries={hideMoney(access, 'shift', myEntries ?? [])}
       jobs={jobs ?? []}
       isAdmin={isAdmin}
     />

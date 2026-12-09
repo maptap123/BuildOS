@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { DocumentsClient } from '@/components/documents'
 
 export default async function DocumentsPage({
@@ -9,21 +8,11 @@ export default async function DocumentsPage({
   searchParams: Promise<{ job?: string; folder?: string }>
 }) {
   const { job, folder } = await searchParams
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_view, can_create, can_edit, can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'documents')
-    .single()
-
-  if (!perm?.can_view) {
+  if (!access.can('documents', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view documents.
@@ -53,9 +42,9 @@ export default async function DocumentsPage({
       jobId={job ?? null}
       folder={folder ?? null}
       permissions={{
-        can_create: perm.can_create,
-        can_edit:   perm.can_edit,
-        can_delete: perm.can_delete,
+        can_create: access.can('documents', 'create'),
+        can_edit:   access.can('documents', 'edit'),
+        can_delete: access.can('documents', 'delete'),
       }}
     />
   )

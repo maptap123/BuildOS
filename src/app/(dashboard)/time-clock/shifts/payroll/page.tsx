@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { PayrollReportClient } from '@/components/time-clock/PayrollReportClient'
 
 // Monday of the week before today, as YYYY-MM-DD (the report Evelyn sends each Monday)
@@ -17,19 +16,10 @@ export default async function PayrollReportPage({
 }: {
   searchParams: Promise<{ start?: string }>
 }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!perm?.can_manage) {
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
+  if (!access.isOffice) {
     return (
       <div className="max-w-lg mx-auto mt-12">
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-5 py-4">

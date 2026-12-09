@@ -1,38 +1,18 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
+import { hideMoney } from '@/lib/access/access'
 import { excludeTrashed } from '@/lib/jobs/trash'
 
 export async function GET(request: Request) {
-  const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const statusValues = searchParams.getAll('status').filter(Boolean)
   const search = searchParams.get('search')?.trim()
   const tags = searchParams.getAll('tag').map(t => t.trim()).filter(Boolean)
   const managerId = searchParams.get('manager_id')
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: jobPerm } = await admin
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!jobPerm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const { data: budgetPerm } = await admin
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  const canSeeBudget = budgetPerm?.can_view ?? false
+  const auth = await requireAccess('jobs', 'view')
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   // Every job list in the app (sidebar, picker, dashboard, modals) reads this — keep it A→Z
   // Jobs in the trash never show in any list (src/lib/jobs/trash.ts).
@@ -55,41 +35,13 @@ export async function GET(request: Request) {
   const { data: jobs, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  const result = (jobs ?? []).map(job => {
-    if (canSeeBudget) return job
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { contract_amount: _ca, estimated_cost: _ec, ...rest } = job
-    return rest
-  })
-
-  return NextResponse.json(result)
+  return NextResponse.json(hideMoney(access, 'job', jobs ?? []))
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  const [{ data: perm }, { data: adminPerm }] = await Promise.all([
-    admin
-      .from('user_permissions')
-      .select('can_create')
-      .eq('user_id', user.id)
-      .eq('module', 'jobs')
-      .single(),
-    admin
-      .from('user_permissions')
-      .select('can_manage')
-      .eq('user_id', user.id)
-      .eq('module', 'admin')
-      .single(),
-  ])
-
-  if (!perm?.can_create && !adminPerm?.can_manage) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('jobs', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   // Outside-system identifiers can only be saved by the validated project-setup route.

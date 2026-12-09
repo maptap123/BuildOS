@@ -1,31 +1,18 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import type { AgendaPayload, AgendaTask, AgendaScheduleItem, AgendaLogEntry } from '@/types'
 
 const PHOTO_BUCKET = 'job-photos'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: perms } = await admin
-    .from('user_permissions')
-    .select('module, can_view')
-    .eq('user_id', user.id)
-    .in('module', ['tasks', 'schedule', 'logs'])
-
-  const canView = new Set(
-    (perms ?? []).filter(p => p.can_view).map(p => p.module)
-  )
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   const missing_perms: AgendaPayload['missing_perms'] = []
-  if (!canView.has('tasks'))    missing_perms.push('tasks')
-  if (!canView.has('schedule')) missing_perms.push('schedule')
-  if (!canView.has('logs'))     missing_perms.push('logs')
+  if (!access.can('tasks', 'view'))    missing_perms.push('tasks')
+  if (!access.can('schedule', 'view')) missing_perms.push('schedule')
+  if (!access.can('logs', 'view'))     missing_perms.push('logs')
 
   const now = new Date()
   const today = now.toISOString().slice(0, 10)
@@ -39,7 +26,7 @@ export async function GET() {
 
   const [pastDueRes, dueTodayRes, thisWeekRes, activityRes] = await Promise.all([
     // All overdue tasks across all active jobs (not filtered to current user)
-    canView.has('tasks')
+    access.can('tasks', 'view')
       ? admin
           .from('tasks')
           .select('id, job_id, title, priority, due_date, status, jobs!inner(name, status)')
@@ -52,7 +39,7 @@ export async function GET() {
       : Promise.resolve({ data: null, error: null }),
 
     // All tasks due today across all active jobs
-    canView.has('tasks')
+    access.can('tasks', 'view')
       ? admin
           .from('tasks')
           .select('id, job_id, title, priority, due_date, status, jobs!inner(name, status)')
@@ -65,7 +52,7 @@ export async function GET() {
       : Promise.resolve({ data: null, error: null }),
 
     // All schedule items this week across all active jobs
-    canView.has('schedule')
+    access.can('schedule', 'view')
       ? admin
           .from('schedule_items')
           .select('id, job_id, title, start_date, end_date, status, jobs!inner(name, status)')
@@ -79,7 +66,7 @@ export async function GET() {
       : Promise.resolve({ data: null, error: null }),
 
     // Recent team activity — all users, active jobs only
-    canView.has('logs')
+    access.can('logs', 'view')
       ? admin
           .from('daily_logs')
           .select('id, job_id, bt_log_id, log_date, author_name, work_performed, weather_summary, manpower_count, jobs!inner(name, status)')
@@ -128,7 +115,7 @@ export async function GET() {
   const btLogIds = activityRows.map(r => r.bt_log_id as string | null).filter(Boolean) as string[]
 
   let photosByLog = new Map<string, AgendaLogEntry['photos']>()
-  if (canView.has('logs') && (logIds.length > 0 || btLogIds.length > 0)) {
+  if (access.can('logs', 'view') && (logIds.length > 0 || btLogIds.length > 0)) {
     const photoParts = []
     if (logIds.length > 0) photoParts.push(`log_id.in.(${logIds.join(',')})`)
     if (btLogIds.length > 0) photoParts.push(`bt_log_id.in.(${btLogIds.join(',')})`)

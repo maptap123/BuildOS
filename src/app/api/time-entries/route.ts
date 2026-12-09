@@ -1,12 +1,12 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { laborCost, hidePay } from '@/lib/timeClock'
+import { requireAccess } from '@/lib/access/server'
+import { hideMoney } from '@/lib/access/access'
+import { laborCost } from '@/lib/timeClock'
 
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const jobId = searchParams.get('job_id')
@@ -19,16 +19,8 @@ export async function GET(request: Request) {
   // shift left running overnight is never hidden from the person who owns it.
   const includeOpen = searchParams.get('include_open') === 'true'
 
-  const admin = createAdminClient()
-
-  // Admins see all; field crew see only their own
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  const isAdmin = !!perm?.can_manage
+  // Office sees all; field crew see only their own
+  const isAdmin = access.isOffice
 
   let query = admin
     .from('time_entries')
@@ -47,13 +39,13 @@ export async function GET(request: Request) {
   const { data, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const rows = data ?? []
-  return NextResponse.json(isAdmin ? rows : rows.map(hidePay))
+  return NextResponse.json(hideMoney(access, 'shift', rows))
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
   const body = await request.json()
   const {
@@ -78,16 +70,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'job_id and clock_in are required' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
-
-  // Determine admin status
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  const isAdmin = !!perm?.can_manage
+  const isAdmin = access.isOffice
 
   // Resolve target user — non-admins can only clock in for themselves
   const entryUserId = targetUserId ?? user.id
@@ -178,5 +161,5 @@ export async function POST(request: Request) {
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(isAdmin ? data : hidePay(data), { status: 201 })
+  return NextResponse.json(hideMoney(access, 'shift', data), { status: 201 })
 }

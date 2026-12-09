@@ -164,8 +164,8 @@ function JobsDashboardContent() {
 
   const agenda = useAgenda()
   const { jobs: activeJobs, loading: jobsLoading } = useJobs({ statuses: ['active'] })
-  const { can, isAdmin } = usePermissions()
-  const canCreate = can('jobs', 'create') || isAdmin()
+  const { can, allows } = usePermissions()
+  const canCreate = allows('jobs', 'create')
   const canOpenTrash = can('jobs', 'delete')
   const selectJobFor = searchParams.get('selectJob')
   const selectJobLabel = selectJobFor ? SELECT_JOB_LABELS[selectJobFor] : null

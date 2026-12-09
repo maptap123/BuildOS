@@ -1,21 +1,14 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
 
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
+  const auth = await requireAccess('leads', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canView = await hasModulePermOrAdmin(createAdminClient(), user.id, 'leads', 'can_view')
-  if (!canView) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const [{ data: lead, error: leadErr }, { data: activities }] = await Promise.all([
     admin.from('leads').select('*').eq('id', id).single(),
     admin
@@ -43,13 +36,9 @@ const STATUS_LABELS: Record<string, string> = {
 
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canEdit = await hasModulePermOrAdmin(createAdminClient(), user.id, 'leads', 'can_edit')
-  if (!canEdit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('leads', 'edit')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
 
@@ -73,7 +62,6 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data: before } = await admin.from('leads').select('status').eq('id', id).single()
   if (!before) return NextResponse.json({ error: 'Lead not found' }, { status: 404 })
 
@@ -109,15 +97,9 @@ const LEAD_HAS_JOB =
 
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canDelete = await hasModulePermOrAdmin(createAdminClient(), user.id, 'leads', 'can_delete')
-  if (!canDelete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess('leads', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   // A lead with a job shares its estimates and proposal pages with that job, so it
   // can't be deleted (the DB enforces this too: leads_block_delete_with_job).

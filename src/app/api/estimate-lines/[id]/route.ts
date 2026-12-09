@@ -1,5 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { BREAKDOWN_FIELDS, reconcileLineUpdate, touchesPricing } from '@/lib/estimates/costBreakdown'
 import { rememberAllowance } from '@/lib/estimates/allowances'
@@ -9,17 +8,9 @@ type Params = { params: Promise<{ id: string }> }
 // PATCH /api/estimate-lines/[id]
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const allowed = ['description', 'phase', 'cost_code', 'uom', 'quantity', 'unit_cost', 'markup_pct', 'sort_order', 'notes', 'allowance', 'client_visible', 'internal_note', ...BREAKDOWN_FIELDS]
@@ -30,8 +21,6 @@ export async function PATCH(request: Request, { params }: Params) {
       updates[k] = numericFields.includes(k) ? Number(body[k]) : body[k]
     }
   }
-
-  const admin = createAdminClient()
 
   // A partial update can set labor without mentioning material, so the stored buckets
   // are needed to recompute unit_cost from the whole line rather than half of it.
@@ -82,19 +71,10 @@ export async function PATCH(request: Request, { params }: Params) {
 // DELETE /api/estimate-lines/[id]
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess('budget', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const { error } = await admin.from('estimate_lines').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ success: true })

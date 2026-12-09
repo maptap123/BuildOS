@@ -1,6 +1,5 @@
-﻿import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { NextResponse } from 'next/server'
+﻿import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 /**
  * GET /api/schedule/export?job_id=xxx
@@ -8,25 +7,14 @@ import { NextResponse } from 'next/server'
  * Compatible with Outlook, Google Calendar, Apple Calendar.
  */
 export async function GET(request: Request) {
-  const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const jobId = searchParams.get('job_id')
 
   if (!jobId) return NextResponse.json({ error: 'job_id required' }, { status: 400 })
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'schedule')
-    .single()
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess('schedule', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data: job } = await admin
     .from('jobs')

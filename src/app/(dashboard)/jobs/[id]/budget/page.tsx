@@ -1,6 +1,5 @@
 import { redirect, notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { BudgetClient } from '@/components/budget'
 import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
@@ -13,21 +12,11 @@ export default async function JobBudgetPage({
 }) {
   const { id } = await params
   const { tab } = await searchParams
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_view, can_create, can_edit, can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!perm?.can_view) {
+  if (!access.can('budget', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view budget data.
@@ -77,9 +66,9 @@ export default async function JobBudgetPage({
       initialChangeOrders={changeOrders ?? []}
       qbBilling={billing ?? []}
       permissions={{
-        can_create: perm.can_create,
-        can_edit: perm.can_edit,
-        can_delete: perm.can_delete,
+        can_create: access.can('budget', 'create'),
+        can_edit: access.can('budget', 'edit'),
+        can_delete: access.can('budget', 'delete'),
       }}
       currentUserId={user.id}
       initialTab={tab}

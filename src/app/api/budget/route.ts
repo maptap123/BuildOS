@@ -1,5 +1,5 @@
+import { requireAccess } from '@/lib/access/server'
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
@@ -7,17 +7,8 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const jobId = searchParams.get('job_id')
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'view')
+  if ('error' in auth) return auth.error
 
   let query = supabase.from('budget_lines').select('*').order('cost_code')
   if (jobId) query = query.eq('job_id', jobId)
@@ -28,17 +19,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const { job_id, cost_code, category, description, status = 'draft', original_budget = 0, notes } = body
@@ -46,7 +29,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('budget_lines')
     .insert({

@@ -1,6 +1,5 @@
 import { redirect, notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { ProfitabilityClient } from '@/components/profitability'
 import { CHANGE_ORDER_LIST_COLUMNS } from '@/lib/changeOrders/columns'
 
@@ -10,19 +9,11 @@ export default async function JobProfitabilityPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const [{ data: profitPerm }, { data: budgetPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'profitability').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'budget').single(),
-  ])
-
-  if (!profitPerm?.can_view && !budgetPerm?.can_view) {
+  if (!access.can('profitability', 'view') && !access.can('budget', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view profitability data.

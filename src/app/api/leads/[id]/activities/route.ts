@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
@@ -10,15 +8,9 @@ const LOGGABLE_KINDS = ['note', 'call', 'text', 'email', 'meeting']
 
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canView = await hasModulePermOrAdmin(createAdminClient(), user.id, 'leads', 'can_view')
-  if (!canView) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess('leads', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
   const { data, error } = await admin
     .from('lead_activities')
     .select('*')
@@ -31,13 +23,9 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canCreate = await hasModulePermOrAdmin(createAdminClient(), user.id, 'leads', 'can_create')
-  if (!canCreate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('leads', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const { note } = body
@@ -46,7 +34,6 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ error: 'Missing required field: note' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('lead_activities')
     .insert({ lead_id: id, kind, note: note.trim(), created_by: user.id })
@@ -59,15 +46,13 @@ export async function POST(request: Request, { params }: Params) {
 
 export async function DELETE(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
   const activityId = new URL(request.url).searchParams.get('activityId')
   if (!activityId) return NextResponse.json({ error: 'Missing activityId' }, { status: 400 })
 
-  const admin = createAdminClient()
   const { data: act } = await admin
     .from('lead_activities')
     .select('created_by, email_message_id')
@@ -78,8 +63,7 @@ export async function DELETE(request: Request, { params }: Params) {
 
   // Your own entries are yours to remove; anyone else's needs lead delete rights.
   if (act.created_by !== user.id) {
-    const canDelete = await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_delete')
-    if (!canDelete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    if (!access.can('leads', 'delete')) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
   // A synced Outlook email would come straight back on the next sync — remember it's unwanted.

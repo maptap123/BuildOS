@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import type { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { getQuickBooksCustomer, qbQuery, searchQuickBooksCustomers, type QBCustomerResult } from '@/lib/integrations/quickbooks/readOnlyClient'
 import { isQuickBooksApprover } from '@/lib/quickbooks/approvers'
 import { proposeQuickBooksChange } from '@/lib/quickbooks/changeRequests'
@@ -23,7 +23,6 @@ async function activeJobsForParent(parentId: string): Promise<QBCustomerResult[]
     if (start >= 9001) throw new Error('Job search exceeded its safe result limit.')
   }
 }
-
 
 type ApprovedResult = { qbId: string } | { error: string; status: number }
 
@@ -52,14 +51,12 @@ async function writeApproved(admin: ReturnType<typeof createAdminClient>, userId
 const isTopLevel = (c: QBCustomerResult | null) => !!c && c.Active && !c.Job && !c.IsProject && !c.ParentRef
 
 async function requireAdmin(id: string) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return { response: auth.error }
+  const { user, access, db: admin } = auth
   const { data: officeUser } = await admin.from('users').select('is_active, full_name').eq('id', user.id).single()
   if (!officeUser?.is_active) return { response: NextResponse.json({ error: 'Active office administrator access required.' }, { status: 403 }) }
-  const { data: perm } = await admin.from('user_permissions').select('can_manage').eq('user_id', user.id).eq('module', 'admin').single()
-  if (!perm?.can_manage) return { response: NextResponse.json({ error: 'Office administrator access required.' }, { status: 403 }) }
+  if (!access.isOffice) return { response: NextResponse.json({ error: 'Office administrator access required.' }, { status: 403 }) }
   const { data: job, error } = await admin.from('jobs').select('id, name, client_name, qb_link_version, qb_customer_id, qb_parent_customer_id').eq('id', id).single()
   if (error || !job) return { response: NextResponse.json({ error: 'Job not found or project setup migration is not installed.' }, { status: 404 }) }
   return { user, admin, job, userName: officeUser.full_name as string | null }

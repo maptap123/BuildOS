@@ -1,7 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { sharePointFileResponse } from '@/lib/integrations/microsoft/fileResponse'
 import {
   isItemInsideRoot,
@@ -19,14 +17,9 @@ export async function GET(
   const { id, fileId } = await params
   if (!/^[A-Za-z0-9_\-=.$!]+$/.test(fileId)) return NextResponse.json({ error: 'Invalid file' }, { status: 400 })
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_view'))) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('leads', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data: lead } = await admin.from('leads')
     .select('sharepoint_folder_url, sharepoint_drive_item_id').eq('id', id).single()

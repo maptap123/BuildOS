@@ -1,8 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Calendar, Users, Plus, FileText, CheckSquare, CalendarDays, DollarSign, AlertCircle, TrendingUp, Tag } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import type { Job, DailyLog, Task, ScheduleItem, Contact } from '@/types'
 import { CloseoutPanel } from '@/components/jobs/CloseoutPanel'
 import { JobContactsPanel } from '@/components/jobs/JobContactsPanel'
@@ -55,21 +54,11 @@ export default async function JobDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const { data: jobPerm } = await admin
-    .from('user_permissions')
-    .select('can_view, can_edit, can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!jobPerm?.can_view) {
+  if (!access.can('jobs', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view this job.
@@ -86,38 +75,22 @@ export default async function JobDetailPage({
   if (!data) notFound()
   const job = data as unknown as JobDetail
 
-  const [
-    { data: budgetPerm },
-    { data: tasksPerm },
-    { data: logsPerm },
-    { data: schedulePerm },
-  ] = await Promise.all([
-    admin.from('user_permissions').select('can_view, can_create').eq('user_id', user.id).eq('module', 'budget').single(),
-    admin.from('user_permissions').select('can_view, can_create').eq('user_id', user.id).eq('module', 'tasks').single(),
-    admin.from('user_permissions').select('can_view, can_create').eq('user_id', user.id).eq('module', 'logs').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'schedule').single(),
-  ])
-
-  const [{ data: leadsPerm }, { data: estimatesPerm }, { data: sourceLead }] = await Promise.all([
-    admin.from('user_permissions').select('can_view, can_edit').eq('user_id', user.id).eq('module', 'leads').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'estimates').maybeSingle(),
-    job.lead_id
-      ? Promise.resolve({ data: { id: job.lead_id } })
-      : admin.from('leads').select('id').eq('converted_job_id', id).limit(1).maybeSingle(),
-  ])
+  const { data: sourceLead } = job.lead_id
+    ? { data: { id: job.lead_id } }
+    : await admin.from('leads').select('id').eq('converted_job_id', id).limit(1).maybeSingle()
   // The lead this job came from. Its estimates and proposal pages are the job's too —
   // the same rows, so a change or delete on either page shows on both.
   const linkedLeadId = (sourceLead?.id as string | undefined) ?? null
-  const proposalLeadId = leadsPerm?.can_view ? linkedLeadId : null
+  const proposalLeadId = access.can('leads', 'view') ? linkedLeadId : null
   // Same gate as the Estimates tab. Crew have neither, so they never see estimates or money.
-  const canSeeEstimates = Boolean(estimatesPerm?.can_view || budgetPerm?.can_view)
+  const canSeeEstimates = access.can('estimates', 'view') || access.can('budget', 'view')
 
-  const canSeeBudget     = budgetPerm?.can_view    ?? false
-  const canSeeSchedule   = schedulePerm?.can_view  ?? false
-  const canSeeTasks      = tasksPerm?.can_view     ?? false
-  const canSeeLogs       = logsPerm?.can_view      ?? false
-  const canCreateTask    = tasksPerm?.can_create   ?? false
-  const canCreateLog     = logsPerm?.can_create    ?? false
+  const canSeeBudget     = access.can('budget', 'view')
+  const canSeeSchedule   = access.can('schedule', 'view')
+  const canSeeTasks      = access.can('tasks', 'view')
+  const canSeeLogs       = access.can('logs', 'view')
+  const canCreateTask    = access.can('tasks', 'create')
+  const canCreateLog     = access.can('logs', 'create')
 
   // Parallel data fetch for dashboard cards — only what user has permission to see
   const [logsResult, tasksResult, scheduleResult, budgetResult, contactsResult, estimatesResult] = await Promise.all([
@@ -335,7 +308,7 @@ export default async function JobDetailPage({
       <JobContactsPanel
         jobId={id}
         initialContacts={jobContacts}
-        canCreate={jobPerm?.can_create ?? false}
+        canCreate={access.can('jobs', 'create')}
       />
 
       {/* Card 5 — This Week's Schedule */}
@@ -405,7 +378,7 @@ export default async function JobDetailPage({
               warranty_end_date: job.warranty_end_date ?? null,
               closeout_checklist: job.closeout_checklist ?? {},
             }}
-            canEdit={jobPerm?.can_edit ?? false}
+            canEdit={access.can('jobs', 'edit')}
           />
         </div>
       )}
@@ -425,13 +398,13 @@ export default async function JobDetailPage({
       {/* Customer Page: the same one as on the lead; Updates are posted from here once work starts. */}
       {proposalLeadId && (
         <div className="md:col-span-2">
-          <CustomerPagePanel leadId={proposalLeadId} canEdit={leadsPerm?.can_edit ?? false} />
+          <CustomerPagePanel leadId={proposalLeadId} canEdit={access.can('leads', 'edit')} />
         </div>
       )}
 
       {proposalLeadId && (
         <div className="md:col-span-2">
-          <ProposalPagesCard leadId={proposalLeadId} canEdit={leadsPerm?.can_edit ?? false} />
+          <ProposalPagesCard leadId={proposalLeadId} canEdit={access.can('leads', 'edit')} />
         </div>
       )}
 

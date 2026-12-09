@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { ShiftsClient } from '@/components/time-clock/ShiftsClient'
 
 // ─── Date range helpers ────────────────────────────────────────────────────────
@@ -25,21 +24,12 @@ export default async function ShiftsPage({
 }: {
   searchParams: Promise<{ range?: string }>
 }) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
   // Only admins/managers can access shift management
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!perm?.can_manage) {
+  if (!access.isOffice) {
     return (
       <div className="max-w-lg mx-auto mt-12">
         <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-5 py-4">

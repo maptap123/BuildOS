@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireSelectionsPerm, canSeeSelectionCost, hideChoiceCost } from '@/lib/selections/auth'
+import { requireSelectionsPerm } from '@/lib/selections/auth'
+import { hideMoney } from '@/lib/access/access'
 import { applyChoicePick } from '@/lib/selections/choices'
 import { reconcileAllowanceOverage } from '@/lib/selections/overage'
 
@@ -13,8 +14,8 @@ export async function PATCH(request: Request, { params }: Params) {
   const { choiceId } = await params
   const auth = await requireSelectionsPerm('can_edit')
   if (auth instanceof NextResponse) return auth
-  const { admin, user } = auth
-  const canSeeCost = await canSeeSelectionCost(admin, user.id)
+  const { admin, user, access } = auth
+  const canSeeCost = access.seesMoney
 
   const { data: current } = await admin
     .from('selection_choices')
@@ -59,7 +60,7 @@ export async function PATCH(request: Request, { params }: Params) {
   }
 
   const { data: choice } = await admin.from('selection_choices').select('*').eq('id', choiceId).single()
-  return NextResponse.json({ choice: canSeeCost ? choice : hideChoiceCost(choice), overage })
+  return NextResponse.json({ choice: hideMoney(access, 'selection', choice), overage })
 }
 
 /** DELETE — removes a choice; if it was the picked one, the selection goes back to pending. */

@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 export async function PATCH(
@@ -7,18 +6,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const allowed = [
@@ -36,7 +26,6 @@ export async function PATCH(
     updates.approved_date = updates.approved_date ?? new Date().toISOString().split('T')[0]
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('change_orders')
     .update(updates)
@@ -53,20 +42,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess('budget', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data: existing, error: fetchErr } = await admin
     .from('change_orders')

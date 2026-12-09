@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { convertAcceptedProposalToJob } from '@/lib/proposals/conversion'
 import { carryLeadFolderToJob } from '@/lib/leads/carryFolderToJob'
 import { NextResponse } from 'next/server'
@@ -9,12 +8,10 @@ type Params = { params: Promise<{ id: string }> }
 /** Conversion saves/reuses one job before the office project-setup step. QBO failure cannot recreate it. */
 export async function POST(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
-  const { data: perm } = await admin.from('user_permissions').select('can_create').eq('user_id', user.id).eq('module', 'jobs').single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'You do not have permission to create jobs.' }, { status: 403 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
+  if (!access.can('jobs', 'create')) return NextResponse.json({ error: 'You do not have permission to create jobs.' }, { status: 403 })
   const body = await request.json().catch(() => ({}))
   const estimateId = typeof body.estimate_id === 'string' ? body.estimate_id : null
   if (estimateId) {

@@ -1,19 +1,14 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canEdit = await hasModulePermOrAdmin(createAdminClient(), user.id, 'vendors', 'can_edit')
-  if (!canEdit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('vendors', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await request.json()
   const updates: Record<string, unknown> = {}
@@ -28,7 +23,6 @@ export async function PATCH(
   if ('insurance_expiry' in body) updates.insurance_expiry = body.insurance_expiry || null
   if ('is_active' in body) updates.is_active = body.is_active
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('vendors')
     .update(updates)
@@ -45,14 +39,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess('vendors', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const canDelete = await hasModulePermOrAdmin(createAdminClient(), user.id, 'vendors', 'can_delete')
-  if (!canDelete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('vendors')
     .update({ is_active: false })

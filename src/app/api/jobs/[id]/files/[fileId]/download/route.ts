@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { sharePointFileResponse } from '@/lib/integrations/microsoft/fileResponse'
 
 export async function GET(
@@ -15,20 +14,11 @@ export async function GET(
     return NextResponse.json({ error: 'driveId query param is required' }, { status: 400 })
   }
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess('jobs', 'view')
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const [{ data: jobPerm }, { data: adminPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'jobs').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'admin').single(),
-  ])
-
-  if (!jobPerm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const isAdmin = !!(adminPerm?.can_view)
+  const isAdmin = access.can('admin', 'view')
 
   // Non-admins may only download files explicitly shared with all users
   if (!isAdmin) {

@@ -1,18 +1,14 @@
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 export async function GET(request: Request) {
-  const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const vendorType = searchParams.get('vendor_type')
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canView = await hasModulePermOrAdmin(createAdminClient(), user.id, 'vendors', 'can_view')
-  if (!canView) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('vendors', 'view')
+  if ('error' in auth) return auth.error
+  const supabase = await createClient()
 
   let query = supabase
     .from('vendors')
@@ -30,12 +26,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canCreate = await hasModulePermOrAdmin(createAdminClient(), user.id, 'vendors', 'can_create')
-  if (!canCreate) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('vendors', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const {
@@ -58,7 +51,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Missing required field: name' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('vendors')
     .insert({

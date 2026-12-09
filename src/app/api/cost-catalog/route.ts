@@ -1,27 +1,16 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const q        = searchParams.get('q')?.trim()
   const division = searchParams.get('division')?.trim()
   const phase    = searchParams.get('phase')?.trim()
   const limit    = Math.min(parseInt(searchParams.get('limit') ?? '50', 10), 200)
-
-  const admin = createAdminClient()
 
   // The filter dropdown's options. The DISTINCT runs in the database because PostgREST
   // caps any response at 1000 rows and the catalog is bigger than that — deriving the

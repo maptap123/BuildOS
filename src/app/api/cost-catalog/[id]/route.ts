@@ -1,5 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { splitOrDefault, toCost, unitCostFrom } from '@/lib/estimates/costBreakdown'
 
@@ -18,17 +17,9 @@ type Params = { params: Promise<{ id: string }> }
  */
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await request.json()
 
@@ -48,7 +39,6 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: 'Costs must be zero or a positive number' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('cost_catalog')
     .update({

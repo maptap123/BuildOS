@@ -1,26 +1,16 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 // GET /api/estimates?lead_id=<uuid>
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const leadId = searchParams.get('lead_id')
   if (!leadId) return NextResponse.json({ error: 'lead_id required' }, { status: 400 })
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('estimates')
     .select('*')
@@ -33,23 +23,13 @@ export async function GET(request: Request) {
 
 // POST /api/estimates  — create a new estimate for a lead
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const { lead_id, title, job_name, markup_pct = 0, notes } = body
   if (!lead_id) return NextResponse.json({ error: 'lead_id required' }, { status: 400 })
-
-  const admin = createAdminClient()
 
   // Determine next version number for this lead
   const { count } = await admin

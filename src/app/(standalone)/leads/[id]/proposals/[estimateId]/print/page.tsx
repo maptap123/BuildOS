@@ -1,7 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { Fragment } from 'react'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { currentAccess } from '@/lib/access/server'
 import type { Estimate, EstimateLine, Lead } from '@/types'
 import {
   resolveProposalDisplay,
@@ -202,22 +201,18 @@ export default async function PrintProposalPage({
   const { id, estimateId } = await params
   const { view } = await searchParams
   const isInternalView = view === 'internal'
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const [{ data: perm }, { data: lead }, { data: estimate }, { data: lines }] = await Promise.all([
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'budget').single(),
+  const [{ data: lead }, { data: estimate }, { data: lines }] = await Promise.all([
     admin.from('leads').select('*').eq('id', id).single(),
     admin.from('estimates').select('*').eq('id', estimateId).eq('lead_id', id).single(),
     admin.from('estimate_lines').select('*').eq('estimate_id', estimateId).eq('lead_id', id)
       .order('sort_order').order('created_at'),
   ])
 
-  if (!perm?.can_view) {
+  if (!access.can('budget', 'view')) {
     return (
       <>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />

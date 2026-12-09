@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { officeUser, pageById } from '@/lib/customerPages/auth'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import {
   ActionError, actionNeedsContractPerm, applyAction, loadCustomerPage, officeState, parseAction,
 } from '@/lib/customerPages/server'
@@ -21,7 +20,7 @@ export async function POST(request: Request, { params }: Params) {
   if (!action) return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
 
   const loaded = await loadCustomerPage(g.admin, page)
-  if (actionNeedsContractPerm(loaded, action) && !(await hasModulePermOrAdmin(g.admin, g.user.id, 'budget', 'can_edit'))) {
+  if (actionNeedsContractPerm(loaded, action) && !g.access.can('budget', 'edit')) {
     return NextResponse.json({ error: 'Only people who can edit estimates can change the contract.' }, { status: 403 })
   }
   try {

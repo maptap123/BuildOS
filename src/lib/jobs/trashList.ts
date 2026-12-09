@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { loadAccess } from '@/lib/access/server'
 import { purgeDate, trashDaysLeft } from './trash'
 
 export interface TrashedJob {
@@ -13,15 +14,9 @@ export interface TrashedJob {
   days_left: number
 }
 
-/** True when the user may see and act on the job trash (jobs.can_delete). */
+/** True when the user may see and act on the job trash (jobs delete). */
 export async function canManageJobTrash(admin: SupabaseClient, userId: string): Promise<boolean> {
-  const { data } = await admin
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', userId)
-    .eq('module', 'jobs')
-    .maybeSingle()
-  return !!data?.can_delete
+  return (await loadAccess(admin, userId)).can('jobs', 'delete')
 }
 
 /** Every job in the trash, most recently deleted first. */

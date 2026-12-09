@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 function categoryForLine(phase: string | null, costCode: string | null): string {
@@ -9,17 +8,9 @@ function categoryForLine(phase: string | null, costCode: string | null): string 
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const force = searchParams.get('force') === 'true'
@@ -29,8 +20,6 @@ export async function POST(request: Request) {
   if (!job_id || !estimate_id) {
     return NextResponse.json({ error: 'job_id and estimate_id are required' }, { status: 400 })
   }
-
-  const admin = createAdminClient()
 
   // Verify job exists
   const { data: job, error: jobErr } = await admin

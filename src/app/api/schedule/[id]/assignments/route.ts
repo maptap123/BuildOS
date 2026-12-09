@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import type { createAdminClient } from '@/lib/supabase/admin'
 import { isTwilioConfigured, normalizePhone } from '@/lib/twilio/client'
 import {
   buildInviteMessage,
@@ -9,6 +7,7 @@ import {
   type AssigneeType,
 } from '@/lib/schedule/assignments'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 type Params = { params: Promise<{ id: string }> }
 
@@ -22,14 +21,9 @@ interface AssigneeInput {
 /** GET /api/schedule/[id]/assignments — who is on this phase and where each reply stands. */
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  if (!await hasModulePermOrAdmin(admin, user.id, 'schedule', 'can_view')) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('schedule', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data: assignments, error } = await admin
     .from('schedule_assignments')
@@ -73,14 +67,9 @@ export async function GET(_request: Request, { params }: Params) {
  */
 export async function POST(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  if (!await hasModulePermOrAdmin(admin, user.id, 'schedule', 'can_edit')) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('schedule', 'edit')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json().catch(() => ({})) as {
     assignees?: AssigneeInput[]

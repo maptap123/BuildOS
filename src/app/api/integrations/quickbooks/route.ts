@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 /**
@@ -10,19 +9,9 @@ import { NextResponse } from 'next/server'
  */
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  const { data: adminPerm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!adminPerm?.can_manage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('admin', 'manage')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data } = await admin
     .from('integration_settings')

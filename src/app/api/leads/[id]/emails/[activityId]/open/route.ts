@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { currentAccess } from '@/lib/access/server'
 import { findMessage, isTeamMailbox, type FullMessage } from '@/lib/leads/emailSync'
 import { NextResponse } from 'next/server'
 
@@ -14,14 +12,11 @@ type Params = { params: Promise<{ id: string; activityId: string }> }
  */
 export async function GET(request: Request, { params }: Params) {
   const { id, activityId } = await params
-  const supabase = await createClient()
+  const signed = await currentAccess()
+  if (!signed) return NextResponse.redirect(new URL('/login', request.url))
+  const { user, access, db: admin } = signed
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.redirect(new URL('/login', request.url))
-
-  const admin = createAdminClient()
-  const canView = await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_view')
-  if (!canView) return page('Not allowed', '', '<main>You don’t have permission to view leads.</main>', 403)
+  if (!access.can('leads', 'view')) return page('Not allowed', '', '<main>You don’t have permission to view leads.</main>', 403)
 
   const { data: act } = await admin
     .from('lead_activities')

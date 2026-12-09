@@ -1,5 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 /**
@@ -15,22 +14,9 @@ import { NextResponse } from 'next/server'
 type PermColumn = 'can_view' | 'can_create'
 
 async function guard(column: PermColumn) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-
-  const admin = createAdminClient()
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select(column)
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!(perm as Record<string, boolean> | null)?.[column]) {
-    return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  }
-  return { user, admin }
+  const auth = await requireAccess('budget', column === 'can_view' ? 'view' : 'create')
+  if ('error' in auth) return { error: auth.error }
+  return { user: auth.user, admin: auth.db }
 }
 
 // GET /api/estimate-lines/proposals?estimate_id=<uuid>  — pending, newest batch first

@@ -1,16 +1,14 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { isQuickBooksApprover } from '@/lib/quickbooks/approvers'
+import { requireAccess } from '@/lib/access/server'
 
 export const dynamic = 'force-dynamic'
 
 /** Pending changes (plus the 30 most recent decided ones) for the approvers' screen. */
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
   if (!await isQuickBooksApprover(admin, user.id)) return NextResponse.json({ error: 'Only QuickBooks approvers can see this.' }, { status: 403 })
 
   // Anything that sat unapproved past its expiry is closed out here so it can never be approved late.

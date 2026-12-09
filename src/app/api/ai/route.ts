@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { summarizeDailyLog } from '@/lib/ai/summarize'
 
@@ -12,12 +10,10 @@ import { summarizeDailyLog } from '@/lib/ai/summarize'
  * which reaches JDC's historical pricing with its own tools on /api/agent.
  */
 export async function POST(request: Request) {
-  const supabase = await createClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const canUseAi = await hasModulePermOrAdmin(createAdminClient(), user.id, 'ai', 'can_view')
+  const canUseAi = auth.access.can('ai', 'view')
   if (!canUseAi) return NextResponse.json({ error: 'AI module access not granted' }, { status: 403 })
 
   const body = await request.json()

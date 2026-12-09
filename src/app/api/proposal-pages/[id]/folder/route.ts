@@ -1,7 +1,5 @@
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import { resolveFolderByUrl } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
 import { browseFolders, searchFolders, toFolder, PickerInputError } from '@/lib/integrations/microsoft/folderPicker'
 
@@ -18,17 +16,16 @@ type Params = { params: Promise<{ id: string }> }
  */
 export async function GET(req: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   const search = new URL(req.url).searchParams
   const browse = search.get('browse')
   const q = search.get('search')?.trim() ?? ''
 
   if (browse || q) {
-    if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_edit'))) {
+    if (!access.can('leads', 'edit')) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
     try {
@@ -57,7 +54,7 @@ export async function GET(req: Request, { params }: Params) {
     }
   }
 
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_view'))) {
+  if (!access.can('leads', 'view')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
   const { data: page } = await admin.from('proposal_pages')
@@ -70,13 +67,9 @@ export async function GET(req: Request, { params }: Params) {
 
 export async function POST(req: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_edit'))) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('leads', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   let body: { action?: string; url?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) }

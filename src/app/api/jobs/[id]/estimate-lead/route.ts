@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 type Params = { params: Promise<{ id: string }> }
@@ -21,21 +20,11 @@ type Params = { params: Promise<{ id: string }> }
  */
 export async function POST(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!perm?.can_create) {
+  if (!access.can('budget', 'create')) {
     return NextResponse.json(
       { error: 'You do not have permission to create estimates.' },
       { status: 403 },

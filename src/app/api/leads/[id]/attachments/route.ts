@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 // Lead attachments live in the private `lead-files` bucket. Uploads go browser →
@@ -12,21 +10,16 @@ type Params = { params: Promise<{ id: string }> }
 const BUCKET = 'lead-files'
 const MAX_BYTES = 50 * 1024 * 1024
 
-async function authorize(action: 'can_view' | 'can_edit') {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', action))) {
-    return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  }
-  return { user, admin }
+async function authorize(action: 'view' | 'edit') {
+  const auth = await requireAccess('leads', action)
+  if ('error' in auth) return auth
+  return { user: auth.user, admin: auth.db }
 }
 
 export async function GET(_request: Request, { params }: Params) {
   const { id } = await params
-  const auth = await authorize('can_view')
-  if (auth.error) return auth.error
+  const auth = await authorize('view')
+  if ('error' in auth) return auth.error
   const { admin } = auth
 
   const { data: rows, error } = await admin
@@ -47,8 +40,8 @@ export async function GET(_request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { id } = await params
-  const auth = await authorize('can_edit')
-  if (auth.error) return auth.error
+  const auth = await authorize('edit')
+  if ('error' in auth) return auth.error
   const { user, admin } = auth
 
   const body = await request.json()
@@ -94,8 +87,8 @@ export async function POST(request: Request, { params }: Params) {
 
 export async function DELETE(request: Request, { params }: Params) {
   const { id } = await params
-  const auth = await authorize('can_edit')
-  if (auth.error) return auth.error
+  const auth = await authorize('edit')
+  if ('error' in auth) return auth.error
   const { admin } = auth
 
   const attachmentId = new URL(request.url).searchParams.get('attachmentId')

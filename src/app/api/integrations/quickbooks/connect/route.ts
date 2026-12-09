@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { getAuthUrl } from '@/lib/quickbooks/client'
 import { NextResponse } from 'next/server'
 import { randomBytes } from 'crypto'
@@ -13,17 +12,8 @@ import { randomBytes } from 'crypto'
  * the company's real QuickBooks data.
  */
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: adminPerm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  if (!adminPerm?.can_manage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('admin', 'manage')
+  if ('error' in auth) return auth.error
 
   if (!process.env.QB_CLIENT_ID || !process.env.QB_CLIENT_SECRET || !process.env.QB_REDIRECT_URI) {
     return NextResponse.json(

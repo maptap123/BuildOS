@@ -1,23 +1,14 @@
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 export async function GET(request: Request) {
-  const supabase = await createClient()
   const { searchParams } = new URL(request.url)
   const jobId = searchParams.get('job_id')
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'view')
+  if ('error' in auth) return auth.error
+  const supabase = await createClient()
 
   let query = supabase
     .from('contacts')
@@ -32,17 +23,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const {
@@ -62,7 +45,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'full_name is required' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('contacts')
     .insert({
@@ -86,17 +68,9 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await request.json()
   const { id, ...updates } = body
@@ -115,7 +89,6 @@ export async function PATCH(request: Request) {
   if (updates.notes !== undefined) updates.notes = updates.notes?.trim() || null
   if (updates.job_id !== undefined) updates.job_id = updates.job_id || null
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('contacts')
     .update(updates)
@@ -128,23 +101,14 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 })
 
-  const admin = createAdminClient()
   const { error } = await admin.from('contacts').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ success: true })

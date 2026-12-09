@@ -1,43 +1,19 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
+import { hideMoney } from '@/lib/access/access'
 import { getJobClientContact } from '@/lib/jobClientContact'
 import { TRASH_DAYS } from '@/lib/jobs/trash'
 
 const VALID_STATUSES = ['lead', 'presale', 'active', 'warranty', 'closed', 'archived'] as const
-
-async function getUser() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  return user
-}
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const [{ data: perm }, { data: budgetPerm }] = await Promise.all([
-    admin
-      .from('user_permissions')
-      .select('can_view')
-      .eq('user_id', user.id)
-      .eq('module', 'jobs')
-      .single(),
-    admin
-      .from('user_permissions')
-      .select('can_view')
-      .eq('user_id', user.id)
-      .eq('module', 'budget')
-      .single(),
-  ])
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'view')
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   const { data: job, error } = await admin
     .from('jobs')
@@ -57,15 +33,9 @@ export async function GET(
     })
   }
 
-  // Contract value / cost are budget-gated — strip for callers without budget.can_view,
+  // Contract value / cost are money — hidden from anyone who doesn't see money,
   // matching GET /api/jobs (list). A crew login only has jobs.can_view.
-  if (!budgetPerm?.can_view) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { contract_amount: _ca, estimated_cost: _ec, ...rest } = job
-    return NextResponse.json(rest)
-  }
-
-  return NextResponse.json(job)
+  return NextResponse.json(hideMoney(access, 'job', job))
 }
 
 export async function PATCH(
@@ -73,34 +43,16 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const [{ data: perm }, { data: budgetPerm }] = await Promise.all([
-    admin
-      .from('user_permissions')
-      .select('can_edit')
-      .eq('user_id', user.id)
-      .eq('module', 'jobs')
-      .single(),
-    admin
-      .from('user_permissions')
-      .select('can_edit')
-      .eq('user_id', user.id)
-      .eq('module', 'budget')
-      .single(),
-  ])
-
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'edit')
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   const body = await req.json().catch(() => ({}))
 
   // Whitelist editable fields — contract_amount/estimated_cost additionally require budget.can_edit
   const allowed = [
     'name', 'description', 'status',
-    ...(budgetPerm?.can_edit ? ['contract_amount', 'estimated_cost'] as const : []),
+    ...(access.can('budget', 'edit') ? ['contract_amount', 'estimated_cost'] as const : []),
     'tags',
     'site_address', 'city', 'state', 'postal_code',
     'start_date', 'target_completion_date', 'actual_completion_date',
@@ -135,13 +87,7 @@ export async function PATCH(
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
-  if (!budgetPerm?.can_edit) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { contract_amount: _ca, estimated_cost: _ec, ...rest } = data
-    return NextResponse.json(rest)
-  }
-
-  return NextResponse.json(data)
+  return NextResponse.json(hideMoney(access, 'job', data))
 }
 
 export async function DELETE(
@@ -149,19 +95,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const user = await getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'delete')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   // Deleting a job is deliberate and only done from the job. It goes to the trash:
   // only deleted_at/deleted_by change, so a restore puts everything back. The purge

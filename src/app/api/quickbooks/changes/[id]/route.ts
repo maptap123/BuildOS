@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { isQuickBooksApprover } from '@/lib/quickbooks/approvers'
 import { executeApprovedChange, type ChangeRow } from '@/lib/quickbooks/approvedWrite'
+import { requireAccess } from '@/lib/access/server'
 
 export const maxDuration = 60
 
@@ -11,10 +10,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: 'Bad request id' }, { status: 400 })
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
   if (!await isQuickBooksApprover(admin, user.id)) return NextResponse.json({ error: 'Only QuickBooks approvers can decide this.' }, { status: 403 })
 
   const body = await req.json().catch(() => null) as { decision?: string; note?: string } | null

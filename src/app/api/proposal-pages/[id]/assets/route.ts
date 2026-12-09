@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 // Photos and videos for a proposal page live in the public `proposal-assets` bucket (the
@@ -13,14 +11,9 @@ const BUCKET = 'proposal-assets'
 const MAX_BYTES = 200 * 1024 * 1024
 
 async function authorize() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_edit'))) {
-    return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  }
-  return { admin }
+  const auth = await requireAccess('leads', 'edit')
+  if ('error' in auth) return { error: auth.error }
+  return { admin: auth.db }
 }
 
 export async function POST(request: Request, { params }: Params) {

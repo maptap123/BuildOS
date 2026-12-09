@@ -1,6 +1,8 @@
 import { chatMember } from '@/lib/teamChat/server'
 import { ACTIONS, applyProposal, type ProposalRow } from '@/lib/teamChat/proposals'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { loadAccess } from '@/lib/access/server'
+import type { Action } from '@/lib/access/access'
+import type { PermissionModule } from '@/types'
 import { UUID } from '@/lib/teamChat/types'
 
 export const maxDuration = 30
@@ -25,7 +27,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!proposal) return Response.json({ error: 'Change not found' }, { status: 404 })
 
   const need = ACTIONS[proposal.action]
-  const allowed = await hasModulePermOrAdmin(g.admin, g.userId, need.module, need.flag)
+  const access = await loadAccess(g.admin, g.userId)
+  const allowed = access.can(need.module as PermissionModule, need.flag.slice('can_'.length) as Action)
   // Whoever asked for a change may also withdraw it.
   if (!allowed && !(decision === 'decline' && proposal.requested_by === g.userId)) {
     return Response.json({ error: `You don’t have permission to approve ${need.module} changes` }, { status: 403 })

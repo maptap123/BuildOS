@@ -1,5 +1,5 @@
-import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { syncQuickBooksCosts } from '@/lib/quickbooks/costSync'
 import { syncQuickBooksBilling } from '@/lib/quickbooks/billingSync'
 import { NextResponse } from 'next/server'
@@ -24,17 +24,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
 
   return run()
 }

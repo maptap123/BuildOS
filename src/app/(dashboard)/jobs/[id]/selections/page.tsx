@@ -1,9 +1,6 @@
 import { redirect, notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { currentAccess } from '@/lib/access/server'
 import { loadSelectionsBoard } from '@/lib/selections/board'
-import { canSeeSelectionCost } from '@/lib/selections/auth'
 import { SelectionsClient } from '@/components/selections'
 
 export default async function JobSelectionsPage({
@@ -12,22 +9,17 @@ export default async function JobSelectionsPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
 
   // Selections has its own permission module; Edit also covers delete.
-  const [canView, canCreate, canEdit, canDelete, canSeeCost, { data: job }] = await Promise.all([
-    hasModulePermOrAdmin(admin, user.id, 'selections', 'can_view'),
-    hasModulePermOrAdmin(admin, user.id, 'selections', 'can_create'),
-    hasModulePermOrAdmin(admin, user.id, 'selections', 'can_edit'),
-    hasModulePermOrAdmin(admin, user.id, 'selections', 'can_delete'),
-    canSeeSelectionCost(admin, user.id),
-    admin.from('jobs').select('id').eq('id', id).single(),
-  ])
+  const canView = access.can('selections', 'view')
+  const canCreate = access.can('selections', 'create')
+  const canEdit = access.can('selections', 'edit')
+  const canDelete = access.can('selections', 'delete')
+  const canSeeCost = access.seesMoney
+  const { data: job } = await admin.from('jobs').select('id').eq('id', id).single()
 
   if (!canView) {
     return (

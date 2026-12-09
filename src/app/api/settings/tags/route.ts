@@ -1,23 +1,10 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-
-async function requireAdmin(admin: ReturnType<typeof createAdminClient>, userId: string) {
-  const { data } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', userId)
-    .eq('module', 'admin')
-    .single()
-  return data?.can_manage ?? false
-}
+import { requireAccess } from '@/lib/access/server'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
   const { data: tags } = await admin
     .from('job_tag_options')
     .select('id, name, sort_order')
@@ -28,12 +15,10 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  if (!await requireAdmin(admin, user.id)) {
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
+  if (!access.can('admin', 'manage')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -52,12 +37,10 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  if (!await requireAdmin(admin, user.id)) {
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
+  if (!access.can('admin', 'manage')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 

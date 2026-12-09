@@ -1,7 +1,5 @@
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import {
   fetchSharePointItemContent,
   getDriveItem,
@@ -24,13 +22,9 @@ const MAX_BYTES = 100 * 1024 * 1024
  */
 export async function POST(req: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_edit'))) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('leads', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await req.json().catch(() => ({}))
   const itemId = typeof body.item_id === 'string' ? body.item_id : ''

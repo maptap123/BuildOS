@@ -1,18 +1,17 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
-import { laborCost, hidePay } from '@/lib/timeClock'
+import { requireAccess } from '@/lib/access/server'
+import { hideMoney } from '@/lib/access/access'
+import { laborCost } from '@/lib/timeClock'
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('time_entries')
     .select('*, user:users!user_id(id, full_name, avatar_url, hourly_rate), job:jobs!job_id(id, name)')
@@ -20,16 +19,10 @@ export async function GET(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 404 })
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  const isAdmin = !!perm?.can_manage
+  const isAdmin = access.isOffice
   // Non-admin can only view their own, and never its pay fields
   if (data.user_id !== user.id && !isAdmin) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  return NextResponse.json(isAdmin ? data : hidePay(data))
+  return NextResponse.json(hideMoney(access, 'shift', data))
 }
 
 export async function PATCH(
@@ -37,11 +30,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
   // Fetch the existing entry — include clock_in and break_minutes for server-side hour computation
   const { data: existing } = await admin
@@ -52,14 +43,7 @@ export async function PATCH(
 
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  // Check admin status
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  const isAdmin = !!perm?.can_manage
+  const isAdmin = access.isOffice
 
   // Only owner (if pending) or admin can update
   if (!isAdmin && (existing.user_id !== user.id || existing.approval_status !== 'pending')) {
@@ -137,7 +121,7 @@ export async function PATCH(
     .single()
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-  return NextResponse.json(isAdmin ? data : hidePay(data))
+  return NextResponse.json(hideMoney(access, 'shift', data))
 }
 
 export async function DELETE(
@@ -145,19 +129,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess('admin', 'manage')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  if (!perm?.can_manage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const { error } = await admin.from('time_entries').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return NextResponse.json({ success: true })

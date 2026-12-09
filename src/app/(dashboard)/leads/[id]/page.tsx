@@ -1,6 +1,5 @@
 import { redirect, notFound } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { LeadDetailClient } from '@/components/leads'
 import { leadProposalTotals } from '@/lib/estimates/leadProposalTotals'
 import type { Lead, LeadActivity } from '@/types'
@@ -13,24 +12,13 @@ export default async function LeadDetailPage({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const [{ data: leadPerm }, { data: adminPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_view, can_create, can_edit, can_delete').eq('user_id', user.id).eq('module', 'leads').single(),
-    admin.from('user_permissions').select('can_manage').eq('user_id', user.id).eq('module', 'admin').single(),
-  ])
-
-  // Same rule as the API (hasModulePermOrAdmin): admins can do everything.
+  // Same rule as the API: office can do everything (except delete for office-no-delete).
   // Job create/edit rights do not open a Lead: crew have them and never see Leads or money.
-  const isAdmin = Boolean(adminPerm?.can_manage)
-  const perm = leadPerm
-
-  if (!isAdmin && !leadPerm?.can_view) {
+  if (!access.can('leads', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view leads.
@@ -61,9 +49,9 @@ export default async function LeadDetailPage({
       currentUserId={user.id}
       estimateCount={estimateCount ?? 0}
       permissions={{
-        can_create: isAdmin || (perm?.can_create ?? false),
-        can_edit:   isAdmin || (perm?.can_edit ?? false),
-        can_delete: isAdmin || (perm?.can_delete ?? false),
+        can_create: access.can('leads', 'create'),
+        can_edit:   access.can('leads', 'edit'),
+        can_delete: access.can('leads', 'delete'),
       }}
     />
   )

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { authorizeTemplates } from '@/lib/templates/auth'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { loadAccess } from '@/lib/access/server'
+import type { PermissionModule } from '@/types'
 import { applyJobTemplate } from '@/lib/templates/jobTemplates'
 
 type Params = { params: Promise<{ kind: string; id: string }> }
@@ -26,12 +27,13 @@ export async function POST(request: Request, { params }: Params) {
   }
 
   // Each section needs the matching "create" right, same as adding those rows by hand.
-  const needs: [boolean, string][] = [
+  const needs: [boolean, PermissionModule][] = [
     [sections.schedule, 'schedule'], [sections.tasks, 'tasks'], [sections.selections, 'jobs'],
   ]
+  const access = await loadAccess(admin, userId)
   for (const [wanted, module] of needs) {
     if (!wanted) continue
-    const ok = await hasModulePermOrAdmin(admin, userId, module, module === 'jobs' ? 'can_edit' : 'can_create')
+    const ok = access.can(module, module === 'jobs' ? 'edit' : 'create')
     if (!ok) return NextResponse.json({ error: `Forbidden: no access to add ${module}` }, { status: 403 })
   }
 

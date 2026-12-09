@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSelectionsPerm, canSeeSelectionCost } from '@/lib/selections/auth'
+import { requireSelectionsPerm } from '@/lib/selections/auth'
 import { loadSelectionsBoard } from '@/lib/selections/board'
 
 type Params = { params: Promise<{ id: string }> }
@@ -10,8 +10,7 @@ export async function GET(_request: Request, { params }: Params) {
   const auth = await requireSelectionsPerm('can_view')
   if (auth instanceof NextResponse) return auth
 
-  const includeCost = await canSeeSelectionCost(auth.admin, auth.user.id)
-  const board = await loadSelectionsBoard(auth.admin, id, auth.user.id, { includeCost })
+  const board = await loadSelectionsBoard(auth.admin, id, auth.user.id, { includeCost: auth.access.seesMoney })
   return NextResponse.json(board)
 }
 

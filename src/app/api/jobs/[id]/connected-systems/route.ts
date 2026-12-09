@@ -1,26 +1,14 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('jobs', 'view')
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
   const [{ data: job, error: jobErr }, { data: links }] = await Promise.all([
     admin
@@ -41,7 +29,7 @@ export async function GET(
   if (jobErr || !job) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
   return NextResponse.json({
-    can_manage_quickbooks: (await admin.from('user_permissions').select('can_manage').eq('user_id', user.id).eq('module', 'admin').single()).data?.can_manage === true,
+    can_manage_quickbooks: access.isOffice,
     job: {
       id:                       job.id,
       name:                     job.name,

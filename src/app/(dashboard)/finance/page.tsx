@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { FinanceDashboardClient } from '@/components/finance'
 import type { FinanceJobRow } from '@/components/finance'
 import { SummaryHeader } from '@/components/summary/SummaryKit'
@@ -8,18 +7,11 @@ import { SummaryHeader } from '@/components/summary/SummaryKit'
 export const metadata = { title: 'Finance Overview — BuildOS' }
 
 export default async function FinancePage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const [{ data: financePerm }, { data: budgetPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'finance').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'budget').single(),
-  ])
-
-  if (!financePerm?.can_view && !budgetPerm?.can_view) {
+  if (!access.can('finance', 'view') && !access.can('budget', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view finance data.

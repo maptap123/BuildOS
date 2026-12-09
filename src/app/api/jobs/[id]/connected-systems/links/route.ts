@@ -1,26 +1,16 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const { data: adminPerm } = await admin
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!adminPerm?.can_view) {
+  if (!access.can('admin', 'view')) {
     return NextResponse.json({ error: 'Forbidden — admin permission required' }, { status: 403 })
   }
 

@@ -1,18 +1,11 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { hardDeleteJob } from '@/lib/jobs/trash'
-import { canManageJobTrash } from '@/lib/jobs/trashList'
 
 async function guard() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { res: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as const
-  const admin = createAdminClient()
-  if (!(await canManageJobTrash(admin, user.id))) {
-    return { res: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) } as const
-  }
-  return { user, admin } as const
+  const auth = await requireAccess('jobs', 'delete')
+  if ('error' in auth) return { res: auth.error } as const
+  return { user: auth.user, admin: auth.db } as const
 }
 
 // POST /api/jobs/[id]/trash — restore a job from the trash.

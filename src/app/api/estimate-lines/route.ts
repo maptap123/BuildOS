@@ -1,28 +1,18 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { BREAKDOWN_FIELDS, reconcileLineUpdate, splitOrDefault, toCost, touchesPricing, unitCostFrom } from '@/lib/estimates/costBreakdown'
 import { DEFAULT_MARKUP_PCT } from '@/lib/estimates/aiLines'
 
 // GET /api/estimate-lines?estimate_id=<uuid>
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const estimateId = searchParams.get('estimate_id')
   if (!estimateId) return NextResponse.json({ error: 'estimate_id required' }, { status: 400 })
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('estimate_lines')
     .select('*')
@@ -36,17 +26,9 @@ export async function GET(request: Request) {
 
 // POST /api/estimate-lines  — add a line
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'create')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await request.json()
   const {
@@ -70,7 +52,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'estimate_id, lead_id, description required' }, { status: 400 })
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('estimate_lines')
     .insert({
@@ -99,17 +80,9 @@ export async function POST(request: Request) {
 
 // PATCH /api/estimate-lines?id=<uuid>  — update one line
 export async function PATCH(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')
@@ -125,8 +98,6 @@ export async function PATCH(request: Request) {
         : body[k]
     }
   }
-
-  const admin = createAdminClient()
 
   let merged = updates
   if (touchesPricing(updates)) {
@@ -151,23 +122,14 @@ export async function PATCH(request: Request) {
 
 // DELETE /api/estimate-lines?id=<uuid>
 export async function DELETE(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const id = searchParams.get('id')
   if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 })
 
-  const admin = createAdminClient()
   const { error } = await admin.from('estimate_lines').delete().eq('id', id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   return new NextResponse(null, { status: 204 })

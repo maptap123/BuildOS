@@ -3,7 +3,7 @@ import type {
   AllowanceSummary, Selection, SelectionChangeOrder, SelectionEstimateLine, SelectionsBoard,
 } from '@/types'
 import { syncAllowancesFromEstimate } from './allowances'
-import { hideChoiceCost } from './auth'
+import { hideMoney } from '@/lib/access/access'
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -16,7 +16,7 @@ export async function loadSelectionsBoard(
   jobId: string,
   userId: string,
   // builder_cost is JDC's cost on a choice. Off unless the caller has checked the
-  // viewer may see it (canSeeSelectionCost), so a new caller can't leak it by default.
+  // viewer may see it (access.seesMoney), so a new caller can't leak it by default.
   { includeCost = false }: { includeCost?: boolean } = {},
 ): Promise<SelectionsBoard> {
   const { estimate } = await syncAllowancesFromEstimate(admin, jobId, userId)
@@ -51,7 +51,7 @@ export async function loadSelectionsBoard(
       ...s,
       choices: [...(s.choices ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)),
     }
-    return includeCost ? sorted : hideChoiceCost(sorted)
+    return includeCost ? sorted : hideMoney({ seesMoney: false }, 'selection', sorted)
   })
 
   const spentBy = new Map<string, number>()

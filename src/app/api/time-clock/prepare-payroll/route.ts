@@ -1,9 +1,8 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { askFixer } from '@/lib/hermes/fixerApi'
 import { loadPayroll, parseRange } from '@/lib/payrollServer'
 import { periodLabel } from '@/lib/payroll'
+import { requireAccess } from '@/lib/access/server'
 
 export const runtime = 'nodejs'
 // Fixer is an LLM agent: starting its turn, running the script and replying can take a while.
@@ -14,18 +13,9 @@ const RECIPIENT = 'teresa.applegate@elcorsolutions.com'
 const SCRIPT = '/opt/data/scripts/create_payroll_draft.py'
 
 async function requireAdmin() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-  if (!perm?.can_manage) return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  return { admin }
+  const auth = await requireAccess('admin', 'manage')
+  if ('error' in auth) return { error: auth.error }
+  return { admin: auth.db, error: null }
 }
 
 // GET ?start&end → summary for the confirm popup (no side effects)

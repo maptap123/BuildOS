@@ -1,7 +1,5 @@
 import { notFound, redirect } from 'next/navigation'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { currentAccess } from '@/lib/access/server'
 import { loadSelectionsBoard } from '@/lib/selections/board'
 import ProposalPrintControls from '@/components/estimates/ProposalPrintControls'
 import type { Selection } from '@/types'
@@ -84,12 +82,10 @@ export default async function PrintSelectionsPage({
   const { view } = await searchParams
   const trade = view === 'trade'
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'selections', 'can_view'))) {
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
+  if (!access.can('selections', 'view')) {
     return (
       <>
         <style dangerouslySetInnerHTML={{ __html: CSS }} />

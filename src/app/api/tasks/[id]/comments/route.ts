@@ -1,27 +1,15 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: taskId } = await params
-  const supabase = await createClient()
+  const auth = await requireAccess('tasks', 'view')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'tasks')
-    .single()
-
-  if (!perm?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('task_comments')
     .select('*, author:created_by(full_name, email)')
@@ -37,19 +25,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: taskId } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_create')
-    .eq('user_id', user.id)
-    .eq('module', 'tasks')
-    .single()
-
-  if (!perm?.can_create) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('tasks', 'create')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const { body: commentBody } = await request.json()
   if (!commentBody?.trim()) {
@@ -57,7 +35,6 @@ export async function POST(
   }
 
   // Verify task exists and get job_id
-  const admin = createAdminClient()
   const { data: task } = await admin
     .from('tasks')
     .select('job_id')
@@ -86,16 +63,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: taskId } = await params
-  const supabase = await createClient()
-
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, access, db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const commentId = searchParams.get('comment_id')
   if (!commentId) return NextResponse.json({ error: 'comment_id required' }, { status: 400 })
 
-  const admin = createAdminClient()
 
   // Only allow deleting own comments (or admin)
   const { data: comment } = await admin
@@ -107,14 +82,7 @@ export async function DELETE(
 
   if (!comment) return NextResponse.json({ error: 'Comment not found' }, { status: 404 })
 
-  const { data: adminPerm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (comment.created_by !== user.id && !adminPerm?.can_manage) {
+  if (comment.created_by !== user.id && !access.isOffice) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 

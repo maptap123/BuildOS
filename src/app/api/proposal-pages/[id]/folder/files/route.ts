@@ -1,7 +1,5 @@
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
 import { resolveFolderByUrl } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
 import { listFolderFiles } from '@/lib/proposalPages/folderFiles'
 
@@ -12,13 +10,9 @@ type Params = { params: Promise<{ id: string }> }
 /** What's in the page's linked folder that can be imported, and what's already been imported. */
 export async function GET(_req: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_edit'))) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('leads', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data: page } = await admin.from('proposal_pages')
     .select('sharepoint_folder_url, sharepoint_drive_item_id').eq('id', id).single()

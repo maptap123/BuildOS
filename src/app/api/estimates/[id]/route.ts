@@ -1,5 +1,4 @@
-import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { estimateDeletionBlockedReason, resolveDeletePermission } from '@/lib/estimates/deleteGuard'
 
@@ -8,17 +7,9 @@ type Params = { params: Promise<{ id: string }> }
 // PATCH /api/estimates/[id]  — update estimate header fields
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('budget', 'edit')
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const body = await request.json()
   const allowed = ['title', 'status', 'markup_pct', 'notes', 'scope_text', 'scope_confirmed', 'internal_notes', 'show_line_details', 'show_cost_breakdown', 'proposal_display', 'proposal_header_text', 'proposal_footer_text', 'is_locked', 'locked_at']
@@ -31,7 +22,6 @@ export async function PATCH(request: Request, { params }: Params) {
     updates.locked_by = body.is_locked ? user.id : null
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('estimates')
     .update(updates)
@@ -52,13 +42,12 @@ export async function PATCH(request: Request, { params }: Params) {
 // cannot slip through between the pre-check and the actual delete.
 export async function DELETE(_request: Request, { params }: Params) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   // Resolve permission: estimates module takes precedence, budget is the fallback.
+  // Read directly rather than through Access: whether an estimates row EXISTS matters here.
   // maybeSingle() returns {data:null, error:null} when no row exists (not an error).
   const [estimatesPermResult, budgetPermResult] = await Promise.all([
     admin.from('user_permissions').select('can_view, can_delete').eq('user_id', user.id).eq('module', 'estimates').maybeSingle(),

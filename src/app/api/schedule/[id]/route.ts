@@ -1,23 +1,14 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
 import { NextResponse } from 'next/server'
+import { requireAccess } from '@/lib/access/server'
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'schedule')
-    .single()
-  if (!perm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('schedule', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const body = await request.json()
   const allowed = ['title', 'description', 'status', 'type', 'start_date', 'end_date', 'all_day', 'sort_order', 'assigned_user_id', 'predecessor_id', 'percent_complete', 'trade', 'color', 'cost_code']
@@ -26,7 +17,6 @@ export async function PATCH(
     if (key in body) updates[key] = body[key]
   }
 
-  const admin = createAdminClient()
   const { data, error } = await admin
     .from('schedule_items')
     .update(updates)
@@ -43,19 +33,10 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess('schedule', 'delete')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
-  const { data: perm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'schedule')
-    .single()
-  if (!perm?.can_delete) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-
-  const admin = createAdminClient()
   const { error } = await admin
     .from('schedule_items')
     .delete()

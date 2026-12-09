@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 /**
@@ -13,19 +12,9 @@ import { NextResponse } from 'next/server'
  */
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const admin = createAdminClient()
-  const { data: adminPerm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!adminPerm?.can_manage) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('admin', 'manage')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { data } = await admin
     .from('integration_settings')
@@ -48,23 +37,12 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: schedulePerm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_edit')
-    .eq('user_id', user.id)
-    .eq('module', 'schedule')
-    .single()
-
-  if (!schedulePerm?.can_edit) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  const auth = await requireAccess('schedule', 'edit')
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const { job_id, item_ids } = await request.json()
   if (!job_id) return NextResponse.json({ error: 'job_id required' }, { status: 400 })
-
-  const admin = createAdminClient()
 
   const { data: integration } = await admin
     .from('integration_settings')

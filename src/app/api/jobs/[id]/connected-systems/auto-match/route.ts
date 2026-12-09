@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import {
   scoreQuickBooksCandidate,
   scoreSharePointCandidate,
@@ -21,18 +20,11 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const [{ data: jobPerm }, { data: adminPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_edit').eq('user_id', user.id).eq('module', 'jobs').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'admin').single(),
-  ])
-
-  if (!jobPerm?.can_edit && !adminPerm?.can_view) {
+  if (!access.can('jobs', 'edit') && !access.can('admin', 'view')) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 

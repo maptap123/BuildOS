@@ -1,32 +1,24 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { resolveFolderByUrl } from '@/lib/integrations/microsoft/sharepointReadOnlyClient'
 import { browseFolders, searchFolders, linkFolderToJob as linkFolder, toFolder, PickerInputError } from '@/lib/integrations/microsoft/folderPicker'
 
 export const maxDuration = 30
 
-type Admin = ReturnType<typeof createAdminClient>
-
-async function authorize(admin: Admin) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const [{ data: jobPerm }, { data: adminPerm }] = await Promise.all([
-    admin.from('user_permissions').select('can_edit').eq('user_id', user.id).eq('module', 'jobs').single(),
-    admin.from('user_permissions').select('can_view').eq('user_id', user.id).eq('module', 'admin').single(),
-  ])
-  if (!jobPerm?.can_edit && !adminPerm?.can_view) {
+async function authorize() {
+  const auth = await requireAccess()
+  if ('error' in auth) return auth
+  if (!auth.access.can('jobs', 'edit') && !auth.access.can('admin', 'view')) {
     return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
   }
-  return { user }
+  return auth
 }
 
 /** GET ?browse=root|{driveId}!{itemId} → subfolders; GET ?search=term → matching folders. */
 export async function GET(req: Request) {
-  const admin = createAdminClient()
-  const auth = await authorize(admin)
-  if (auth.error) return auth.error
+  const auth = await authorize()
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   const params = new URL(req.url).searchParams
 
@@ -59,9 +51,9 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const admin = createAdminClient()
-  const auth = await authorize(admin)
-  if (auth.error) return auth.error
+  const auth = await authorize()
+  if ('error' in auth) return auth.error
+  const { db: admin } = auth
 
   let body: { action?: string; url?: string; link_id?: string }
   try { body = await req.json() } catch { return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) }

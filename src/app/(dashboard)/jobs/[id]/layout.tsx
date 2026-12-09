@@ -1,8 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { ChevronLeft, Pencil } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { JobStatusSelect } from '@/components/jobs'
 import { JobContactBar } from '@/components/jobs/JobContactBar'
 import { JobHeaderActions } from '@/components/jobs/JobHeaderActions'
@@ -19,17 +18,15 @@ export default async function JobLayout({
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const [{ data: job }, { data: perm }, clientContact] = await Promise.all([
+  const [{ data: job }, clientContact] = await Promise.all([
     admin.from('jobs').select('id, job_number, name, status, deleted_at').eq('id', id).single(),
-    admin.from('user_permissions').select('can_edit, can_delete').eq('user_id', user.id).eq('module', 'jobs').single(),
     getJobClientContact(id),
   ])
+  const canEdit = access.can('jobs', 'edit')
 
   if (!job) notFound()
 
@@ -42,7 +39,7 @@ export default async function JobLayout({
         jobName={job.name}
         jobNumber={job.job_number}
         daysLeft={trashDaysLeft(job.deleted_at)}
-        canRestore={perm?.can_delete ?? false}
+        canRestore={access.can('jobs', 'delete')}
       />
     )
   }
@@ -76,9 +73,9 @@ export default async function JobLayout({
           <JobStatusSelect
             jobId={job.id}
             initialStatus={job.status as JobStatus}
-            canEdit={perm?.can_edit ?? false}
+            canEdit={canEdit}
           />
-          {perm?.can_edit && (
+          {canEdit && (
             <Link
               href={`/jobs/${job.id}/edit`}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-600 border border-border rounded-lg hover:bg-gray-50 transition-colors"

@@ -1,6 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { hasModulePermOrAdmin } from '@/lib/permissions/server'
+import { currentAccess } from '@/lib/access/server'
 
 export interface StaffViewer {
   userId: string
@@ -9,11 +7,8 @@ export interface StaffViewer {
 
 /** The logged-in team member with lead access, or null for a customer / anonymous visitor. */
 export async function getStaffViewer(): Promise<StaffViewer | null> {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return null
-  const admin = createAdminClient()
-  if (!(await hasModulePermOrAdmin(admin, user.id, 'leads', 'can_view'))) return null
-  const { data } = await admin.from('users').select('full_name, email').eq('id', user.id).single()
-  return { userId: user.id, name: data?.full_name || data?.email || 'JDC' }
+  const signed = await currentAccess()
+  if (!signed || !signed.access.can('leads', 'view')) return null
+  const { data } = await signed.db.from('users').select('full_name, email').eq('id', signed.user.id).single()
+  return { userId: signed.user.id, name: data?.full_name || data?.email || 'JDC' }
 }

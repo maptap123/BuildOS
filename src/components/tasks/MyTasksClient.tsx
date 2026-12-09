@@ -80,9 +80,9 @@ function groupTasks(tasks: TaskWithJob[]): Group[] {
 }
 
 export function MyTasksClient() {
-  const { can, isAdmin } = usePermissions()
+  const { allows } = usePermissions()
   const { user } = useCurrentUser()
-  const canEdit = isAdmin() || can('tasks', 'edit')
+  const canEdit = allows('tasks', 'edit')
 
   const [tasks, setTasks] = useState<TaskWithJob[]>([])
   const [loading, setLoading] = useState(true)

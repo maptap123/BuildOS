@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { exchangeCodeForTokens } from '@/lib/quickbooks/client'
 import { NextResponse } from 'next/server'
 
@@ -13,9 +12,9 @@ const ORG_ID = 'jdc' // single-tenant app — one QuickBooks connection for the 
  * `code` for tokens, stores them, and marks the integration connected.
  */
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const auth = await requireAccess()
+  if ('error' in auth) return auth.error
+  const { user, db: admin } = auth
 
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
@@ -43,8 +42,6 @@ export async function GET(request: Request) {
   if (!cookieState || cookieState !== state) {
     return redirectWithStatus('error', 'State mismatch — possible CSRF, or the link expired. Try connecting again.')
   }
-
-  const admin = createAdminClient()
 
   try {
     const tokens = await exchangeCodeForTokens(code)

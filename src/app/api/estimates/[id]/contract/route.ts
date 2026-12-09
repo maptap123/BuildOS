@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 import { draftDefaults, draftProblem, estimateClientTotal, getContract, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import type { ContractPayment } from '@/lib/contracts/wording'
@@ -10,14 +9,9 @@ import type { ContractPayment } from '@/lib/contracts/wording'
 type Params = { params: Promise<{ id: string }> }
 
 async function guard(need: 'can_view' | 'can_edit') {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
-  const admin = createAdminClient()
-  const { data: perm } = await admin.from('user_permissions').select('can_view, can_edit')
-    .eq('user_id', user.id).eq('module', 'budget').maybeSingle()
-  if (!perm?.[need]) return { error: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) }
-  return { admin, user }
+  const auth = await requireAccess('budget', need === 'can_view' ? 'view' : 'edit')
+  if ('error' in auth) return auth
+  return { admin: auth.db, user: auth.user }
 }
 
 function present(est: Awaited<ReturnType<typeof loadEstimate>>, contract: ContractRow | null) {

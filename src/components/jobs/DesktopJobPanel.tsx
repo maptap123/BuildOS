@@ -41,8 +41,8 @@ export function DesktopJobPanel({ currentJobId }: Props) {
   const { defaultStatuses, defaultTags, saveDefault, loading: prefLoading } = useJobFilterPrefs()
   const { tags: tagOptions } = useTagOptions()
   const { users } = useUsers()
-  const { can, isAdmin } = usePermissions()
-  const canCreate = can('jobs', 'create') || isAdmin()
+  const { allows } = usePermissions()
+  const canCreate = allows('jobs', 'create')
 
   const { jobs, loading } = useJobs({
     statuses: statuses.length > 0 ? statuses : undefined,

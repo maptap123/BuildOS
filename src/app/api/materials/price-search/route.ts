@@ -1,5 +1,4 @@
-import { createClient }      from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess }     from '@/lib/access/server'
 import { NextResponse }      from 'next/server'
 import { getApifyClient }    from '@/lib/apify/client'
 import type { PriceResult }  from '@/lib/apify/client'
@@ -20,20 +19,8 @@ import type { PriceResult }  from '@/lib/apify/client'
  *   { source: 'unavailable', results: [],            message: string   }
  */
 export async function GET(request: Request) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-  const { data: budgetPerm } = await createAdminClient()
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'budget')
-    .single()
-
-  if (!budgetPerm?.can_view) {
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-  }
+  const auth = await requireAccess('budget', 'view')
+  if ('error' in auth) return auth.error
 
   const { searchParams } = new URL(request.url)
   const q   = searchParams.get('q')?.trim()
@@ -53,7 +40,7 @@ export async function GET(request: Request) {
   }
 
   const normalized = q.toLowerCase().trim()
-  const admin      = createAdminClient()
+  const admin      = auth.db
 
   // 1. Cache-first check
   const { data: cached } = await admin

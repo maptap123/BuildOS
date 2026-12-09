@@ -1,5 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
 
 export async function GET(
@@ -7,20 +6,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const supabase = await createClient()
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
-    if (authError || !user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-
-    const admin = createAdminClient()
-    const { data: permission, error: permissionError } = await admin
-      .from('user_permissions')
-      .select('can_view')
-      .eq('user_id', user.id)
-      .eq('module', 'documents')
-      .maybeSingle()
-
-    if (permissionError) return NextResponse.json({ error: 'Unable to verify document access' }, { status: 500 })
-    if (!permission?.can_view) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    const auth = await requireAccess('documents', 'view')
+    if ('error' in auth) return auth.error
+    const { db: admin } = auth
 
     // Uploaded documents use documents.can_view, matching the Documents pages.
     // job_file_permissions applies separately to SharePoint items, not these rows.

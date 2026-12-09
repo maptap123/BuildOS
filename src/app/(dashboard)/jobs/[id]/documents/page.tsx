@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import { DocumentsClient } from '@/components/documents'
 
@@ -13,21 +12,11 @@ export default async function JobDocumentsPage({
 }) {
   const { id } = await params
   const { folder } = await searchParams
-  const supabase = await createClient()
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { access, db: admin } = auth
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  const admin = createAdminClient()
-
-  const { data: perm } = await admin
-    .from('user_permissions')
-    .select('can_view')
-    .eq('user_id', user.id)
-    .eq('module', 'jobs')
-    .single()
-
-  if (!perm?.can_view) {
+  if (!access.can('jobs', 'view')) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to view job documents.
@@ -35,20 +24,15 @@ export default async function JobDocumentsPage({
     )
   }
 
-  const { data: docPerm } = await admin
-    .from('user_permissions')
-    .select('can_view, can_create, can_edit, can_delete')
-    .eq('user_id', user.id)
-    .eq('module', 'documents')
-    .single()
+  const canViewDocs = access.can('documents', 'view')
 
-  const { data: documents } = docPerm?.can_view
+  const { data: documents } = canViewDocs
     ? await admin.from('documents').select('*, jobs(name)').eq('job_id', id).order('created_at', { ascending: false })
     : { data: [] }
 
   return (
     <div className="space-y-8">
-      {docPerm?.can_view && (
+      {canViewDocs && (
         <DocumentsClient
           key={folder ?? ''}
           scoped
@@ -57,9 +41,9 @@ export default async function JobDocumentsPage({
           basePath={`/jobs/${id}/documents`}
           initialDocuments={documents ?? []}
           permissions={{
-            can_create: !!docPerm.can_create,
-            can_edit:   !!docPerm.can_edit,
-            can_delete: !!docPerm.can_delete,
+            can_create: access.can('documents', 'create'),
+            can_edit:   access.can('documents', 'edit'),
+            can_delete: access.can('documents', 'delete'),
           }}
         />
       )}

@@ -64,36 +64,36 @@ const ALL_JOBS_ROUTES: Record<string, string> = {
 
 export default function MorePage() {
   const router = useRouter()
-  const { can, isAdmin } = usePermissions()
+  const { can, isAdmin, allows, seesMoney } = usePermissions()
   const { activeJobId, setActiveJob } = useActiveJob()
   const [pickerFor, setPickerFor] = useState<string | null>(null)
 
-  const canManageOffice = isAdmin() || can('jobs', 'create') || can('jobs', 'edit')
-  const canViewBudget = isAdmin() || can('budget', 'view')
+  const canManageOffice = allows('jobs', 'create') || allows('jobs', 'edit')
+  const canViewBudget = seesMoney
 
   // Launch role gate: money/office screens are desktop territory. On mobile,
   // only office-level users (admin, or budget/finance view) ever see them —
   // crew get Today / Jobs / Log / Tasks / Clock and the field tools below.
-  const isOfficeUser = isAdmin() || can('budget', 'view') || can('finance', 'view')
+  const isOfficeUser = seesMoney || can('finance', 'view')
   const OFFICE_ONLY = new Set(['budget', 'estimates', 'selections', 'finance', 'profitability', 'vendors', 'leads', 'templates'])
 
   function canUseItem(key: string): boolean {
     if (key === 'chat') return true
     if (key === 'owners') return can('owners', 'view') // not implied by admin
     if (OFFICE_ONLY.has(key) && !isOfficeUser && !(key === 'selections' && can('selections', 'view'))) return false
-    if (key === 'time-clock') return isAdmin() || can('time_clock', 'view') || can('jobs', 'view')
-    if (key === 'logs') return isAdmin() || can('logs', 'view')
-    if (key === 'schedule') return isAdmin() || can('schedule', 'view')
-    if (key === 'tasks') return isAdmin() || can('tasks', 'view')
-    if (key === 'documents') return isAdmin() || can('documents', 'view')
+    if (key === 'time-clock') return allows('time_clock', 'view') || can('jobs', 'view')
+    if (key === 'logs') return allows('logs', 'view')
+    if (key === 'schedule') return allows('schedule', 'view')
+    if (key === 'tasks') return allows('tasks', 'view')
+    if (key === 'documents') return allows('documents', 'view')
     if (key === 'budget') return canViewBudget
-    if (key === 'selections') return isAdmin() || can('selections', 'view')
-    if (key === 'finance') return isAdmin() || can('finance', 'view') || canViewBudget
-    if (key === 'profitability') return isAdmin() || can('profitability', 'view') || canViewBudget
-    if (key === 'estimates') return isAdmin() || can('estimates', 'view') || canViewBudget
-    if (key === 'leads') return isAdmin() || can('leads', 'view') || canManageOffice
-    if (key === 'vendors') return isAdmin() || can('vendors', 'view') || canManageOffice
-    if (key === 'contacts') return isAdmin() || can('contacts', 'view') || canManageOffice
+    if (key === 'selections') return allows('selections', 'view')
+    if (key === 'finance') return allows('finance', 'view') || canViewBudget
+    if (key === 'profitability') return allows('profitability', 'view') || canViewBudget
+    if (key === 'estimates') return allows('estimates', 'view') || canViewBudget
+    if (key === 'leads') return allows('leads', 'view') || canManageOffice
+    if (key === 'vendors') return allows('vendors', 'view') || canManageOffice
+    if (key === 'contacts') return allows('contacts', 'view') || canManageOffice
     if (key === 'templates') return canManageOffice
     if (key === 'trash') return can('jobs', 'delete')
     if (key === 'admin') return isAdmin()

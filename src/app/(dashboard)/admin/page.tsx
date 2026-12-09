@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { currentAccess } from '@/lib/access/server'
 import { AdminUsersClient } from '@/components/admin/AdminUsersClient'
 import { AdminTagsClient } from '@/components/admin/AdminTagsClient'
 import type { User, UserPermission } from '@/types'
@@ -12,20 +11,11 @@ export default async function AdminPage({
   searchParams: Promise<{ qb?: string; qb_message?: string }>
 }) {
   const { qb, qb_message: qbMessage } = await searchParams
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const auth = await currentAccess()
+  if (!auth) redirect('/login')
+  const { user, access, db: admin } = auth
 
-  const admin = createAdminClient()
-
-  const { data: adminPerm } = await admin
-    .from('user_permissions')
-    .select('can_manage')
-    .eq('user_id', user.id)
-    .eq('module', 'admin')
-    .single()
-
-  if (!adminPerm?.can_manage) {
+  if (!access.isOffice) {
     return (
       <div className="bg-red-50 border border-red-200 text-red-700 text-sm rounded-xl px-4 py-3">
         You don&apos;t have permission to manage users.
