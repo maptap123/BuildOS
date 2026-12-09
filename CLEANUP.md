@@ -97,3 +97,17 @@ Settled "no"s: no customer login, ever. No invoicing in BuildOS (invoices and pa
 - BuilderTrend backup moved out of the code to `Documents\BuilderTrend Backup` (export, importer scripts, re-import runbook, saved BT login), with a zipped copy (no login) in the company OneDrive under `August's BuildOS`. The two older BT export copies were deleted.
 - Deleted: May setup leftovers, old screenshots, outdated plan documents (launch plan, roadmap, mobile plan, smoke-test results, QuickBooks sandbox note), unused starter images, one-time test scripts, unused code (old job list parts, duplicate permissions check, duplicate styles, unused helpers), the unused weather and QuickBooks status addresses, and three unused packages.
 - Kept on purpose: `scripts/proposal-page.ts` (writes customer Proposal Pages), the QuickBooks and Fixer test sets, the Fixer privacy tests, the money-path browser tests, and the SharePoint "sync estimates" address.
+
+## Codebase cleanup plan (August, 2026-12-09 grilling session)
+
+Goal: rework the code to good practice (shared glossary, deep modules, tests first, decision records) without changing what anyone sees, except fixing things that are actually broken. Work happens on `cleanup/*` branches; nothing goes live until August approves each step.
+
+Order:
+1. **Quick checks (Vitest).** Move the existing `node:assert` scripts in; write money and time math checks first.
+2. **One estimate money module.** Line and estimate totals are computed about 10 ways (some from stored `unit_cost`, some from labor+material+sub). One pure module, used everywhere, with tests.
+3. **One "who can see what" module.** Permission checks exist in 8 styles across about 90 routes; crew money hiding sits in at least 4 places. One rule: Office team sees money, Crew never. Jason's office-no-delete is unchanged.
+4. **Generated database types**, so the code is checked against the real tables.
+5. **One Fixer tool registry.** `executeTool` in `src/lib/hermes/tools.ts` is dead code; the schemas and `/api/agent` switch drift apart (`navigate_to` returns "Unknown tool"). Rename internal Hermes names to Fixer; `/api/hermes/*` routes and `HERMES_*` env vars stay (ADR 0002).
+6. **Screens, one area at a time, busiest first:** jobs, estimates, leads, time clock, schedule, then the rest. Screen text follows GLOSSARY.md: "proposal page" → Proposal (opened from the Customer Page), estimate printout titled Estimate, schedule "phase" → Schedule Item, "Claude"/"Hermes" → Fixer.
+
+Rules: real breakage gets fixed and listed (Fixer `navigate_to`, the two Fixer test scripts pointing at a missing `privacy-delivery` route). Database names stay for now (ADR 0002). Crew-facing areas (time clock, daily logs) get a phone click-through by August before going live; office-only areas go on Claude's checks.
