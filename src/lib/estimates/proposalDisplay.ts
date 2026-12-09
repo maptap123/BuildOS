@@ -165,12 +165,3 @@ export const INTERNAL_PROPOSAL_DISPLAY: ProposalDisplay = {
   showMarkup: true,
 }
 
-/** Client-facing marked-up unit price for a line (never the raw builder cost). */
-export function clientUnitPrice(line: { unit_cost: number | string; markup_pct: number | string }): number {
-  return Number(line.unit_cost) * (1 + Number(line.markup_pct) / 100)
-}
-
-/** Client-facing line total (qty × marked-up unit price). */
-export function clientLineTotal(line: { quantity: number | string; unit_cost: number | string; markup_pct: number | string }): number {
-  return Number(line.quantity) * clientUnitPrice(line)
-}

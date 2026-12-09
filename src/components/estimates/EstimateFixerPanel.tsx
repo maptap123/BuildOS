@@ -5,6 +5,7 @@ import { Bot, Loader2, Send, Sparkles, Trash2, Check, AlertTriangle } from 'luci
 import { formatElapsed } from '@/hooks/useFixerChat'
 import { useEstimateFixer } from '@/hooks/useEstimateFixer'
 import type { EstimateLineProposal } from '@/types'
+import { priceLine } from '@/lib/estimates/totals'
 
 /**
  * Fixer, inside the estimate
@@ -47,10 +48,6 @@ const ESTIMATING_CHIPS = [
   'Check my markup',
   "What did we charge for this before?",
 ]
-
-function proposalTotal(p: EstimateLineProposal) {
-  return p.quantity * p.unit_cost * (1 + p.markup_pct / 100)
-}
 
 function isUnnamed(p: EstimateLineProposal) {
   return p.name_status === 'unsourced' || !p.description?.trim()
@@ -237,7 +234,7 @@ export function EstimateFixerPanel({
 
   const selectedTotal = proposals
     .filter(p => selected.has(p.id) && !isUnnamed(p))
-    .reduce((sum, p) => sum + proposalTotal(p), 0)
+    .reduce((sum, p) => sum + priceLine(p).price, 0)
   const unnamedCount = proposals.filter(isUnnamed).length
 
   const disabled = !canCreate || isLocked
@@ -390,7 +387,7 @@ export function EstimateFixerPanel({
                           {p.quantity} {p.uom} × {fmt(p.unit_cost)}
                           {p.markup_pct > 0 && ` + ${p.markup_pct}%`}
                           {' = '}
-                          <span className="font-medium text-navy-700">{fmt(proposalTotal(p))}</span>
+                          <span className="font-medium text-navy-700">{fmt(priceLine(p).price)}</span>
                         </span>
                         {/* How the unit cost splits — the estimate carries it through. */}
                         {(p.labor_cost !== null || p.material_cost !== null || p.sub_cost !== null) && (

@@ -16,6 +16,7 @@ import { leadAddresses, searchRecordEmails } from '@/lib/leads/emailSync'
 import { searchQuickBooks } from '@/lib/quickbooks/lookup'
 import { UUID, type ProposalAction } from './types'
 import { isJobTrashed } from '@/lib/jobs/trash'
+import { priceEstimate } from '@/lib/estimates/totals'
 
 type Params = Record<string, unknown>
 
@@ -180,7 +181,7 @@ const TOOLS: ChatTool[] = [
           ...estimate,
           scope: String(scope_text ?? '').slice(0, 800),
           line_count: lines.length,
-          price_from_lines: cents(lines.reduce((s, l) => s + Number(l.quantity ?? 0) * Number(l.unit_cost ?? 0) * (1 + Number(l.markup_pct ?? 0) / 100), 0)),
+          price_from_lines: cents(priceEstimate(lines).price),
         }
       }))
     },

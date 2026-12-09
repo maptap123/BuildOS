@@ -3,14 +3,13 @@ import { CheckCircle, Clock, FileText, XCircle } from 'lucide-react'
 import { ProposalResponseForm } from './ProposalResponseForm'
 import {
   resolveProposalDisplay,
-  clientUnitPrice,
-  clientLineTotal,
   splitTerms,
   type ProposalDisplay,
 } from '@/lib/estimates/proposalDisplay'
 import { comparePhases } from '@/lib/estimates/divisions'
 import { buildSnapshot, draftProblem, getContract, loadEstimate } from '@/lib/contracts/server'
 import { ContractSection } from './ContractSection'
+import { priceLine } from '@/lib/estimates/totals'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
@@ -67,7 +66,7 @@ interface ProposalRow {
 }
 
 function lineTotal(line: ProposalLine) {
-  return clientLineTotal(line)
+  return priceLine(line).price
 }
 
 function groupedLines(lines: ProposalLine[], grouped: boolean) {
@@ -279,7 +278,7 @@ export default async function PublicProposalPage({
                                 const meta: string[] = []
                                 if (disp.showCostCode && line.cost_code) meta.push(line.cost_code)
                                 if (disp.showQtyUnit) meta.push(`${fmtQty(Number(line.quantity))} ${line.uom}`.trim())
-                                if (disp.showUnitPrice) meta.push(`${fmt(clientUnitPrice(line))}/${line.uom || 'unit'}`)
+                                if (disp.showUnitPrice) meta.push(`${fmt(priceLine(line).unitPrice)}/${line.uom || 'unit'}`)
                                 if (disp.showUnitCost) meta.push(`cost ${fmt(Number(line.unit_cost))}`)
                                 if (disp.showMarkup) meta.push(`${Number(line.markup_pct)}% markup`)
                                 return (

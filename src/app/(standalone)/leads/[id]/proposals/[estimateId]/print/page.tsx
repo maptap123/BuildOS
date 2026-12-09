@@ -5,13 +5,13 @@ import { createClient } from '@/lib/supabase/server'
 import type { Estimate, EstimateLine, Lead } from '@/types'
 import {
   resolveProposalDisplay,
-  clientUnitPrice,
   splitTerms,
   INTERNAL_PROPOSAL_DISPLAY,
   type ProposalDisplay,
 } from '@/lib/estimates/proposalDisplay'
 import { comparePhases } from '@/lib/estimates/divisions'
 import ProposalPrintControls from '@/components/estimates/ProposalPrintControls'
+import { priceEstimate, priceLine } from '@/lib/estimates/totals'
 
 type ProposalLineGroup = {
   phase: string
@@ -57,10 +57,6 @@ const fmtDate = (d: string | null) => {
   return new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
 }
 
-const lineSubtotal = (line: EstimateLine) => Number(line.quantity) * Number(line.unit_cost)
-const lineMarkup = (line: EstimateLine) => lineSubtotal(line) * (Number(line.markup_pct) / 100)
-const lineTotal = (line: EstimateLine) => lineSubtotal(line) + lineMarkup(line)
-
 function groupLines(lines: EstimateLine[], grouped: boolean): ProposalLineGroup[] {
   const groups = new Map<string, EstimateLine[]>()
   for (const line of lines) {
@@ -73,8 +69,7 @@ function groupLines(lines: EstimateLine[], grouped: boolean): ProposalLineGroup[
   return Array.from(groups.entries())
     .sort((a, b) => comparePhases(a[0], b[0]))
     .map(([phase, groupLines]) => {
-      const subtotal = groupLines.reduce((sum, line) => sum + lineSubtotal(line), 0)
-      const markup = groupLines.reduce((sum, line) => sum + lineMarkup(line), 0)
+      const { cost: subtotal, markup } = priceEstimate(groupLines)
       return {
         phase,
         lines: groupLines,
@@ -281,8 +276,7 @@ export default async function PrintProposalPage({
   let lineNo = 0
 
   const groups = groupLines(visibleLines, disp.showPhases)
-  const subtotal = visibleLines.reduce((sum, line) => sum + lineSubtotal(line), 0)
-  const markup = visibleLines.reduce((sum, line) => sum + lineMarkup(line), 0)
+  const { cost: subtotal, markup } = priceEstimate(visibleLines)
   const total = subtotal + markup
   const costs = rollUpCosts(visibleLines)
   const proposalTitle = typedEstimate.title || typedEstimate.job_name || typedLead.title || `Estimate v${typedEstimate.version}`
@@ -516,9 +510,9 @@ export default async function PrintProposalPage({
                             {showSplit && <td className="num split">{fmtMoney(Number(line.material_cost ?? 0))}</td>}
                             {showSplit && <td className="num split split-last">{fmtMoney(Number(line.sub_cost ?? 0))}</td>}
                             {disp.showUnitCost && <td className="num">{fmtMoney(Number(line.unit_cost))}</td>}
-                            {disp.showUnitPrice && <td className="num">{fmtMoney(clientUnitPrice(line))}</td>}
+                            {disp.showUnitPrice && <td className="num">{fmtMoney(priceLine(line).unitPrice)}</td>}
                             {disp.showMarkup && <td className="num">{Number(line.markup_pct)}%</td>}
-                            {disp.showLineTotal && <td className="num">{fmtMoney(lineTotal(line))}</td>}
+                            {disp.showLineTotal && <td className="num">{fmtMoney(priceLine(line).price)}</td>}
                           </tr>
                         )
                       })}

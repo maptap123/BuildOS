@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { resolveProposalDisplay, clientLineTotal } from '@/lib/estimates/proposalDisplay'
+import { resolveProposalDisplay } from '@/lib/estimates/proposalDisplay'
+import { priceEstimate, priceLine } from '@/lib/estimates/totals'
 import { comparePhases } from '@/lib/estimates/divisions'
 import { convertAcceptedProposalToJob } from '@/lib/proposals/conversion'
 import { sendCustomerEmail, escapeHtml } from '@/lib/email/customerMail'
@@ -61,7 +62,7 @@ export async function loadEstimate(admin: Admin, by: { id?: string; token?: stri
 
 /** The price the Homeowner sees: the client-visible lines at their marked-up prices. */
 export function estimateClientTotal(lines: EstimateLine[]): number {
-  const total = lines.filter(l => l.client_visible !== false).reduce((s, l) => s + clientLineTotal(l), 0)
+  const total = priceEstimate(lines.filter(l => l.client_visible !== false)).price
   return Math.round(total * 100) / 100
 }
 
@@ -106,7 +107,7 @@ export function buildSnapshot(est: any, c: Pick<ContractRow, 'owner_names' | 'si
     const map = new Map<string, { description: string; amount: number | null }[]>()
     for (const l of visible) {
       const phase = disp.showPhases ? (l.phase ?? 'Project') : ''
-      map.set(phase, [...(map.get(phase) ?? []), { description: l.description, amount: clientLineTotal(l) }])
+      map.set(phase, [...(map.get(phase) ?? []), { description: l.description, amount: priceLine(l).price }])
     }
     groups = [...map.entries()].sort((a, b) => comparePhases(a[0], b[0])).map(([phase, lines]) => ({ phase, lines }))
   } else {

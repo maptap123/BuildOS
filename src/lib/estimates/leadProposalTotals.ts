@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { clientLineTotal } from './proposalDisplay'
+import { priceEstimate } from './totals'
 
 type EstimateRow = {
   lead_id: string
@@ -32,9 +32,7 @@ export async function leadProposalTotals(admin: SupabaseClient, leadIds: string[
   const rows = (data ?? []) as EstimateRow[]
 
   function computeTotal(est: EstimateRow): number {
-    return est.estimate_lines
-      .filter(line => line.client_visible !== false)
-      .reduce((sum, line) => sum + clientLineTotal(line), 0)
+    return priceEstimate(est.estimate_lines.filter(line => line.client_visible !== false)).price
   }
 
   // For each lead, track the best approved candidate and the best priced non-approved.

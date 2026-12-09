@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { FileText, Printer, ChevronRight } from 'lucide-react'
-import { clientLineTotal } from '@/lib/estimates/proposalDisplay'
+import { priceLine } from '@/lib/estimates/totals'
 
 export interface JobEstimateSummary {
   id: string
@@ -26,7 +26,7 @@ export function summarizeEstimates(
     lineCount: e.estimate_lines.length,
     price: e.estimate_lines
       .filter(l => l.client_visible !== false)
-      .reduce((s, l) => s + clientLineTotal(l), 0),
+      .reduce((s, l) => s + priceLine(l).price, 0),
   }))
 }
 

@@ -5,6 +5,7 @@ import { Trash2, ChevronDown, ChevronRight, Eye, EyeOff, Search, Loader2 } from 
 import type { EstimateLine } from '@/types'
 import { hasBreakdown, lineUnitCost } from '@/lib/estimates/costBreakdown'
 import { normalizeCostCode } from '@/lib/estimates/costCodes'
+import { priceLine } from '@/lib/estimates/totals'
 
 interface Props {
   line: EstimateLine
@@ -37,10 +38,6 @@ const RETAILER_LABELS: Record<string, string> = {
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
 
-function lineBuilderCost(line: EstimateLine): number {
-  return line.quantity * lineUnitCost(line)
-}
-
 /**
  * One of the three cost buckets. Empty rather than 0 when unset, so a line that only
  * has labor does not read as though its material cost was priced at nothing.
@@ -71,10 +68,6 @@ function CostInput({
       className="w-full text-sm text-right text-navy-700 bg-transparent border-0 border-b border-transparent focus:border-gold-400 focus:outline-none py-0.5 tabular-nums placeholder-gray-300"
     />
   )
-}
-
-function lineTotal(line: EstimateLine): number {
-  return lineBuilderCost(line) * (1 + line.markup_pct / 100)
 }
 
 /**
@@ -396,8 +389,7 @@ export function EstimateLineRow({ line, canEdit, canDelete, onChange, onDelete }
   // Once a line is priced in buckets, the unit cost is their sum and is not typed.
   const split = hasBreakdown(line)
 
-  const builderCost = lineBuilderCost(line)
-  const total       = lineTotal(line)
+  const { cost: builderCost, price: total } = priceLine(line)
   const isHidden    = line.client_visible === false
 
   function toggleVisibility() {
@@ -622,8 +614,7 @@ export function EstimateLineCard({ line, canEdit, canDelete, onChange, onDelete 
   const [expanded, setExpanded] = useState(false)
   const split = hasBreakdown(line)
 
-  const builderCost = lineBuilderCost(line)
-  const total       = lineTotal(line)
+  const { cost: builderCost, price: total } = priceLine(line)
   const isHidden    = line.client_visible === false
 
   function toggleVisibility() {

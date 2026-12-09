@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { priceEstimate, priceLine } from '@/lib/estimates/totals'
 
 type AdminClient = SupabaseClient
 
@@ -21,10 +22,6 @@ interface EstimateLineRow {
   markup_pct: number
   notes: string | null
   sort_order: number
-}
-
-function lineTotal(line: EstimateLineRow) {
-  return Number(line.quantity || 0) * Number(line.unit_cost || 0) * (1 + Number(line.markup_pct || 0) / 100)
 }
 
 function addDays(date: Date, days: number) {
@@ -102,7 +99,7 @@ export async function convertAcceptedProposalToJob({
   }
 
   const createdBy = actorUserId ?? estimate.created_by ?? lead.created_by
-  const total = estimateLines.reduce((sum, line) => sum + lineTotal(line), 0)
+  const total = priceEstimate(estimateLines).price
 
   const { data: job, error: jobErr } = await admin.rpc('ensure_lead_conversion_job', {
     p_lead_id: leadId,
@@ -128,7 +125,7 @@ export async function convertAcceptedProposalToJob({
   let budgetLinesCreated = 0
   if ((existingBudgetCount ?? 0) === 0) {
     const budgetRows = estimateLines.map(line => {
-      const amount = lineTotal(line)
+      const amount = priceLine(line).price
       return {
         job_id: job.id,
         cost_code: line.cost_code?.trim() || 'EST',

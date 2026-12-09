@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { buildAiEstimateLines } from './aiLines'
+import { priceEstimate } from '@/lib/estimates/totals'
 
 /**
  * Fixer only ever proposes estimate lines
@@ -33,7 +34,7 @@ export async function stageEstimateLineProposals(
 
   const sourced = drafts.filter(d => d.name_status === 'sourced')
   const unsourced = drafts.filter(d => d.name_status === 'unsourced')
-  const estimatedCost = Math.round(sourced.reduce((sum, r) => sum + r.quantity * r.unit_cost, 0) * 100) / 100
+  const estimatedCost = Math.round(priceEstimate(sourced).cost * 100) / 100
   const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
   const batchId = randomUUID()

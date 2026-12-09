@@ -38,6 +38,7 @@ import {
   DEFAULT_TERMS,
   type ProposalDisplay,
 } from '@/lib/estimates/proposalDisplay'
+import { priceEstimate } from '@/lib/estimates/totals'
 
 interface Permissions {
   can_create: boolean
@@ -62,10 +63,6 @@ const STATUS_STYLES: Record<EstimateStatus, string> = {
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n)
-
-function lineTotal(l: EstimateLine) {
-  return l.quantity * l.unit_cost * (1 + l.markup_pct / 100)
-}
 
 /**
  * Lines under their cost code division, divisions in cost book order — 01 Plans and
@@ -727,10 +724,9 @@ export function EstimateBuilderClient({
   const clearFixerSeed = useCallback(() => setFixerSeed(null), [])
 
   const groupedLines    = groupByPhase(lines)
-  const totalBuilderCost = lines.reduce((s, l) => s + l.quantity * l.unit_cost, 0)
-  const grandTotal      = lines.reduce((s, l) => s + lineTotal(l), 0)
-  const totalProfit     = grandTotal - totalBuilderCost
-  const marginPct       = grandTotal > 0 ? (totalProfit / grandTotal) * 100 : 0
+  const {
+    cost: totalBuilderCost, price: grandTotal, markup: totalProfit, marginPct,
+  } = priceEstimate(lines)
   const hasDirty        = dirtyLines.size > 0
 
   // ─────────────────────────────────────────────────────────────
@@ -1387,9 +1383,9 @@ export function EstimateBuilderClient({
                     </thead>
                     <tbody>
                       {Array.from(groupedLines.entries()).map(([phase, phaseLines]) => {
-                        const phaseBuilderCost = phaseLines.reduce((s, l) => s + l.quantity * l.unit_cost, 0)
-                        const phaseTotal       = phaseLines.reduce((s, l) => s + lineTotal(l), 0)
-                        const phaseProfit      = phaseTotal - phaseBuilderCost
+                        const {
+                          cost: phaseBuilderCost, price: phaseTotal, markup: phaseProfit,
+                        } = priceEstimate(phaseLines)
                         const isCollapsed      = collapsedPhases.has(phase)
                         return (
                           <Fragment key={phase}>
@@ -1461,7 +1457,7 @@ export function EstimateBuilderClient({
                 {/* Mobile card list — no sideways scrolling */}
                 <div className="md:hidden">
                   {Array.from(groupedLines.entries()).map(([phase, phaseLines]) => {
-                    const phaseTotal  = phaseLines.reduce((s, l) => s + lineTotal(l), 0)
+                    const phaseTotal  = priceEstimate(phaseLines).price
                     const isCollapsed = collapsedPhases.has(phase)
                     return (
                       <div key={phase}>

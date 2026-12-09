@@ -1,7 +1,7 @@
 'use client'
 
 import type { EstimateLine } from '@/types'
-import { lineUnitCost } from '@/lib/estimates/costBreakdown'
+import { priceEstimate, priceLine } from '@/lib/estimates/totals'
 
 const fmt = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
@@ -11,10 +11,7 @@ interface Props {
 }
 
 export function EstimateTotals({ lines }: Props) {
-  const builderCost = lines.reduce((s, l) => s + l.quantity * lineUnitCost(l), 0)
-  const markup      = lines.reduce((s, l) => s + l.quantity * lineUnitCost(l) * (l.markup_pct / 100), 0)
-  const total       = builderCost + markup
-  const marginPct   = total > 0 ? (markup / total) * 100 : 0
+  const { cost: builderCost, markup, price: total, marginPct } = priceEstimate(lines)
 
   return (
     <div className="bg-white border border-border rounded-xl p-5">
@@ -44,8 +41,7 @@ export function EstimateTotals({ lines }: Props) {
           {Array.from(
             lines.reduce((map, l) => {
               const phase = l.phase ?? 'Unassigned'
-              const lineTotal = l.quantity * lineUnitCost(l) * (1 + l.markup_pct / 100)
-              map.set(phase, (map.get(phase) ?? 0) + lineTotal)
+              map.set(phase, (map.get(phase) ?? 0) + priceLine(l).price)
               return map
             }, new Map<string, number>())
           ).map(([phase, phaseTotal]) => (
