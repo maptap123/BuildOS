@@ -14,7 +14,8 @@
     "test:fixer:browser": "tsx scripts/test-fixer-browser.ts",
     "test:fixer:fixture": "tsx scripts/fixer-browser-fixture.ts",
     "test:contact-links": "tsx scripts/verify-contact-links.ts",
-    "test:budget-spend": "tsx scripts/verify-budget-spend.ts"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.96.0",
@@ -45,6 +46,7 @@
     "playwright": "^1.60.0",
     "tailwindcss": "^4",
     "tsx": "^4.21.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

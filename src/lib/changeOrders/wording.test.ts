@@ -1,9 +1,8 @@
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { changeOrderClauses, changeOrderSummary } from './wording'
 
 // The money a Homeowner agrees to when signing a Change Order.
-// Run: npx tsx --test src/lib/changeOrders/wording.test.ts
 
 test('an addition raises the project total by its amount', () => {
   assert.deepEqual(

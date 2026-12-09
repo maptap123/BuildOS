@@ -1,9 +1,8 @@
-import { test } from 'node:test'
+import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { customerView, type CustomerPageData } from './view'
 
 // What the Homeowner may see on their Customer Page, given what the office has done.
-// Run: npx tsx --test src/lib/customerPages/view.test.ts
 
 function page(): CustomerPageData {
   return {
