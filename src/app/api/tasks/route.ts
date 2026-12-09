@@ -26,7 +26,16 @@ export async function GET(request: Request) {
       .order('due_date', { ascending: true, nullsFirst: false })
       .order('created_at')
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    return NextResponse.json(data ?? [])
+    // To-dos that belong to no job (most come from Meetings).
+    const { data: loose, error: looseError } = await admin
+      .from('tasks')
+      .select('*')
+      .is('job_id', null)
+      .in('status', ['todo', 'in_progress', 'blocked'])
+    if (looseError) return NextResponse.json({ error: looseError.message }, { status: 500 })
+    const all = [...(data ?? []), ...(loose ?? []).map(t => ({ ...t, job: null }))]
+      .sort((a, b) => (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || a.created_at.localeCompare(b.created_at))
+    return NextResponse.json(all)
   }
 
   let query = supabase.from('tasks').select('*').order('due_date', { nullsFirst: false }).order('created_at')
@@ -141,11 +150,11 @@ export async function PATCH(request: Request) {
         userIds: [updates.assigned_to as string],
         type: 'task_assigned',
         title: `You were assigned: ${data.title}`,
-        link: `/jobs/${data.job_id}/tasks`,
+        link: data.job_id ? `/jobs/${data.job_id}/tasks` : '/tasks',
       })
     }
 
-    if (updates.status === 'blocked' && existing.status !== 'blocked') {
+    if (updates.status === 'blocked' && existing.status !== 'blocked' && data.job_id) {
       const targets = await getJobNotifyTargets(data.job_id, admin)
       await notify({
         admin,

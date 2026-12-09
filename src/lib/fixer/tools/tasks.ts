@@ -90,9 +90,9 @@ export const TASK_TOOLS: FixerTool[] = [
       if (error) throw error
       if (existingTask) {
         if ('assigned_to' in updates && updates.assigned_to && updates.assigned_to !== existingTask.assigned_to) {
-          await notify({ admin: db, userIds: [updates.assigned_to as string], type: 'task_assigned', title: `You were assigned: ${data.title}`, link: `/jobs/${data.job_id}/tasks` })
+          await notify({ admin: db, userIds: [updates.assigned_to as string], type: 'task_assigned', title: `You were assigned: ${data.title}`, link: data.job_id ? `/jobs/${data.job_id}/tasks` : '/tasks' })
         }
-        if (updates.status === 'blocked' && existingTask.status !== 'blocked') {
+        if (updates.status === 'blocked' && existingTask.status !== 'blocked' && data.job_id) {
           const targets = await getJobNotifyTargets(data.job_id, db)
           await notify({ admin: db, userIds: targets, type: 'task_blocked', title: `Task blocked: ${data.title}`, link: `/jobs/${data.job_id}/tasks` })
         }

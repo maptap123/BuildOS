@@ -37,6 +37,16 @@ describe('can', () => {
     assert.equal(august.can('leads', 'delete'), true)
   })
 
+  test('Meetings: office sees them, crew never; only a meetings.can_delete row deletes', () => {
+    const augustWithRow = accessFrom('august', [row('admin', all), row('meetings', all)])
+    assert.equal(officeNoBudgetRow.can('meetings', 'view'), true)
+    assert.equal(jason.can('meetings', 'view'), true)
+    assert.equal(crew.can('meetings', 'view'), false)
+    // Office with full admin delete still can't delete a Meeting without its own row.
+    assert.equal(officeNoBudgetRow.can('meetings', 'delete'), false)
+    assert.equal(augustWithRow.can('meetings', 'delete'), true)
+  })
+
   test('the Owners page is never implied by office: it needs its own row', () => {
     assert.equal(officeNoBudgetRow.can('owners', 'view'), false)
     assert.equal(august.can('owners', 'view'), true)

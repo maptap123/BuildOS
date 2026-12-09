@@ -3632,6 +3632,183 @@ export type Database = {
         }
         Relationships: []
       }
+      meeting_audio_parts: {
+        Row: {
+          bytes: number
+          created_at: string
+          meeting_id: string
+          mime: string
+          part: number
+          path: string
+          segment: number
+        }
+        ComputedFields: never
+        Insert: {
+          bytes: number
+          created_at?: string
+          meeting_id: string
+          mime: string
+          part: number
+          path: string
+          segment: number
+        }
+        Update: {
+          bytes?: number
+          created_at?: string
+          meeting_id?: string
+          mime?: string
+          part?: number
+          path?: string
+          segment?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_audio_parts_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meeting_links: {
+        Row: {
+          id: string
+          job_id: string | null
+          lead_id: string | null
+          meeting_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          job_id?: string | null
+          lead_id?: string | null
+          meeting_id: string
+        }
+        Update: {
+          id?: string
+          job_id?: string | null
+          lead_id?: string | null
+          meeting_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meeting_links_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_links_lead_id_fkey"
+            columns: ["lead_id"]
+            isOneToOne: false
+            referencedRelation: "leads"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meeting_links_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      meetings: {
+        Row: {
+          attempts: number
+          audio_deleted_at: string | null
+          chat_message_id: string | null
+          created_at: string
+          created_by: string | null
+          error: string | null
+          held_at: string
+          id: string
+          is_backfill: boolean
+          last_part_at: string | null
+          lease: string | null
+          lease_until: string | null
+          outcomes: NonNullable<Json>
+          search: unknown
+          source: string
+          speakers: NonNullable<Json>
+          status: string
+          summary: string | null
+          title: string | null
+          transcript: string
+          transcripts: NonNullable<Json>
+          updated_at: string
+          utterances: Json | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          audio_deleted_at?: string | null
+          chat_message_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          held_at?: string
+          id?: string
+          is_backfill?: boolean
+          last_part_at?: string | null
+          lease?: string | null
+          lease_until?: string | null
+          outcomes?: NonNullable<Json>
+          search?: never
+          source: string
+          speakers?: NonNullable<Json>
+          status?: string
+          summary?: string | null
+          title?: string | null
+          transcript?: string
+          transcripts?: NonNullable<Json>
+          updated_at?: string
+          utterances?: Json | null
+        }
+        Update: {
+          attempts?: number
+          audio_deleted_at?: string | null
+          chat_message_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          error?: string | null
+          held_at?: string
+          id?: string
+          is_backfill?: boolean
+          last_part_at?: string | null
+          lease?: string | null
+          lease_until?: string | null
+          outcomes?: NonNullable<Json>
+          search?: never
+          source?: string
+          speakers?: NonNullable<Json>
+          status?: string
+          summary?: string | null
+          title?: string | null
+          transcript?: string
+          transcripts?: NonNullable<Json>
+          updated_at?: string
+          utterances?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "meetings_chat_message_id_fkey"
+            columns: ["chat_message_id"]
+            isOneToOne: false
+            referencedRelation: "team_chat_messages"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "meetings_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
           body: string | null
@@ -4963,7 +5140,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
-          job_id: string
+          job_id: string | null
           task_id: string
           updated_at: string
         }
@@ -4973,7 +5150,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
-          job_id: string
+          job_id?: string | null
           task_id: string
           updated_at?: string
         }
@@ -4982,7 +5159,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
-          job_id?: string
+          job_id?: string | null
           task_id?: string
           updated_at?: string
         }
@@ -5022,7 +5199,8 @@ export type Database = {
           due_date: string | null
           estimated_hours: number | null
           id: string
-          job_id: string
+          job_id: string | null
+          meeting_id: string | null
           priority: string
           schedule_item_id: string | null
           status: string
@@ -5042,7 +5220,8 @@ export type Database = {
           due_date?: string | null
           estimated_hours?: number | null
           id?: string
-          job_id: string
+          job_id?: string | null
+          meeting_id?: string | null
           priority?: string
           schedule_item_id?: string | null
           status?: string
@@ -5061,7 +5240,8 @@ export type Database = {
           due_date?: string | null
           estimated_hours?: number | null
           id?: string
-          job_id?: string
+          job_id?: string | null
+          meeting_id?: string | null
           priority?: string
           schedule_item_id?: string | null
           status?: string
@@ -5096,6 +5276,13 @@ export type Database = {
             columns: ["job_id"]
             isOneToOne: false
             referencedRelation: "jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
             referencedColumns: ["id"]
           },
           {
@@ -5452,9 +5639,10 @@ export type Database = {
           error: string | null
           expected_updated_at: string | null
           expires_at: string
-          fixer_job_id: string
+          fixer_job_id: string | null
           id: string
           lines: NonNullable<Json>
+          meeting_id: string | null
           message_id: string | null
           payload: NonNullable<Json>
           record_id: string | null
@@ -5472,9 +5660,10 @@ export type Database = {
           error?: string | null
           expected_updated_at?: string | null
           expires_at?: string
-          fixer_job_id: string
+          fixer_job_id?: string | null
           id?: string
           lines: NonNullable<Json>
+          meeting_id?: string | null
           message_id?: string | null
           payload: NonNullable<Json>
           record_id?: string | null
@@ -5491,9 +5680,10 @@ export type Database = {
           error?: string | null
           expected_updated_at?: string | null
           expires_at?: string
-          fixer_job_id?: string
+          fixer_job_id?: string | null
           id?: string
           lines?: NonNullable<Json>
+          meeting_id?: string | null
           message_id?: string | null
           payload?: NonNullable<Json>
           record_id?: string | null
@@ -5521,6 +5711,13 @@ export type Database = {
             columns: ["fixer_job_id"]
             isOneToOne: false
             referencedRelation: "team_chat_fixer_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "team_chat_proposals_meeting_id_fkey"
+            columns: ["meeting_id"]
+            isOneToOne: false
+            referencedRelation: "meetings"
             referencedColumns: ["id"]
           },
           {
@@ -5598,6 +5795,7 @@ export type Database = {
           followups_checked_at: string | null
           followups_scanned_seq: number
           id: string
+          meeting_posts: boolean
           name: string
         }
         ComputedFields: never
@@ -5609,6 +5807,7 @@ export type Database = {
           followups_checked_at?: string | null
           followups_scanned_seq?: number
           id?: string
+          meeting_posts?: boolean
           name: string
         }
         Update: {
@@ -5619,6 +5818,7 @@ export type Database = {
           followups_checked_at?: string | null
           followups_scanned_seq?: number
           id?: string
+          meeting_posts?: boolean
           name?: string
         }
         Relationships: [

@@ -1,4 +1,5 @@
 import { fail, ok, permError, type FixerTool } from './types'
+import { searchMeetings } from '@/lib/meetings/search'
 
 export const SEARCH_TOOLS: FixerTool[] = [
   {
@@ -32,6 +33,28 @@ export const SEARCH_TOOLS: FixerTool[] = [
         results.schedule = data ?? []
       }
       return ok({ results, query: q })
+    },
+  },
+  {
+    name: 'search_meetings',
+    description: 'Search the office’s recorded Meetings (what was said in meetings, not signed records) by words, or list the Meetings about a job_id or lead_id. Use when the other records don’t answer a question. Always say which meeting and its date, and prefer a signed Contract or Change Order if they disagree. Office team only.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query:   { type: 'string', description: 'Words to look for' },
+        job_id:  { type: 'string', description: 'Only Meetings about this job' },
+        lead_id: { type: 'string', description: 'Only Meetings about this lead' },
+      },
+    },
+    scopes: ['agent'],
+    async run({ db, access }, params) {
+      // Meetings are for the office team only; crew asking Fixer get nothing from them.
+      if (!access.can('meetings', 'view')) return permError()
+      try {
+        return ok(await searchMeetings(db, params))
+      } catch (err) {
+        return fail((err as Error).message, 400)
+      }
     },
   },
 ]

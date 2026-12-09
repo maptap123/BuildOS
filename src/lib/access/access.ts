@@ -10,6 +10,7 @@
  *     passes a delete check through being office; only a module's own can_delete does.
  *   - the Owners page is for the owners, not everyone in the office: it always needs its
  *     own owners row.
+ *   - deleting a Meeting is for August alone: it needs its own meetings.can_delete row.
  * - Money (contract amounts, costs, pay, JDC's cost on selections) is seen by office and by
  *   anyone with budget.can_view. Crew have neither, so crew never see money. Use hideMoney
  *   on anything that leaves the server.
@@ -39,6 +40,8 @@ export interface Access {
 }
 
 const NOT_IMPLIED_BY_OFFICE: ReadonlySet<string> = new Set(['owners'])
+/** Modules where office may do everything except delete. */
+const DELETE_NOT_IMPLIED: ReadonlySet<string> = new Set(['meetings'])
 
 export function accessFrom(userId: string, rows: readonly PermissionRow[]): Access {
   const byModule = new Map(rows.map(r => [r.module, r]))
@@ -50,6 +53,7 @@ export function accessFrom(userId: string, rows: readonly PermissionRow[]): Acce
   const can = (module: PermissionModule, action: Action): boolean => {
     if (flag(module, action)) return true
     if (!isOffice || NOT_IMPLIED_BY_OFFICE.has(module)) return false
+    if (action === 'delete' && DELETE_NOT_IMPLIED.has(module)) return false
     return action !== 'delete' || officeMayDelete
   }
 

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import {
   Target, DollarSign, Calendar, CheckSquare,
   FileText, Folder, Users, HardHat, BarChart3, TrendingUp,
-  Clock, ShieldCheck, LogOut, Trash2, ChevronRight, ClipboardList, Palette, Gauge, LayoutTemplate, MessagesSquare,
+  Clock, ShieldCheck, LogOut, Trash2, ChevronRight, ClipboardList, Palette, Gauge, LayoutTemplate, MessagesSquare, Mic,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { usePermissions } from '@/hooks/usePermissions'
@@ -20,6 +20,7 @@ const SECTIONS = [
     title: 'Management',
     items: [
       { key: 'chat',          label: 'Chat',           icon: MessagesSquare, href: '/chat',        description: 'Team messages with Fixer' },
+      { key: 'meetings',      label: 'Meetings',       icon: Mic,          href: '/meetings',     description: 'Record a meeting, or upload one' },
       { key: 'owners',        label: 'Owners View',    icon: Gauge,        href: '/owners',       description: 'Live crew, every job’s margin' },
       { key: 'leads',         label: 'Leads',          icon: Target,       href: '/leads',        description: 'CRM pipeline' },
       { key: 'finance',       label: 'Finance',        icon: BarChart3,    href: '/finance',      description: 'Overview & reports' },
@@ -80,6 +81,7 @@ export default function MorePage() {
   function canUseItem(key: string): boolean {
     if (key === 'chat') return true
     if (key === 'owners') return can('owners', 'view') // not implied by admin
+    if (key === 'meetings') return allows('meetings', 'view')
     if (OFFICE_ONLY.has(key) && !isOfficeUser && !(key === 'selections' && can('selections', 'view'))) return false
     if (key === 'time-clock') return allows('time_clock', 'view') || can('jobs', 'view')
     if (key === 'logs') return allows('logs', 'view')

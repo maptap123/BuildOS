@@ -15,7 +15,11 @@ import {
 
 type TaskWithJob = Task & {
   job: { id: string; name: string; status: string } | null
+  meeting_id?: string | null
 }
+
+const taskHref = (task: TaskWithJob) =>
+  task.job_id ? `/jobs/${task.job_id}/tasks` : task.meeting_id ? `/meetings/${task.meeting_id}` : '/tasks'
 
 type Filter = 'mine' | 'all'
 type DueFilter = 'any' | 'overdue' | 'today' | 'week' | 'blocked'
@@ -378,14 +382,14 @@ export function MyTasksClient() {
                         {done ? <CheckCircle2 size={22} /> : <Circle size={22} />}
                       </button>
 
-                      {/* Content — links to the job's task list for details */}
-                      <Link href={`/jobs/${task.job_id}/tasks`} className="flex-1 min-w-0">
+                      {/* Content — links to the job's task list, or the meeting a job-less to-do came from */}
+                      <Link href={taskHref(task)} className="flex-1 min-w-0">
                         <p className={`text-sm font-medium leading-snug ${done ? 'line-through text-gray-400' : 'text-navy-800'}`}>
                           {task.title}
                         </p>
                         <div className="flex items-center gap-2 mt-1 flex-wrap">
                           <span className="text-[11px] text-gray-400 truncate max-w-[45%]">
-                            {task.job?.name ?? ''}
+                            {task.job?.name ?? (task.meeting_id ? 'From a meeting' : '')}
                           </span>
                           <span className={`inline-block w-1.5 h-1.5 rounded-full shrink-0 ${PRIORITY_DOT[task.priority]}`} />
                           {task.due_date && (

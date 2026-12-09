@@ -17,6 +17,7 @@ import { searchQuickBooks } from '@/lib/quickbooks/lookup'
 import { UUID, type ProposalAction } from './types'
 import { isJobTrashed } from '@/lib/jobs/trash'
 import { priceEstimate } from '@/lib/estimates/totals'
+import { searchMeetings } from '@/lib/meetings/search'
 
 type Params = Record<string, unknown>
 
@@ -200,6 +201,15 @@ const TOOLS: ChatTool[] = [
       if (p.lead_id) query = query.eq('related_record_id', id(p.lead_id))
       if (q) query = query.ilike('file_name', `%${q}%`)
       return check(await query)
+    },
+  },
+  {
+    name: 'search_meetings',
+    description: 'Search the office’s recorded Meetings (what was said, not signed records) by words, or list the Meetings about a job_id or lead_id. Use when the other records don’t answer a question. Always name the meeting and its date when you use one, and prefer a signed Contract or Change Order if they disagree.',
+    needs: ['meetings'],
+    parameters: object({ query: str, job_id: uuid, lead_id: uuid }),
+    async run(admin, _chat, p) {
+      return searchMeetings(admin, p)
     },
   },
   {
@@ -418,6 +428,27 @@ export async function runChatTool(admin: Admin, context: ChatJobContext, name: s
   }
   try {
     return { data: lookup ? await lookup.run(admin, context.chatId, params) : await saveProposal(admin, context, proposal!.action, params) }
+  } catch (err) {
+    return { error: (err as Error).message }
+  }
+}
+
+/**
+ * Lookups for Fixer's background reading of a Meeting. Meetings are office-only, so these
+ * run without the per-member check a chat answer needs.
+ */
+export function meetingLookupSchemas(names: readonly string[]) {
+  return TOOLS.filter(t => names.includes(t.name)).map(({ name, description, parameters }) => ({ name, description, parameters }))
+}
+
+export async function runMeetingLookup(admin: Admin, chatId: string, name: string, params: Params) {
+  const tool = TOOLS.find(t => t.name === name)
+  if (!tool) return null
+  if (typeof params.job_id === 'string' && params.job_id && await isJobTrashed(admin, params.job_id)) {
+    return { error: 'That job is in the trash' }
+  }
+  try {
+    return { data: await tool.run(admin, chatId, params) }
   } catch (err) {
     return { error: (err as Error).message }
   }

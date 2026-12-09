@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Calendar, Users, Plus, FileText, CheckSquare, CalendarDays, DollarSign, AlertCircle, TrendingUp, Tag } from 'lucide-react'
 import { currentAccess } from '@/lib/access/server'
+import { RecordMeetings } from '@/components/meetings/RecordMeetings'
 import type { Job, DailyLog, Task, ScheduleItem, Contact } from '@/types'
 import { CloseoutPanel } from '@/components/jobs/CloseoutPanel'
 import { JobContactsPanel } from '@/components/jobs/JobContactsPanel'
@@ -464,6 +465,7 @@ export default async function JobDetailPage({
         </div>
       )}
 
+      {access.can('meetings', 'view') && <RecordMeetings jobId={id} />}
     </div>
   )
 }

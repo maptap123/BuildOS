@@ -1,5 +1,6 @@
 'use client'
 
+import { RecordMeetings } from '@/components/meetings/RecordMeetings'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -752,6 +753,9 @@ export function LeadDetailClient({
               </div>
             )}
           </div>
+
+          {/* Meetings that discussed this lead (office only; renders nothing otherwise) */}
+          <RecordMeetings leadId={lead.id} />
 
           {/* Activity */}
           <div className={card}>

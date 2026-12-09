@@ -359,9 +359,9 @@ export async function applyProposal(admin: Admin, proposal: ProposalRow, approve
       const done = p.status === 'done' ? { completed_at: new Date().toISOString(), completed_by: approverId } : {}
       const task = await update('tasks', { ...p, ...done })
       if (p.assigned_to) {
-        await notify({ admin, userIds: [p.assigned_to as string], type: 'task_assigned', title: `You were assigned: ${task.title}`, link: `/jobs/${task.job_id}/tasks` })
+        await notify({ admin, userIds: [p.assigned_to as string], type: 'task_assigned', title: `You were assigned: ${task.title}`, link: task.job_id ? `/jobs/${task.job_id}/tasks` : '/tasks' })
       }
-      if (p.status === 'blocked') {
+      if (p.status === 'blocked' && task.job_id) {
         await notify({ admin, userIds: await getJobNotifyTargets(task.job_id, admin), type: 'task_blocked', title: `Task blocked: ${task.title}`, link: `/jobs/${task.job_id}/tasks` })
       }
       return

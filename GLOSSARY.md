@@ -69,6 +69,14 @@ A Vendor that provides materials.
 **Fixer**
 The AI assistant that users see and talk to. It runs on a VPS and is powered by the Hermes agent; "Hermes" is only the underlying software and the legacy name still used in code. Use "Fixer" everywhere people read it.
 
+**Meeting**
+A recorded in-person conversation of the Office team, among themselves or with a Client, kept permanently: its date, who was there, its Transcript, and a short summary written by Fixer. One Meeting often covers several Jobs and Leads, and is linked to each one it discusses. Only the Office team can see Meetings, directly or through Fixer. Fixer treats a Meeting as what was said, not what was agreed: a signed Contract or Change Order outranks it.
+_Avoid_: memory (Fixer searching Meetings is not a separate thing), notes (that's a Lead timeline entry)
+
+**Transcript**
+The word-for-word text of a Meeting, with who said what.
+_Avoid_: transcription (the act, not the text)
+
 **BuilderTrend** (casual: BT)
 The system JDC used before BuildOS. Its data has been copied into BuildOS. No longer used: JDC has run only on BuildOS since early November 2026.
 

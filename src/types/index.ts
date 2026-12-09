@@ -18,7 +18,8 @@ export type PermissionModule =
   | "admin"
   | "ai"
   | "owners"
-  | "selections";
+  | "selections"
+  | "meetings";
 
 export type JobStatus =
   | "lead"
@@ -336,7 +337,9 @@ export interface ScheduleCrewSummary {
 
 export interface Task {
   id: string;
-  job_id: string;
+  /** Null for a to-do that belongs to no job (most come from Meetings). */
+  job_id: string | null;
+  meeting_id?: string | null;
   title: string;
   description: string | null;
   status: TaskStatus;

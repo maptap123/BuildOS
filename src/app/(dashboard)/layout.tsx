@@ -7,7 +7,7 @@ import {
   Briefcase, DollarSign, Calendar, CheckSquare, FileText, LogOut,
   ChevronDown, ShieldCheck, Clock, Folder, Users, Target, TrendingUp,
   HardHat, BarChart3, ClipboardList,
-  Home, Grid3X3, Palette, Gauge, LayoutTemplate, MessagesSquare,
+  Home, Grid3X3, Palette, Gauge, LayoutTemplate, MessagesSquare, Mic,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useJob } from '@/hooks/useJob'
@@ -19,6 +19,7 @@ import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { UnreadBadge, useUnreadChats } from '@/components/chat/ChatNavIcon'
 import { disablePush } from '@/lib/teamChat/pushClient'
 import { ActiveJobProvider, useActiveJob } from '@/contexts/ActiveJobContext'
+import { MeetingRecorderProvider, RecordingBar } from '@/contexts/MeetingRecorderContext'
 import { SelectedJobHeaderActions } from '@/components/jobs/SelectedJobHeaderActions'
 import type { Job } from '@/types'
 
@@ -45,6 +46,7 @@ function isGroup(item: NavItem): item is NavGroup {
 // ── Desktop grouped nav ──────────────────────────────────────────────────────
 const DESKTOP_NAV: NavItem[] = [
   { key: 'chat',     label: 'Chat',     icon: MessagesSquare },
+  { key: 'meetings', label: 'Meetings', icon: Mic },
   { key: 'owners',   label: 'Owners',   icon: Gauge     },
   { key: 'leads',    label: 'Leads',    icon: Target    },
   { key: 'jobs',     label: 'Jobs',     icon: Briefcase },
@@ -112,7 +114,9 @@ const MOBILE_NAV = [
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <ActiveJobProvider>
-      <DashboardLayoutInner>{children}</DashboardLayoutInner>
+      <MeetingRecorderProvider>
+        <DashboardLayoutInner>{children}</DashboardLayoutInner>
+      </MeetingRecorderProvider>
     </ActiveJobProvider>
   )
 }
@@ -195,6 +199,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
     // Everyone can chat; each chat is limited to its own members.
     if (key === 'home' || key === 'more' || key === 'chat') return true
     if (key === 'owners') return can('owners', 'view') // not implied by admin
+    if (key === 'meetings') return allows('meetings', 'view')
     if (key === 'time-clock') return allows('time_clock', 'view') || can('jobs', 'view')
     if (key === 'jobs') return allows('jobs', 'view')
     if (key === 'schedule') return allows('schedule', 'view')
@@ -225,6 +230,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   function tabHref(key: string): string {
     if (key === 'owners')     return '/owners'
     if (key === 'chat')       return '/chat'
+    if (key === 'meetings')   return '/meetings'
     if (key === 'leads')      return '/leads'
     if (key === 'jobs')       return '/jobs'
     if (key === 'finance')    return '/finance'
@@ -246,6 +252,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
   function isActiveDesktop(key: string): boolean {
     if (key === 'owners')     return pathname.startsWith('/owners')
     if (key === 'chat')       return inChat
+    if (key === 'meetings')   return pathname.startsWith('/meetings')
     if (key === 'leads')      return pathname.startsWith('/leads')
     if (key === 'jobs')       return pathname === '/jobs' || (!!urlJobId && segments.length === 2)
     if (key === 'finance')    return pathname.startsWith('/finance')
@@ -533,6 +540,7 @@ function DashboardLayoutInner({ children }: { children: React.ReactNode }) {
 
       {/* Offline log drafts: retry pending sends on app open / reconnect */}
       <LogDraftSync />
+      <RecordingBar />
     </div>
   )
 }
