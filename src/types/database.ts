@@ -1585,8 +1585,9 @@ export type Database = {
           unit_cost: number
           uom: string
           updated_at: string
+          fixer_line_revision: string | null
         }
-        ComputedFields: never
+        ComputedFields: "fixer_line_revision"
         Insert: {
           ai_rationale?: string | null
           allowance?: string | null
@@ -1920,6 +1921,58 @@ export type Database = {
             columns: ["request_id"]
             isOneToOne: false
             referencedRelation: "fixer_privacy_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fixer_line_changes: {
+        Row: {
+          after: Json | null
+          before: NonNullable<Json>
+          created_at: string
+          estimate_id: string
+          instruction_quote: string
+          line_id: string
+          operation: string
+          operation_id: string
+          request_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          after?: Json | null
+          before: NonNullable<Json>
+          created_at?: string
+          estimate_id: string
+          instruction_quote: string
+          line_id: string
+          operation: string
+          operation_id: string
+          request_id: string
+        }
+        Update: {
+          after?: Json | null
+          before?: NonNullable<Json>
+          created_at?: string
+          estimate_id?: string
+          instruction_quote?: string
+          line_id?: string
+          operation?: string
+          operation_id?: string
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fixer_line_changes_estimate_id_fkey"
+            columns: ["estimate_id"]
+            isOneToOne: false
+            referencedRelation: "estimates"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fixer_line_changes_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "fixer_requests"
             referencedColumns: ["id"]
           },
         ]
@@ -6061,6 +6114,20 @@ export type Database = {
         Args: { p_id: string; p_lease: string }
         Returns: Json
       }
+      change_fixer_estimate_line: {
+        Args: {
+          p_explicit: boolean
+          p_instruction_quote: string
+          p_lease: string
+          p_line: string
+          p_operation: string
+          p_operation_id: string
+          p_patch: Json
+          p_request: string
+          p_revision: string
+        }
+        Returns: Json
+      }
       check_qb_project_admin: { Args: { p_actor: string }; Returns: undefined }
       claim_fixer_employee_delivery: {
         Args: Record<PropertyKey, never>
@@ -6216,6 +6283,40 @@ export type Database = {
         Returns: boolean
       }
       fixer_employee_unique_phone: { Args: { p_user: string }; Returns: string }
+      fixer_line_revision: {
+        Args: {
+          l: Omit<
+            Database["public"]["Tables"]["estimate_lines"]["Row"],
+            Database["public"]["Tables"]["estimate_lines"]["ComputedFields"]
+          >
+        }
+        Returns: string
+      }
+      fixer_valid_request: {
+        Args: { p_lease: string; p_request: string }
+        Returns: {
+          created_at: string
+          deadline: string
+          error: string | null
+          estimate_id: string
+          finished_at: string | null
+          id: string
+          lease_token: string | null
+          lease_until: string | null
+          message: string
+          progress: string
+          result: string | null
+          started_at: string | null
+          status: string
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "fixer_requests"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       hold_fixer_employee_request: {
         Args: { p_id: string }
         Returns: undefined
@@ -6243,6 +6344,10 @@ export type Database = {
       }
       read_fixer_employee_tool: {
         Args: { p_id: string; p_lease: string; p_params: Json; p_tool: string }
+        Returns: Json
+      }
+      read_fixer_estimate_lines: {
+        Args: { p_lease: string; p_request: string }
         Returns: Json
       }
       set_job_quickbooks_project: {

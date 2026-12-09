@@ -13,7 +13,7 @@ import { mergeCostTypeRows } from '@/lib/estimates/costBreakdown'
 import { buildAiEstimateLines } from '@/lib/estimates/aiLines'
 import { stageEstimateLineProposals } from '@/lib/estimates/stageProposals'
 import type { Json } from '@/types/database'
-import { fail, ok, permError, type Admin, type FixerTool } from './types'
+import { fail, ok, permError, type FixerTool } from './types'
 
 export const ESTIMATING_TOOLS: FixerTool[] = [
   {
@@ -179,9 +179,8 @@ export const ESTIMATING_TOOLS: FixerTool[] = [
     async run({ db, access, background }) {
       if (!background) return permError()
       if (!access.can('budget', 'view')) return permError()
-      // read_fixer_estimate_lines is not in the generated types (it does not exist
-      // in the live database), so it goes through the untyped call.
-      const { data, error } = await untypedRpc(db)('read_fixer_estimate_lines', {
+      if (!background.lease_token) return fail('Request lease no longer valid', 409)
+      const { data, error } = await db.rpc('read_fixer_estimate_lines', {
         p_request: background.id, p_lease: background.lease_token,
       })
       if (error) return fail(error.message, 409)
@@ -220,18 +219,19 @@ export const ESTIMATING_TOOLS: FixerTool[] = [
         return fail('operation must be edit or delete', 400)
       }
       if (!access.can('budget', params.operation === 'delete' ? 'delete' : 'edit')) return permError()
-      if (!UUID.test(String(params.operation_id ?? '')) || !UUID.test(String(params.line_id ?? ''))
+      if (!UUID.test(String(params.line_id ?? ''))
         || typeof params.expected_revision !== 'string' || !/^[a-f0-9]{32}$/.test(params.expected_revision)
         || params.explicit_user_request !== true || typeof params.instruction_quote !== 'string'
         || params.instruction_quote.trim().length < 8 || params.instruction_quote.length > 30000
         || !params.patch || typeof params.patch !== 'object' || Array.isArray(params.patch)) {
-        return fail('A stable operation ID, current line revision, patch and explicit user instruction are required', 400)
+        return fail('A current line revision, patch and explicit user instruction are required', 400)
       }
-      // Same as read_fixer_estimate_lines: missing from the generated types.
-      const { data, error } = await untypedRpc(db)('change_fixer_estimate_line', {
+      if (!background.lease_token) return fail('Request lease no longer valid', 409)
+      const operationId = lineOperationId(background.id, params)
+      const { data, error } = await db.rpc('change_fixer_estimate_line', {
         p_request: background.id, p_lease: background.lease_token,
-        p_operation_id: params.operation_id, p_operation: params.operation, p_line: params.line_id,
-        p_revision: params.expected_revision, p_patch: params.patch,
+        p_operation_id: operationId, p_operation: params.operation, p_line: String(params.line_id),
+        p_revision: params.expected_revision, p_patch: params.patch as Json,
         p_instruction_quote: params.instruction_quote, p_explicit: params.explicit_user_request,
       })
       if (error) return fail(error.message, 409)
@@ -240,11 +240,16 @@ export const ESTIMATING_TOOLS: FixerTool[] = [
   },
 ]
 
-type UntypedRpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-
-/** For RPCs the generated Database type does not know about. Same call, no type check. */
-function untypedRpc(db: Admin): UntypedRpc {
-  return db.rpc.bind(db) as unknown as UntypedRpc
+/**
+ * The same change asked for twice in one request (a retried tool call) gets the same ID, so
+ * the database applies it once. Derived here because Fixer is never asked to invent IDs.
+ */
+function lineOperationId(requestId: string, params: Record<string, unknown>): string {
+  const h = createHash('sha256').update(canonicalJson({
+    request: requestId, line: params.line_id, operation: params.operation,
+    revision: params.expected_revision, patch: params.patch,
+  })).digest('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`
 }
 
 /**
