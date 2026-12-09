@@ -98,6 +98,7 @@ const CSS = `
     .page-break { break-before: page; }
     table { break-inside: auto; }
     tr { break-inside: avoid; break-after: auto; }
+    .internal-note-row { break-before: avoid; }
   }
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   body { background: #ffffff; }
@@ -165,6 +166,12 @@ const CSS = `
   td { padding: 9px 8px; border-top: 1px solid #e5e7eb; vertical-align: top; }
   .phase-row td { background: #eef2f7; color: #0f2a4a; font-size: 11px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase; }
   .notes { display: block; margin-top: 3px; color: #6b7280; font-size: 11px; }
+  /* Sits right under its line item, full table width, so a long note stays a line or two. */
+  .internal-note-row td {
+    border-top: 0; padding-top: 0; padding-bottom: 8px;
+    color: #b45309; font-size: 11px; font-style: italic; white-space: pre-wrap;
+  }
+  .internal-note-row strong { font-style: normal; }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* The labor/material/sub trio reads as one block that adds up to the unit cost beside it. */
   .split { background: #f8fafc; color: #334155; }
@@ -481,7 +488,8 @@ export default async function PrintProposalPage({
                       {group.lines.map(line => {
                         const isLineHidden = line.client_visible === false
                         return (
-                          <tr key={line.id} style={isLineHidden ? { background: '#fef9c3' } : {}}>
+                          <Fragment key={line.id}>
+                          <tr style={isLineHidden ? { background: '#fef9c3' } : {}}>
                             {disp.showLineNumbers && <td className="num muted">{++lineNo}</td>}
                             <td>
                               {disp.showItemTitle && <span>{line.description}</span>}
@@ -492,11 +500,6 @@ export default async function PrintProposalPage({
                               )}
                               {disp.showDescription && line.notes && <span className="notes">{line.notes}</span>}
                               {disp.showDescription && line.allowance && <span className="notes">Allowance: {line.allowance}</span>}
-                              {isInternalView && line.internal_note && (
-                                <span className="notes" style={{ color: '#d97706', fontStyle: 'italic' }}>
-                                  Internal note: {line.internal_note}
-                                </span>
-                              )}
                             </td>
                             {disp.showCostCode && <td>{line.cost_code || '-'}</td>}
                             {disp.showQtyUnit && <td className="num">{fmtQty(Number(line.quantity))}</td>}
@@ -509,6 +512,17 @@ export default async function PrintProposalPage({
                             {disp.showMarkup && <td className="num">{Number(line.markup_pct)}%</td>}
                             {disp.showLineTotal && <td className="num">{fmtMoney(priceLine(line).price)}</td>}
                           </tr>
+                          {/* Internal note gets its own full-width row. Inside the narrow
+                              Description cell it wrapped into a tall strip that stretched the
+                              whole line item down the page. */}
+                          {isInternalView && line.internal_note && (
+                            <tr className="internal-note-row" style={isLineHidden ? { background: '#fef9c3' } : {}}>
+                              <td colSpan={detailColCount}>
+                                <strong>Internal note:</strong> {line.internal_note}
+                              </td>
+                            </tr>
+                          )}
+                          </Fragment>
                         )
                       })}
                     </Fragment>
