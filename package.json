@@ -13,7 +13,6 @@
     "test:fixer:routes": "tsx scripts/test-fixer-routes.ts",
     "test:fixer:browser": "tsx scripts/test-fixer-browser.ts",
     "test:fixer:fixture": "tsx scripts/fixer-browser-fixture.ts",
-    "test:fixer:private": "tsx scripts/test-fixer-private-worker-routes.ts && tsx scripts/test-fixer-private-worker-db.ts",
     "test:contact-links": "tsx scripts/verify-contact-links.ts",
     "test": "vitest run",
     "test:watch": "vitest"

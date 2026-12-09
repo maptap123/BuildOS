@@ -118,10 +118,11 @@ Rules: real breakage gets fixed and listed (Fixer `navigate_to`; the two Fixer t
 - Step 2 done: `src/lib/estimates/totals.ts` is the only estimate money math.
 - Step 3 done: `src/lib/access/` is the only permission and money-visibility rule. Left as is: the estimate delete rule and the time-clock "no row = allowed" default (both depend on whether a permission row exists).
 - Step 4 done: generated `src/types/database.ts`; every Supabase client is typed.
+- Steps 1-5 LIVE 2026-12-09 16:10 (main d79c813), after a 42-check crew/office comparison against the old live app showed 0 differences.
 - Step 5 done: one Fixer tool registry in `src/lib/fixer/tools/`; `src/lib/hermes` → `src/lib/fixer`, `HermesChatPanel` → `FixerChatPanel`; `navigate_to` works. Deleted two Fixer test scripts for the removed answer-by-text flow.
 
 Open decisions:
 - **Fixer editing existing estimate lines** (`read_estimate_lines` / `change_estimate_line`, background scope): August wants them built (2026-12-09). Pending: propose-and-approve (recommended) or direct edit on explicit instruction. Also, the tool's `run()` needs an `operation_id` its schema does not list.
-- **Privacy review subsystem** (`/api/hermes/privacy-*`, `approval-sms`, `fixer_privacy_*`, `fixer_employee_*` tables): nothing in the app feeds it since the in-app chat stopped queuing to it (2026-11-24), phone intake was dropped and the dispatch helper stopped (2026-12-05). Probably removable; needs August's call and a VPS check.
+- **Privacy review subsystem: REMOVED 2026-12-09** (August). It had handled 2 requests ever (last 2026-11-11); its SMS approval listener was never publicly routed. Deleted the `/api/hermes/{approval-sms,privacy-dispatch,privacy-requests,privacy-tools,privacy-worker}` routes, `employeePrivacy.ts`, `employeeTools.ts` and their tests. VPS containers `buildos-approval-sms`, `buildos-privacy-worker`, `buildos-privacy-dispatch` stopped with restart=no; `/opt/buildos-privacy-transport` and `/etc/buildos-privacy` kept. Database tables `fixer_privacy_*`, `fixer_employee_*` and their functions are still there (empty apart from 2 old requests); drop them in a later migration if nobody misses the feature.
 - `find_comparable_estimates` with no matches still tells Fixer to price "from market rates" and mark lines source "market", which conflicts with "Fixer never names lines".
 - The VPS gateway keeps its own tool list; `navigate_to` works in BuildOS now but Fixer only uses it if the gateway offers it.
