@@ -25,13 +25,13 @@ export interface FixerContext {
 }
 
 /**
- * Lets Fixer read the team chats this person belongs to, and no others. The tag
+ * Lets Fixer read (and, once they approve a message, post in) the team chats this person belongs to, and no others. The tag
  * says how to use it, so Fixer doesn't mistake a team chat for text messages.
  */
 async function chatAccessTag(admin: ReturnType<typeof createAdminClient>, userId: string) {
   const chats = await readableChats(admin, userId).catch(() => [])
   if (chats.length === 0) return ''
-  return `[BuildOS team chats: if this question involves what was said in one, use the BuildOS agent API tools list_team_chats then read_team_chat, passing chat_access:${createChatAccess(userId)}]`
+  return `[BuildOS team chats: if this question involves what was said in one, use the BuildOS agent API tools list_team_chats then read_team_chat; to send a message to one for them, draft it, get their OK on the exact text, then use post_team_chat. Pass chat_access:${createChatAccess(userId)}]`
 }
 
 export async function* fixerStream(

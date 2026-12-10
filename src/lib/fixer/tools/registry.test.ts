@@ -43,7 +43,7 @@ test('the Unknown tool list is the agent-scope registry', () => {
     'list_budget', 'get_budget_summary', 'list_change_orders', 'create_change_order', 'list_actuals',
     'list_daily_logs', 'create_daily_log',
     'find_comparable_estimates', 'find_line_pricing', 'add_estimate_lines',
-    'list_team_chats', 'read_team_chat',
+    'list_team_chats', 'read_team_chat', 'post_team_chat',
     'search_across_jobs',
     'propose_quickbooks_change', 'list_quickbooks_change_requests',
   ]) assert.ok(body.available_tools.includes(name), name)
