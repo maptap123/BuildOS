@@ -166,17 +166,27 @@ test.describe('Customer Page: one link for the whole project', () => {
   })
 
   test('Homeowner sees only what the office showed, with the attention notice', async ({ page }) => {
+    // Home: the "Needs you" card, and the tab bar; the tab lives in the link.
     await page.goto(`/c/${ids.cpToken}`)
+    await expect(page.getByRole('region', { name: 'Needs your attention' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Sign your contract' })).toBeVisible()
+    await page.getByRole('link', { name: 'Sign your contract' }).click()
+    await expect(page).toHaveURL(/\?tab=documents#contract$/)
+    await expect(page.getByRole('button', { name: 'Sign contract' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Sign contract' }), 'a refresh stays on the tab').toBeVisible()
+
+    await page.getByRole('navigation', { name: 'Your project' }).getByRole('link', { name: 'Proposal' }).click()
     await expect(page.getByRole('heading', { name: 'Option 2' })).toBeVisible()
     await expect(page.getByText('Your choice')).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Option 1' })).toHaveCount(0)
-    await expect(page.getByText('Needs your attention')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Sign your contract' })).toBeVisible()
+    // The shown proposal renders inside the page; the hidden one never does.
+    await expect(page.frameLocator('iframe[title="Option 2"]').getByText('Proposal option 2 body')).toBeVisible()
+
+    await page.goto(`/c/${ids.cpToken}?tab=updates`)
     await expect(page.getByText('Cabinets arrived this week.')).toBeVisible()
     await expect(page.getByAltText('Project photo')).toHaveCount(1)
 
-    // The shown proposal renders inside the page; the hidden one never does.
-    await expect(page.frameLocator('iframe[title="Option 2"]').getByText('Proposal option 2 body')).toBeVisible()
     const picked = await page.request.get(`/api/public/customer-pages/${ids.cpToken}/photos/${await updatePhotoId()}`)
     expect(picked.status()).toBe(200)
     const unpicked = await page.request.get(`/api/public/customer-pages/${ids.cpToken}/photos/${ids.otherPhoto}`)
@@ -201,13 +211,13 @@ test.describe('Customer Page: one link for the whole project', () => {
   })
 
   test('Homeowner signs on the page; the notice goes away and the PDF downloads', async ({ page }) => {
-    await page.goto(`/c/${ids.cpToken}`)
+    await page.goto(`/c/${ids.cpToken}?tab=documents`)
     await page.getByPlaceholder(/Full name/).first().fill('Pat Tester')
     await drawSignature(page)
     await page.getByRole('checkbox').check()
     await page.getByRole('button', { name: 'Sign contract' }).click()
     await expect(page.getByText('Contract signed')).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Needs your attention')).toHaveCount(0)
+    await expectNothingNeedsAttention(page)
 
     const pdf = await page.request.get(`/api/public/customer-pages/${ids.cpToken}/contract-pdf`)
     expect(pdf.status()).toBe(200)
@@ -237,6 +247,8 @@ test.describe('Customer Page: one link for the whole project', () => {
 
     await page.goto(`/c/${ids.cpToken}`)
     await expect(page.getByRole('link', { name: 'Sign change order CO-001: Add a window' })).toBeVisible()
+    await page.goto(`/c/${ids.cpToken}?tab=documents`)
+    await expect(page.getByText('Add a window').first()).toBeVisible()
     await expect(page.getByText('Swap the vanity'), 'a hidden change order is not on the page').toHaveCount(0)
     // Signed contract $3,000 (Option 2) + this $1,500 change.
     await expect(page.getByText('New contract price')).toBeVisible()
@@ -249,14 +261,14 @@ test.describe('Customer Page: one link for the whole project', () => {
   })
 
   test('Homeowner signs the change order; it is approved, filed, frozen and downloadable', async ({ page }) => {
-    await page.goto(`/c/${ids.cpToken}`)
+    await page.goto(`/c/${ids.cpToken}?tab=documents`)
     const card = page.locator(`#co-${ids.co1}`)
     await card.getByPlaceholder(/Full name/).fill('Pat Tester')
     await drawSignature(page)
     await card.getByRole('checkbox').check()
     await card.getByRole('button', { name: 'Sign change order' }).click()
     await expect(page.getByText('Change order signed')).toBeVisible({ timeout: 30_000 })
-    await expect(page.getByText('Needs your attention')).toHaveCount(0)
+    await expectNothingNeedsAttention(page)
 
     const pdf = await page.request.get(`/api/public/customer-pages/${ids.cpToken}/change-orders/${ids.co1}/pdf`)
     expect(pdf.status()).toBe(200)
@@ -287,7 +299,7 @@ test.describe('Customer Page: one link for the whole project', () => {
   test('signing is refused when the office changed the change order since the page loaded', async ({ page }) => {
     const item = await itemId('change_order', ids.co2)
     await office({ action: 'show', item_id: item })
-    await page.goto(`/c/${ids.cpToken}`)
+    await page.goto(`/c/${ids.cpToken}?tab=documents`)
     await admin!.from('change_orders').update({ amount: 450 }).eq('id', ids.co2)
     const card = page.locator(`#co-${ids.co2}`)
     await card.getByPlaceholder(/Full name/).fill('Pat Tester')
@@ -301,11 +313,11 @@ test.describe('Customer Page: one link for the whole project', () => {
 
   test('Homeowner can decline a change order; hiding one closes it everywhere', async ({ page }) => {
     const item = await itemId('change_order', ids.co2)
-    await page.goto(`/c/${ids.cpToken}`)
+    await page.goto(`/c/${ids.cpToken}?tab=documents`)
     page.once('dialog', d => d.accept())
     await page.locator(`#co-${ids.co2}`).getByRole('button', { name: 'I don’t want this change' }).click()
     await expect(page.getByText('You declined this change.')).toBeVisible()
-    await expect(page.getByText('Needs your attention')).toHaveCount(0)
+    await expectNothingNeedsAttention(page)
     const { data: declined } = await admin!.from('change_orders').select('client_rejected_at').eq('id', ids.co2).single()
     expect(declined!.client_rejected_at).not.toBeNull()
 
@@ -336,7 +348,7 @@ test.describe('Customer Page: one link for the whole project', () => {
     await expect(page.getByText('This page isn’t available')).toBeVisible()
     await page.goto(`/p/${ids.opt2Token}`)
     await expect(page.getByText('This page isn’t available')).toBeVisible()
-    await page.goto(`/c/${fresh.public_token}`)
+    await page.goto(`/c/${fresh.public_token}?tab=updates`)
     await expect(page.getByText('Cabinets arrived this week.')).toBeVisible()
   })
 
@@ -345,6 +357,13 @@ test.describe('Customer Page: one link for the whole project', () => {
     return (await loadCustomerPage(admin!, page)).photos[0].id
   }
 })
+
+/** Home, where the "Needs you" card lives, has nothing left to sign. */
+async function expectNothingNeedsAttention(page: Page) {
+  await page.goto(page.url().replace(/[?#].*$/, ''))
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Needs your attention' })).toHaveCount(0)
+}
 
 async function drawSignature(page: Page) {
   const pad = page.getByLabel('Draw your signature').first()

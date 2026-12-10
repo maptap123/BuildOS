@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
-import { Fragment } from 'react'
-import { AlertCircle, Calculator, CheckCircle2, ExternalLink, FileText, Megaphone, XCircle } from 'lucide-react'
-import type { EstimateView } from '@/lib/customerPages/view'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
+import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
+import { ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, XCircle } from 'lucide-react'
+import type { CustomerView, EstimateView } from '@/lib/customerPages/view'
+import { attentionHref, heroImageFrom, homeTiles, pickTab, tabHref, tabsFor, type CustomerTab } from '@/lib/customerPages/layout'
 import { publicCustomerPage } from '@/lib/customerPages/public'
 import { recordView } from '@/lib/customerPages/server'
 import { getStaffViewer } from '@/lib/proposalPages/staff'
@@ -12,6 +14,7 @@ import { changeOrderDisplay } from '@/lib/changeOrders/server'
 
 // The Customer Page: the one private link a Homeowner keeps for their project (GLOSSARY.md).
 // No login (docs/adr/0001-customers-never-log-in.md). Shows only what the office has shown.
+// Look C, "The App" (#11): a Home screen and a bottom tab bar; the open tab is in the link.
 
 export const metadata: Metadata = {
   title: 'Your project · JDC Remodeling',
@@ -19,9 +22,32 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 }
 
+// JDC's brand, for this page only (the rest of BuildOS keeps its own look).
+const display = Cormorant_Garamond({ weight: '600', subsets: ['latin'], display: 'swap', variable: '--font-cp-display' })
+const body = DM_Sans({ subsets: ['latin'], display: 'swap', variable: '--font-cp-body' })
+const headingFont: CSSProperties = { fontFamily: 'var(--font-cp-display), Georgia, serif' }
+const PHONE = '(812) 637-2684'
+const PHONE_HREF = 'tel:+18126372684'
+
 const money = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
 const qty = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(n)
+const longDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
+
+const proposalHref = (id: string) => `${tabHref('proposal')}&item=${encodeURIComponent(id)}`
+
+function TabTitle({ children }: { children: ReactNode }) {
+  return <h1 className="m-0 text-[30px] leading-tight text-[#091b37]" style={headingFont}>{children}</h1>
+}
+
+function ChosenBadge() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4cc] px-2.5 py-0.5 text-xs font-bold text-[#5c4600]">
+      <CheckCircle2 size={12} /> Your choice
+    </span>
+  )
+}
 
 /**
  * An Estimate in the Client layout: cost code, description, quantity and unit under each Phase,
@@ -31,91 +57,34 @@ function EstimateCard({ estimate }: { estimate: EstimateView }) {
   // A running number across the whole Estimate, not restarted per Phase.
   const starts = estimate.phases.map((_, pi) => estimate.phases.slice(0, pi).reduce((sum, ph) => sum + ph.lines.length, 0))
   return (
-    <article className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-100">
-        <Calculator size={18} className="text-[#0f2a4a] shrink-0" />
-        <h3 className="font-semibold text-gray-800 truncate">{estimate.title}</h3>
+    <div className="space-y-3">
+      <div className="overflow-hidden rounded-xl border border-[#e3e6eb]">
+        {estimate.phases.map((phase, pi) => (
+          <Fragment key={phase.name}>
+            <div className={`bg-[#f6f7f9] px-3.5 py-2.5 text-[13px] font-bold ${pi ? 'border-t border-[#e3e6eb]' : ''}`}>{phase.name}</div>
+            {phase.lines.map((line, i) => {
+              const meta = [line.cost_code, `${qty(line.quantity)} ${line.unit}`.trim()].filter(Boolean).join(' · ')
+              return (
+                <div key={`${phase.name}-${i}`} className="flex gap-2 border-t border-[#eef0f3] px-3.5 py-2.5 text-[13px]">
+                  <span className="w-6 shrink-0 tabular-nums text-[#465462]">{starts[pi] + i + 1}.</span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p>{line.description}</p>
+                    {line.notes && <p className="whitespace-pre-wrap text-xs text-[#465462]">{line.notes}</p>}
+                    {meta && <p className="text-[#465462]">{meta}</p>}
+                  </div>
+                </div>
+              )
+            })}
+          </Fragment>
+        ))}
       </div>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
-            <th className="px-3 py-2.5 text-left w-10">#</th>
-            <th className="px-3 py-2.5 text-left">Item</th>
-            <th className="hidden sm:table-cell px-3 py-2.5 text-left">Cost code</th>
-            <th className="hidden sm:table-cell px-3 py-2.5 text-right">Qty</th>
-            <th className="hidden sm:table-cell px-3 py-2.5 text-left">Unit</th>
-          </tr>
-        </thead>
-        <tbody>
-          {estimate.phases.map((phase, pi) => (
-            <Fragment key={phase.name}>
-              <tr className="bg-[#0f2a4a]/5 border-t border-gray-200">
-                <td colSpan={5} className="px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#0f2a4a]">{phase.name}</td>
-              </tr>
-              {phase.lines.map((line, i) => {
-                const n = starts[pi] + i + 1
-                const meta = [line.cost_code, `${qty(line.quantity)} ${line.unit}`.trim()].filter(Boolean).join(' · ')
-                return (
-                  <tr key={`${phase.name}-${i}`} className="border-t border-gray-100 align-top">
-                    <td className="px-3 py-2.5 text-gray-400 tabular-nums">{n}.</td>
-                    <td className="px-3 py-2.5">
-                      <p className="text-gray-800">{line.description}</p>
-                      {line.notes && <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{line.notes}</p>}
-                      {meta && <p className="sm:hidden text-xs text-gray-500 mt-0.5">{meta}</p>}
-                    </td>
-                    <td className="hidden sm:table-cell px-3 py-2.5 text-gray-600 whitespace-nowrap">{line.cost_code || '-'}</td>
-                    <td className="hidden sm:table-cell px-3 py-2.5 text-right text-gray-700 tabular-nums whitespace-nowrap">{qty(line.quantity)}</td>
-                    <td className="hidden sm:table-cell px-3 py-2.5 text-gray-700 whitespace-nowrap">{line.unit}</td>
-                  </tr>
-                )
-              })}
-            </Fragment>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex items-center justify-between border-t-2 border-[#0f2a4a] px-5 py-3">
-        <span className="font-semibold text-gray-800">Total</span>
-        <span className="text-lg font-bold text-[#0f2a4a] tabular-nums">{money(estimate.total)}</span>
+      <div className="flex items-baseline justify-between px-0.5">
+        <span className="text-sm">Total</span>
+        <span className="text-2xl font-bold tabular-nums">{money(estimate.total)}</span>
       </div>
-    </article>
+    </div>
   )
 }
-
-/** One Proposal page, framed (old-style Proposals like Rosie's keep working inside it). */
-function ProposalCard({ proposal: pr }: { proposal: { id: string; name: string; public_token: string; chosen: boolean } }) {
-  return (
-    <article className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
-        <div className="flex items-center gap-2 min-w-0">
-          <FileText size={18} className="text-[#0f2a4a] shrink-0" />
-          <h3 className="font-semibold text-gray-800 truncate">{pr.name}</h3>
-          {pr.chosen && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">
-              <CheckCircle2 size={12} /> Your choice
-            </span>
-          )}
-        </div>
-        <a
-          href={`/p/${pr.public_token}?embed=1`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-sm font-medium text-[#0f2a4a] hover:underline shrink-0"
-        >
-          Full screen <ExternalLink size={14} />
-        </a>
-      </div>
-      <iframe
-        src={`/p/${pr.public_token}?embed=1`}
-        title={pr.name}
-        className="block w-full h-[75vh] border-0"
-        loading="lazy"
-      />
-    </article>
-  )
-}
-
-const longDate = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
 function Unavailable() {
   return (
@@ -123,14 +92,145 @@ function Unavailable() {
       <div className="bg-white rounded-2xl shadow-lg p-10 max-w-md w-full text-center">
         <XCircle size={56} className="mx-auto mb-4 text-gray-300" />
         <h1 className="text-xl font-semibold text-gray-700 mb-2">This page isn’t available</h1>
-        <p className="text-gray-500 text-sm">The link may have changed. Please call JDC Remodeling at (812) 637-2684 for a new one.</p>
+        <p className="text-gray-500 text-sm">The link may have changed. Please call JDC Remodeling at {PHONE} for a new one.</p>
       </div>
     </div>
   )
 }
 
-export default async function CustomerPage({ params }: { params: Promise<{ token: string }> }) {
+function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: string; greeting: string | null; hero: string | null }) {
+  const tiles = homeTiles(view)
+  return (
+    <>
+      <div className="relative h-[290px] overflow-hidden bg-[#091b37]">
+        {hero && (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img src={hero} alt="" className="absolute inset-0 h-full w-full object-cover" />
+        )}
+        <p className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#091b37]">
+          JDC Remodeling
+        </p>
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[#091b37]/[0.86] px-5 py-4 text-white">
+          {greeting && <p className="text-[13px] text-[#c9d1dd]">{greeting}</p>}
+          <h1 className="m-0 text-[30px] leading-[1.05]" style={headingFont}>{title}</h1>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3.5 px-4 py-[18px]">
+        {view.attention.length > 0 && (
+          <section aria-label="Needs your attention" className="flex flex-col gap-2.5">
+            {view.attention.map(a => (
+              <a
+                key={a.ref_id ?? a.kind}
+                href={attentionHref(a)}
+                className="flex items-center gap-3 rounded-[14px] bg-[#fff4cc] p-4 text-[#091b37] no-underline"
+              >
+                <span className="flex flex-1 flex-col gap-0.5">
+                  <span className="text-xs font-bold uppercase text-[#5c4600]">Needs you</span>
+                  <span className="text-[17px] font-bold">{a.text}</span>
+                </span>
+                <span className="rounded-[10px] bg-[#091b37] px-3.5 py-2.5 text-sm font-bold text-white">Sign</span>
+              </a>
+            ))}
+          </section>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {tiles.map(t => (
+            <a key={t.tab} href={tabHref(t.tab)} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
+              <span className="text-xs text-[#465462]">{t.label}</span>
+              <span className="text-base font-bold leading-snug">{t.title}</span>
+              <span className="text-[13px] text-[#465462]">{t.detail}</span>
+            </a>
+          ))}
+          <a href={PHONE_HREF} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
+            <span className="text-xs text-[#465462]">Your team</span>
+            <span className="text-base font-bold leading-snug">JDC Remodeling</span>
+            <span className="text-[13px] text-[#465462]">{PHONE}</span>
+          </a>
+        </div>
+
+        <p className="pt-2 text-center text-xs text-[#465462]">Keep this link: it’s your project page. No password needed.</p>
+      </div>
+    </>
+  )
+}
+
+function ProposalTab({ view, item }: { view: CustomerView; item: string | null }) {
+  // In the order the office dragged them into (issue #16).
+  const things = view.proposalTab.map(x => x.kind === 'proposal'
+    ? { kind: 'proposal' as const, id: x.proposal.id, name: x.proposal.name, chosen: x.proposal.chosen, proposal: x.proposal }
+    : { kind: 'estimate' as const, id: x.estimate.id, name: x.estimate.title, chosen: false, estimate: x.estimate })
+  if (!things.length) {
+    return (
+      <div className="flex flex-col gap-3 px-4 py-5">
+        <TabTitle>Your proposal</TabTitle>
+        <p className="text-sm leading-relaxed text-[#465462]">We’re putting your proposal together. It will show up here as soon as it’s ready.</p>
+      </div>
+    )
+  }
+
+  const open = things.length === 1 ? things[0] : things.find(t => t.id === item)
+  if (!open) {
+    return (
+      <div className="flex flex-col gap-3 px-4 py-5">
+        <TabTitle>Your options</TabTitle>
+        <p className="text-sm text-[#465462]">Tap one to read it.</p>
+        {things.map(t => (
+          <a key={t.id} href={proposalHref(t.id)} className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] bg-white p-4 text-[#091b37] no-underline hover:border-[#f2b900]">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[17px] font-bold">{t.name}</span>
+                {t.chosen && <ChosenBadge />}
+              </span>
+              <span className="text-[13px] text-[#465462]">{t.kind === 'estimate' ? money(t.estimate.total) : 'Proposal'}</span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-[#465462]" />
+          </a>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5 px-4 py-5">
+      {things.length > 1 && (
+        <a href={tabHref('proposal')} className="inline-flex items-center gap-1 text-sm font-medium text-[#465462] no-underline">
+          <ArrowLeft size={15} /> All options
+        </a>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <TabTitle>{open.name}</TabTitle>
+        {open.chosen && <ChosenBadge />}
+      </div>
+      {open.kind === 'estimate' ? (
+        <EstimateCard estimate={open.estimate} />
+      ) : (
+        <>
+          {/* Old-style Proposals (written as their own page) keep their own look and comment layer. */}
+          <div className="overflow-hidden rounded-[14px] border border-[#e3e6eb]">
+            <iframe src={`/p/${open.proposal.public_token}?embed=1`} title={open.name} className="block h-[75vh] w-full border-0" loading="lazy" />
+          </div>
+          <div className="flex items-center justify-between gap-3 text-xs text-[#465462]">
+            <span>Questions? Tap any part of the proposal to leave us a comment.</span>
+            <a href={`/p/${open.proposal.public_token}?embed=1`} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-[#091b37]">
+              Full screen <ExternalLink size={13} />
+            </a>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+export default async function CustomerPage({ params, searchParams }: {
+  params: Promise<{ token: string }>
+  searchParams: Promise<{ tab?: string | string[]; item?: string | string[] }>
+}) {
   const { token } = await params
+  const query = await searchParams
+  const tab: CustomerTab = pickTab(query.tab)
+  const item = typeof query.item === 'string' ? query.item : null
   const p = await publicCustomerPage(token)
   if (!p) return <Unavailable />
   const { admin, page, loaded, view } = p
@@ -144,158 +244,169 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
     : page.job_id
       ? await admin.from('jobs').select('title:name, client_name, address:site_address').eq('id', page.job_id).maybeSingle()
       : { data: null }
+  const title = lead?.title ?? 'Your project'
+  const firstName = lead?.client_name?.trim().split(/\s+/)[0]
+
+  // Home's photo: the first shown Proposal's first image, else plain navy.
+  let hero: string | null = null
+  if (tab === 'home' && view.proposals.length) {
+    const { data } = await admin.from('proposal_pages').select('html').eq('id', view.proposals[0].id).maybeSingle()
+    hero = heroImageFrom(data?.html)
+  }
 
   const contractRow = view.contract ? loaded.contracts.find(c => c.id === view.contract!.id) ?? null : null
-  const contractClauses = contractRow
+  const contractClauses = tab === 'documents' && contractRow
     ? contractRow.status === 'signed' && contractRow.wording_snapshot
       ? contractRow.wording_snapshot.clauses
       : buildSnapshot(contractRow.estimate, contractRow).clauses
     : []
 
-  const changeOrders = await Promise.all(view.changeOrders.map(async ref => {
-    const row = loaded.changeOrders.find(c => c.id === ref.id)!
-    return { coId: ref.id, ...(await changeOrderDisplay(admin, row)) }
-  }))
+  const changeOrders = tab === 'documents'
+    ? await Promise.all(view.changeOrders.map(async ref => {
+      const row = loaded.changeOrders.find(c => c.id === ref.id)!
+      return { coId: ref.id, ...(await changeOrderDisplay(admin, row)) }
+    }))
+    : []
 
   const photosFor = (updateId: string) => loaded.photos.filter(ph => ph.update_id === updateId)
-  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length && !changeOrders.length && !view.estimates.length
+  const photoSrc = (id: string) => `/api/public/customer-pages/${token}/photos/${id}`
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <header className="bg-[#0f2a4a] text-white py-6 px-4">
-        <div className="max-w-4xl mx-auto">
-          <p className="text-xs font-medium tracking-widest text-[#c9a84c] uppercase mb-1">JDC Remodeling</p>
-          <h1 className="text-2xl font-bold leading-snug" style={{ fontFamily: 'var(--font-playfair, Georgia, serif)' }}>
-            {lead?.title ?? 'Your project'}
-          </h1>
-          {(lead?.client_name || lead?.address) && (
-            <p className="text-sm text-blue-100 mt-1">{[lead?.client_name, lead?.address].filter(Boolean).join(' · ')}</p>
-          )}
-        </div>
-      </header>
+    <div className={`${display.variable} ${body.variable} min-h-screen bg-[#eef0f3] text-[#091b37]`} style={{ fontFamily: 'var(--font-cp-body), system-ui, sans-serif' }}>
+      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col bg-white pb-[84px] md:shadow-sm">
+        {staff && (
+          <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
+            You’re viewing this as JDC staff ({staff.name}). This visit isn’t counted as the customer opening it.
+          </div>
+        )}
 
-      {staff && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-center text-xs text-amber-800">
-          You’re viewing this as JDC staff ({staff.name}). This visit isn’t counted as the customer opening it.
-        </div>
-      )}
+        {tab !== 'home' && (
+          <div className="flex items-center gap-2 bg-[#091b37] px-4 py-2.5 text-xs">
+            <span className="font-bold uppercase tracking-[0.16em] text-[#f2b900]">JDC</span>
+            <span className="truncate text-[#c9d1dd]">{title}</span>
+          </div>
+        )}
 
-      <main className="flex-1 py-6 px-4">
-        <div className="max-w-4xl mx-auto space-y-6">
-          {view.attention.length > 0 && (
-            <section aria-label="Needs your attention" className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-5 py-4">
-              <div className="flex items-start gap-3">
-                <AlertCircle className="text-amber-600 shrink-0 mt-0.5" size={22} />
-                <div>
-                  <p className="font-semibold text-amber-900">Needs your attention</p>
-                  <ul className="mt-1 space-y-1">
-                    {view.attention.map(a => (
-                      <li key={a.ref_id ?? a.kind}>
-                        <a href={a.kind === 'sign_change_order' ? `#co-${a.ref_id}` : '#contract'} className="text-amber-900 underline font-medium">{a.text}</a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </section>
-          )}
+        <main className="flex-1">
+          {tab === 'home' && <HomeTab view={view} title={title} greeting={firstName ? `Hi ${firstName}` : null} hero={hero} />}
 
-          {nothingYet && (
-            <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center text-gray-500 text-sm">
-              Nothing here yet. We’ll let you know when there is.
+          {tab === 'proposal' && <ProposalTab view={view} item={item} />}
+
+          {tab === 'documents' && (
+            <div className="flex flex-col gap-3.5 px-4 py-5">
+              <TabTitle>Documents</TabTitle>
+              {!contractRow && !changeOrders.length && (
+                <p className="text-sm leading-relaxed text-[#465462]">Your contract and any change orders will be here, ready to read and sign.</p>
+              )}
+
+              {/* In the order the office put them in (issue #16). */}
+              {view.documents.map((d, n) => {
+                if (d.kind === 'contract') {
+                  if (!contractRow) return null
+                  return (
+                    <section key="contract" id="contract" className="scroll-mt-4 space-y-2">
+                      {contractRow.estimate?.public_token && (
+                        <p className="text-right text-sm">
+                          <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#091b37] hover:underline">
+                            See the full estimate <ExternalLink size={13} />
+                          </a>
+                        </p>
+                      )}
+                      <ContractSection
+                        token={contractRow.estimate?.public_token ?? ''}
+                        title="Construction Contract Proposal"
+                        clauses={contractClauses}
+                        payments={contractRow.payments}
+                        ownerNames={contractRow.owner_names}
+                        jdcSignerName={contractRow.jdc_signer_name}
+                        signed={contractRow.status === 'signed' && contractRow.signed_at
+                          ? { names: (contractRow.signers ?? []).map(s => s.name).join(' and '), at: contractRow.signed_at }
+                          : null}
+                        signUrl={`/api/public/customer-pages/${token}/contract`}
+                        pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
+                      />
+                    </section>
+                  )
+                }
+                const co = changeOrders.find(c => c.coId === d.changeOrder.id)
+                if (!co) return null
+                const { coId, ...rest } = co
+                const firstCo = view.documents.findIndex(x => x.kind === 'change_order') === n
+                return (
+                  <section key={coId} className="space-y-3.5">
+                    {firstCo && <h2 className="pt-2 text-xl" style={headingFont}>{changeOrders.length > 1 ? 'Change orders' : 'Change order'}</h2>}
+                    <ChangeOrderSection
+                      id={`co-${coId}`}
+                      {...rest}
+                      signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
+                      pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
+                    />
+                  </section>
+                )
+              })}
             </div>
           )}
 
-          {view.proposalTab.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-                {view.proposals.length > 1 ? 'Your proposal options' : view.proposals.length ? 'Your proposal' : view.estimates.length > 1 ? 'Your estimates' : 'Your estimate'}
-              </h2>
-              {/* In the order the office put them in (issue #16). */}
-              {view.proposalTab.map(x => x.kind === 'estimate'
-                ? <EstimateCard key={x.estimate.id} estimate={x.estimate} />
-                : <ProposalCard key={x.proposal.id} proposal={x.proposal} />)}
-              {view.proposals.length > 0 && (
-                <p className="text-xs text-gray-500 text-center">Questions? Tap any part of a proposal to leave a comment for us.</p>
+          {tab === 'updates' && (
+            <div className="flex flex-col gap-3 px-4 py-5">
+              <TabTitle>Updates</TabTitle>
+              {!view.updates.length && (
+                <p className="text-sm leading-relaxed text-[#465462]">Once work starts, we’ll post news and photos here.</p>
               )}
-            </section>
-          )}
-
-          {view.documents.map(d => d.kind === 'contract' ? (contractRow && (
-            <section key="contract" id="contract" className="space-y-2 scroll-mt-4">
-              {contractRow.estimate?.public_token && (
-                <p className="text-sm text-gray-500 text-right">
-                  <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#0f2a4a] hover:underline">
-                    See the full estimate <ExternalLink size={13} />
-                  </a>
-                </p>
-              )}
-              <ContractSection
-                token={contractRow.estimate?.public_token ?? ''}
-                title="Construction Contract Proposal"
-                clauses={contractClauses}
-                payments={contractRow.payments}
-                ownerNames={contractRow.owner_names}
-                jdcSignerName={contractRow.jdc_signer_name}
-                signed={contractRow.status === 'signed' && contractRow.signed_at
-                  ? { names: (contractRow.signers ?? []).map(s => s.name).join(' and '), at: contractRow.signed_at }
-                  : null}
-                signUrl={`/api/public/customer-pages/${token}/contract`}
-                pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
-              />
-            </section>
-          )) : (() => {
-            const co = changeOrders.find(c => c.coId === d.changeOrder.id)
-            if (!co) return null
-            const { coId, ...rest } = co
-            return (
-              <ChangeOrderSection
-                key={coId}
-                id={`co-${coId}`}
-                {...rest}
-                signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
-                pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
-              />
-            )
-          })())}
-
-          {view.updates.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">Project updates</h2>
               {view.updates.map(u => {
-                const photos = photosFor(u.id)
+                const [first, ...rest] = photosFor(u.id)
                 return (
-                  <article key={u.id} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 space-y-3">
-                    <div className="flex items-center gap-2 text-xs text-gray-500">
-                      <Megaphone size={14} className="text-[#c9a84c]" />
-                      {longDate(u.posted_at)}
-                    </div>
-                    {u.body && <p className="text-[15px] text-gray-800 leading-relaxed whitespace-pre-wrap">{u.body}</p>}
-                    {photos.length > 0 && (
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {photos.map(ph => {
-                          const src = `/api/public/customer-pages/${token}/photos/${ph.id}`
-                          return (
-                            <a key={ph.id} href={src} target="_blank" rel="noopener noreferrer" className="block aspect-square overflow-hidden rounded-lg bg-gray-100">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={src} alt="Project photo" loading="lazy" className="h-full w-full object-cover" />
-                            </a>
-                          )
-                        })}
-                      </div>
+                  <article key={u.id} className="overflow-hidden rounded-[14px] border border-[#e3e6eb]">
+                    {first && (
+                      <a href={photoSrc(first.id)} target="_blank" rel="noopener noreferrer" className="block bg-[#f6f7f9]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={photoSrc(first.id)} alt="Project photo" loading="lazy" className="block h-[220px] w-full object-cover" />
+                      </a>
                     )}
+                    <div className="flex flex-col gap-2 p-3.5">
+                      <span className="text-xs text-[#465462]">{longDate(u.posted_at)}</span>
+                      {u.body && <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#2b3644]">{u.body}</p>}
+                      {rest.length > 0 && (
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {rest.map(ph => (
+                            <a key={ph.id} href={photoSrc(ph.id)} target="_blank" rel="noopener noreferrer" className="block aspect-square overflow-hidden rounded-lg bg-[#f6f7f9]">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={photoSrc(ph.id)} alt="Project photo" loading="lazy" className="h-full w-full object-cover" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </article>
                 )
               })}
-            </section>
+            </div>
           )}
-        </div>
-      </main>
+        </main>
 
-      <footer className="py-6 text-center text-xs text-gray-500 space-y-1">
-        <p>Questions? Call JDC Remodeling at <a href="tel:+18126372684" className="underline">(812) 637-2684</a>.</p>
-        <p className="text-gray-400">Keep this link: it’s your project page. No password needed.</p>
-      </footer>
+        <footer className="px-4 pb-4 text-center text-xs text-[#465462]">
+          Questions? Call JDC Remodeling at <a href={PHONE_HREF} className="underline">{PHONE}</a>.
+        </footer>
+      </div>
+
+      <nav aria-label="Your project" className="fixed inset-x-0 bottom-0 z-10 border-t border-[#e3e6eb] bg-white">
+        <div className="mx-auto grid max-w-2xl grid-cols-4 px-1 pb-[max(env(safe-area-inset-bottom),12px)] pt-1.5">
+          {tabsFor(view).map(t => {
+            const active = t.tab === tab
+            return (
+              <a
+                key={t.tab}
+                href={tabHref(t.tab)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex h-[52px] flex-col items-center justify-center gap-1 text-xs font-medium no-underline ${active ? 'text-[#091b37]' : 'text-[#465462]'}`}
+              >
+                <span className={`h-1 w-[22px] rounded-sm ${active ? 'bg-[#f2b900]' : 'bg-transparent'}`} />
+                {t.label}
+              </a>
+            )
+          })}
+        </div>
+      </nav>
     </div>
   )
 }
