@@ -17,9 +17,11 @@ const CONTRACT_COLUMNS = 'id, lead_id, job_id, estimate_id, status, contract_amo
 async function leadFor(db: Admin, params: Record<string, unknown>): Promise<string | null> {
   if (params.lead_id) return String(params.lead_id)
   if (!params.job_id) return null
-  const { data: job } = await db.from('jobs').select('lead_id').eq('id', String(params.job_id)).maybeSingle()
+  const { data: job, error: jobError } = await db.from('jobs').select('lead_id').eq('id', String(params.job_id)).maybeSingle()
+  if (jobError) throw jobError
   if (job?.lead_id) return job.lead_id
-  const { data: lead } = await db.from('leads').select('id').eq('converted_job_id', String(params.job_id)).limit(1).maybeSingle()
+  const { data: lead, error: leadError } = await db.from('leads').select('id').eq('converted_job_id', String(params.job_id)).limit(1).maybeSingle()
+  if (leadError) throw leadError
   return lead?.id ?? null
 }
 
@@ -89,9 +91,10 @@ export const LEAD_TOOLS: FixerTool[] = [
       if (!access.can('leads', 'view')) return permError()
       if (!params.lead_id && !params.job_id) return fail('lead_id or job_id required', 400)
       const leadId = await leadFor(db, params)
-      const { data: page } = leadId
+      const { data: page, error } = leadId
         ? await db.from('customer_pages').select('*').eq('lead_id', leadId).maybeSingle()
         : await db.from('customer_pages').select('*').eq('job_id', String(params.job_id)).limit(1).maybeSingle()
+      if (error) throw error
       if (!page) return ok({ customer_page: null, note: 'No Customer Page yet. One is made the first time the office opens the Lead or Job in BuildOS.' })
       return ok({ customer_page: await officeState(db, await loadCustomerPage(db, page as CustomerPageRow)) })
     },

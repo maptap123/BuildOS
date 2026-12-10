@@ -10,6 +10,7 @@
  * a page under src/app has no entry, or an entry names a page that no longer exists.
  * Words follow GLOSSARY.md.
  */
+import { appUrl } from '@/lib/appUrl'
 
 export interface GuideFeature {
   id: string
@@ -18,7 +19,7 @@ export interface GuideFeature {
   what: string
   /** Pages the Office team or Crew open inside BuildOS, as URL patterns (e.g. /jobs/[id]/budget). navigate_to can send people here. */
   pages: string[]
-  /** Pages BuildOS serves that are not opened from inside the app: links sent to Homeowners or subs, sign-in. navigate_to never offers these. */
+  /** Pages BuildOS serves that are not opened from inside the app: links sent to Clients or subs, sign-in. navigate_to never offers these. */
   outsidePages?: string[]
   /** What Fixer can read or do here, naming its tools. Say plainly when it has none. */
   fixer: string
@@ -224,7 +225,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
     { date: '2026-12-10', text: 'Fixer can now read Leads, Customer Pages, Proposals, Contracts, Selections, Templates, Vendors, Contacts, Documents and Time Clock Shifts (list_leads, get_lead, get_customer_page, list_proposals, list_contracts, list_selections, list_templates, get_template, list_vendors, list_contacts, list_documents, list_shifts). Read only for now.' },
     { date: '2026-12-10', text: 'Fixer can read this guide of what BuildOS can do (get_buildos_guide), and can open Meetings, Chat, Templates, Owners, Vendors and every other page.' },
     { date: '2026-12-09', text: 'Meetings: record or upload a Meeting under More.' },
-    { date: '2026-12-07', text: 'Customer Page and online Contracts: the Homeowner signs on their link.' },
+    { date: '2026-12-07', text: 'Customer Page and online Contracts: the Client signs on their link.' },
   ],
 }
 
@@ -246,17 +247,34 @@ export function navigableRoutes(guide: BuildosGuide = BUILDOS_GUIDE): string[] {
   return [...new Set(routes.map(r => r.replace(/\[(\w+)\]/g, '{$1}')))]
 }
 
+/** BuildOS's production address, always accepted even when the app runs somewhere else. */
+export const PROD_HOST = 'build-os-eight.vercel.app'
+
+/** The hosts a link must be on to count as a BuildOS page: this app's own address and production. */
+export function buildosHosts(): string[] {
+  const hosts = new Set([PROD_HOST])
+  const own = appUrl()
+  if (own) {
+    try { hosts.add(new URL(own).host.toLowerCase()) } catch { /* not a URL: ignore it */ }
+  }
+  return [...hosts]
+}
+
 /**
  * The in-app page a link in Fixer's reply points to, when Fixer wrote a BuildOS link instead
- * of calling navigate_to. Only pages navigate_to could open count, so links for Homeowners
- * (/c/..., /proposals/...) and pages BuildOS doesn't have are never opened.
+ * of calling navigate_to. Only links on a BuildOS host count, and only pages navigate_to could
+ * open, so links for Clients (/c/..., /proposals/...) and pages BuildOS doesn't have are never
+ * opened. A path stops at the first character a BuildOS page address never has, so Markdown
+ * around a link (**, `, <>, _, quotes, a closing bracket) is left out.
  */
 export function inAppLinkIn(reply: string, guide: BuildosGuide = BUILDOS_GUIDE): string | null {
+  const hosts = new Set(buildosHosts())
   const patterns = navigableRoutes(guide)
     .filter(r => r !== '/')
-    .map(r => new RegExp('^' + r.replace(/\{\w+\}/g, '[^/?#]+') + '$'))
-  for (const match of reply.matchAll(/https?:\/\/[^\s/)]+(\/[^\s)?#]*)/gi)) {
-    const path = match[1].replace(/[)\].,;:!'"]+$/, '').replace(/\/+$/, '')
+    .map(r => new RegExp('^' + r.replace(/\{\w+\}/g, '[^/]+') + '$'))
+  for (const match of reply.matchAll(/https?:\/\/([a-z0-9.-]+(?::\d+)?)(\/[a-z0-9\-/]*)?/gi)) {
+    if (!hosts.has(match[1].toLowerCase())) continue
+    const path = (match[2] ?? '').replace(/\/+$/, '')
     if (path && patterns.some(p => p.test(path))) return path
   }
   return null

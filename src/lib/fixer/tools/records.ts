@@ -5,6 +5,8 @@
  * doesn't see money (JDC's cost on a Selection choice, pay on a Shift).
  */
 import { hideMoney } from '@/lib/access/access'
+import { tzDayStart, addDays } from '@/lib/payroll'
+import { loadSelectionsBoard } from '@/lib/selections/board'
 import { fail, notFoundError, ok, permError, type FixerTool } from './types'
 
 const TEMPLATE_KINDS = ['job', 'activity', 'document']
@@ -24,27 +26,17 @@ export const RECORD_TOOLS: FixerTool[] = [
       required: ['job_id'],
     },
     scopes: ['agent'],
-    async run({ db, access }, params) {
+    async run({ db, user, access }, params) {
       if (!access.can('selections', 'view')) return permError()
       const jobId = String(params.job_id ?? '')
       if (!jobId) return fail('job_id required', 400)
-      const [{ data: allowances }, { data: selections }, { data: overageCOs }] = await Promise.all([
-        db.from('allowances').select('id, title, cost_code, amount, allowance_text, needs_review').eq('job_id', jobId).order('created_at'),
-        db.from('selections')
-          .select('id, title, location, cost_code, status, deadline, instructions, allowance_id, choices:selection_choices(id, title, details, client_price, builder_cost, is_selected, selected_at, product_url, vendor:vendors(name))')
-          .eq('job_id', jobId).order('sort_order').order('created_at'),
-        db.from('change_orders').select('id, co_number, title, status, amount, allowance_id').eq('job_id', jobId).not('allowance_id', 'is', null),
-      ])
-      const picks = (selections ?? []) as { allowance_id: string | null; choices: { is_selected: boolean; client_price: number }[] }[]
-      const summary = (allowances ?? []).map(a => {
-        const spent = picks.filter(s => s.allowance_id === a.id)
-          .flatMap(s => s.choices).filter(c => c.is_selected).reduce((t, c) => t + Number(c.client_price), 0)
-        return { ...a, amount: Number(a.amount), spent, remaining: Number(a.amount) - spent }
-      })
+      // The same loader the Selections page uses: it first brings allowances in line with
+      // the Estimate, so Fixer never reports an allowance the page has already updated.
+      const board = await loadSelectionsBoard(db, jobId, user.id, { includeCost: access.seesMoney })
       return ok({
-        allowances: summary,
-        selections: hideMoney(access, 'selection', selections ?? []),
-        overage_change_orders: overageCOs ?? [],
+        allowances: board.allowances,
+        selections: board.selections,
+        overage_change_orders: board.changeOrders,
       })
     },
   },
@@ -64,6 +56,7 @@ export const RECORD_TOOLS: FixerTool[] = [
         want('activity') ? db.from('activity_templates').select('id, name, description, updated_at').order('name') : null,
         want('document') ? db.from('document_templates').select('id, kind, name, is_default, updated_at').order('name') : null,
       ])
+      for (const r of [jobs, activity, docs]) if (r?.error) throw r.error
       return ok({
         ...(jobs ? { job: jobs.data ?? [] } : {}),
         ...(activity ? { activity: activity.data ?? [] } : {}),
@@ -87,18 +80,21 @@ export const RECORD_TOOLS: FixerTool[] = [
       if (!access.can('jobs', 'view')) return permError()
       const id = String(params.template_id ?? '')
       if (params.kind === 'job') {
-        const [{ data: t }, { data: schedule }, { data: tasks }, { data: selections }] = await Promise.all([
+        const results = await Promise.all([
           db.from('job_templates').select('*').eq('id', id).maybeSingle(),
-          db.from('job_template_schedule_items').select('*').eq('template_id', id),
-          db.from('job_template_tasks').select('*').eq('template_id', id),
-          db.from('job_template_selections').select('*').eq('template_id', id),
+          db.from('job_template_schedule_items').select('*').eq('template_id', id).order('sort_order'),
+          db.from('job_template_tasks').select('*').eq('template_id', id).order('sort_order'),
+          db.from('job_template_selections').select('*').eq('template_id', id).order('sort_order'),
         ])
+        for (const r of results) if (r.error) throw r.error
+        const [{ data: t }, { data: schedule }, { data: tasks }, { data: selections }] = results
         if (!t) return notFoundError('Template')
         return ok({ template: t, schedule_items: schedule ?? [], tasks: tasks ?? [], selections: selections ?? [] })
       }
       if (params.kind === 'activity' || params.kind === 'document') {
         const table = params.kind === 'activity' ? 'activity_templates' : 'document_templates'
-        const { data } = await db.from(table).select('*').eq('id', id).maybeSingle()
+        const { data, error } = await db.from(table).select('*').eq('id', id).maybeSingle()
+        if (error) throw error
         return data ? ok({ template: data }) : notFoundError('Template')
       }
       return fail(`kind must be one of ${TEMPLATE_KINDS.join(', ')}`, 400)
@@ -117,7 +113,8 @@ export const RECORD_TOOLS: FixerTool[] = [
     },
     scopes: ['agent'],
     async run({ db, access }, params) {
-      if (!access.can('vendors', 'view')) return permError()
+      // The same people the Vendors page lets in: it is also where Job builders pick subs.
+      if (!access.can('vendors', 'view') && !access.can('jobs', 'create') && !access.can('jobs', 'edit')) return permError()
       let query = db.from('vendors')
         .select('id, name, vendor_type, trade, contact_name, phone, email, address, city, state, zip, license_number, insurance_expiry, is_active, notes')
         .order('name')
@@ -143,7 +140,8 @@ export const RECORD_TOOLS: FixerTool[] = [
     },
     scopes: ['agent'],
     async run({ db, access }, params) {
-      if (!access.can('contacts', 'view') && !access.can('jobs', 'view')) return permError()
+      // The same people the Contacts page lets in.
+      if (!access.can('contacts', 'view') && !access.can('jobs', 'create') && !access.can('jobs', 'edit')) return permError()
       let query = db.from('contacts')
         .select('id, full_name, email, phone, address, city, state, postal_code, is_primary, notes, job_id, job:jobs(name)')
         .order('full_name')
@@ -171,7 +169,7 @@ export const RECORD_TOOLS: FixerTool[] = [
     async run({ db, access }, params) {
       if (!access.can('documents', 'view')) return permError()
       let query = db.from('documents')
-        .select('id, file_name, folder, file_type, file_size, module, job_id, job:jobs(name), created_at')
+        .select('id, file_name, folder, file_type, file_size, module, job_id, job:jobs(name, deleted_at), created_at')
         .order('created_at', { ascending: false })
         .limit(clampLimit(params.limit, 100, 500))
       if (params.job_id) query = query.eq('job_id', String(params.job_id))
@@ -179,7 +177,9 @@ export const RECORD_TOOLS: FixerTool[] = [
       if (q) query = query.ilike('file_name', `%${q}%`)
       const { data, error } = await query
       if (error) throw error
-      return ok({ documents: data ?? [], count: data?.length ?? 0 })
+      // Like the Documents page: files on a Job in the trash stay out of sight.
+      const documents = ((data ?? []) as { job: { deleted_at: string | null } | null }[]).filter(d => !d.job?.deleted_at)
+      return ok({ documents, count: documents.length })
     },
   },
   {
@@ -206,8 +206,14 @@ export const RECORD_TOOLS: FixerTool[] = [
       else if (params.user_id) query = query.eq('user_id', String(params.user_id))
       if (params.job_id) query = query.eq('job_id', String(params.job_id))
       if (params.approval_status) query = query.eq('approval_status', String(params.approval_status))
-      if (params.date_from) query = query.gte('clock_in', String(params.date_from))
-      if (params.date_to) query = query.lte('clock_in', `${params.date_to}T23:59:59`)
+      // Dates are New York days: from the start of date_from to the start of the day after date_to.
+      const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v ?? '')) ? String(v) : null)
+      const from = day(params.date_from)
+      const to = day(params.date_to)
+      if (params.date_from && !from) return fail('date_from must be YYYY-MM-DD', 400)
+      if (params.date_to && !to) return fail('date_to must be YYYY-MM-DD', 400)
+      if (from) query = query.gte('clock_in', tzDayStart(from).toISOString())
+      if (to) query = query.lt('clock_in', tzDayStart(addDays(to, 1)).toISOString())
       const { data, error } = await query
       if (error) throw error
       return ok({ shifts: hideMoney(access, 'shift', data ?? []), count: data?.length ?? 0 })
