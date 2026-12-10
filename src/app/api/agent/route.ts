@@ -77,7 +77,9 @@ export async function POST(request: Request) {
   try {
     const result = await def.run({ db: admin, user: { id: user.id }, access, background }, params)
     if ('ok' in result) return NextResponse.json({ ok: true, data: result.data })
-    return NextResponse.json({ error: result.error, ...result.extra }, { status: result.status })
+    // A refused call shows the tool's parameters, so Fixer fixes the call instead of guessing.
+    const help = result.status === 400 ? { expected_params: def.input_schema } : {}
+    return NextResponse.json({ error: result.error, ...result.extra, ...help }, { status: result.status })
   } catch (e) {
     const msg = getErrorMessage(e)
     return NextResponse.json({ error: msg }, { status: 500 })

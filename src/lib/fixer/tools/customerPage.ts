@@ -52,7 +52,7 @@ async function pageFor({ db, user }: ToolContext, params: Record<string, unknown
 async function runOfficeAction(ctx: ToolContext, params: Record<string, unknown>, action: OfficeAction | ToolResult): Promise<ToolResult> {
   if (!ctx.access.can('leads', 'edit')) return permError()
   if (!explicitlyAsked(params)) {
-    return fail('Not changed. Change a Customer Page only when an Office-team member explicitly asks in their latest message; quote it in instruction_quote.', 400)
+    return fail('Not changed: add "explicit_user_request": true and "instruction_quote" (the person\'s request, word for word) to the params. Any Office-team member may ask, in BuildOS, by text, or in the Fixer app; only never change a page on your own.', 400)
   }
   if (!('action' in action)) return action
   const page = await pageFor(ctx, params)
