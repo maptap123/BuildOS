@@ -47,6 +47,15 @@ export function EstimateCard({ estimate }: { estimate: EstimateView }) {
   )
 }
 
+function FileLink({ url, label }: { url: string; label: string }) {
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
+      <FileText size={20} className="shrink-0 text-[#465462]" />
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{label}</span>
+    </a>
+  )
+}
+
 function PieceTitle({ children, headingFont }: { children: string; headingFont: CSSProperties }) {
   return children ? <h2 className="m-0 text-[22px] leading-tight text-[#091b37]" style={headingFont}>{children}</h2> : null
 }
@@ -63,8 +72,8 @@ export function ProposalPieces({ pieces, headingFont }: { pieces: PieceView[]; h
           case 'intro':
             return (
               <section key={n} className="flex flex-col gap-2">
-                {p.title && <h2 className="m-0 text-[26px] leading-tight text-[#091b37]" style={headingFont}>{p.title}</h2>}
-                {p.text && <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#2b3644]">{p.text}</p>}
+                {p.title && <h2 className="m-0 text-[26px] leading-tight text-[#091b37] md:text-[32px]" style={headingFont}>{p.title}</h2>}
+                {p.text && <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#2b3644] md:text-[17px]">{p.text}</p>}
               </section>
             )
           case 'notes':
@@ -79,13 +88,15 @@ export function ProposalPieces({ pieces, headingFont }: { pieces: PieceView[]; h
             return (
               <section key={n} className="flex flex-col gap-2">
                 <PieceTitle headingFont={headingFont}>{p.title}</PieceTitle>
-                <a href={first.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-[14px] bg-[#f6f7f9]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={first.url} alt={first.caption ?? 'Render'} loading="lazy" className="block max-h-[420px] w-full object-cover" />
-                </a>
-                {first.caption && <p className="text-xs text-[#465462]">{first.caption}</p>}
+                {first && (
+                  <a href={first.url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-[14px] bg-[#f6f7f9]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={first.url} alt={first.caption ?? 'Render'} loading="lazy" className="block max-h-[420px] w-full object-cover md:max-h-[560px]" />
+                  </a>
+                )}
+                {first?.caption && <p className="text-xs text-[#465462]">{first.caption}</p>}
                 {rest.length > 0 && (
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-3 gap-1.5 md:grid-cols-4 md:gap-2">
                     {rest.map((ph, i) => (
                       <a key={i} href={ph.url} target="_blank" rel="noopener noreferrer" title={ph.caption ?? undefined} className="block aspect-square overflow-hidden rounded-lg bg-[#f6f7f9]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -94,6 +105,8 @@ export function ProposalPieces({ pieces, headingFont }: { pieces: PieceView[]; h
                     ))}
                   </div>
                 )}
+                {/* A PDF of renderings in a gallery opens as a file. */}
+                {p.files.map((f, i) => <FileLink key={`f${i}`} url={f.url} label={f.caption || f.name} />)}
               </section>
             )
           }
@@ -116,10 +129,7 @@ export function ProposalPieces({ pieces, headingFont }: { pieces: PieceView[]; h
                     {f.caption && <span className="block px-3 py-2 text-xs text-[#465462]">{f.caption}</span>}
                   </a>
                 ) : (
-                  <a key={i} href={f.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
-                    <FileText size={20} className="shrink-0 text-[#465462]" />
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{f.caption || f.name}</span>
-                  </a>
+                  <FileLink key={i} url={f.url} label={f.caption || f.name} />
                 ))}
               </section>
             )
@@ -159,7 +169,7 @@ export function ProposalPieces({ pieces, headingFont }: { pieces: PieceView[]; h
 
 /** Home's photo from a piece-built Proposal: its first gallery photo. */
 export function heroFromPieces(pieces: PieceView[] | null): string | null {
-  for (const p of pieces ?? []) if (p.type === 'gallery') return p.photos[0].url
+  for (const p of pieces ?? []) if (p.type === 'gallery' && p.photos.length) return p.photos[0].url
   return null
 }
 

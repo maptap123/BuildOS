@@ -4,7 +4,7 @@ import type { ItemKind } from './view'
 // then everything the Client can't see under "Hidden". Home has no items of its own: it
 // summarizes the other tabs for the Client.
 
-export type RailTabKey = 'home' | 'proposal' | 'documents' | 'updates'
+export type RailTabKey = 'home' | 'proposal' | 'estimate' | 'documents' | 'updates'
 
 export interface RailItem { id: string; kind: ItemKind; shown: boolean; label: string }
 export interface RailTab<T extends RailItem = RailItem> { key: RailTabKey; label: string; items: T[] }
@@ -12,7 +12,7 @@ export interface Rail<T extends RailItem = RailItem> { tabs: RailTab<T>[]; hidde
 
 const TAB_FOR: Record<ItemKind, RailTabKey> = {
   proposal: 'proposal',
-  estimate: 'proposal',
+  estimate: 'estimate',
   contract: 'documents',
   change_order: 'documents',
   photo: 'documents',
@@ -75,7 +75,7 @@ export function notYetAdded(a: Addable): AddableRow[] {
       add: { action: 'add_proposal', proposal_page_id: p.id },
     })),
     ...(a.estimates ?? []).map(e => ({
-      key: `e-${e.id}`, tab: 'proposal' as const, label: `Estimate: ${e.label}`, note: 'No line prices, one total', ready: true,
+      key: `e-${e.id}`, tab: 'estimate' as const, label: `Estimate: ${e.label}`, note: 'No line prices, one total', ready: true,
       add: { action: 'add_estimate', estimate_id: e.id },
     })),
     ...a.contracts.map(c => ({
@@ -96,6 +96,8 @@ export function builderRail<T extends RailItem>(items: readonly T[]): Rail<T> {
     tabs: [
       { key: 'home', label: 'Home', items: [] },
       { key: 'proposal', label: proposals.length > 1 ? 'Proposals' : 'Proposal', items: proposals },
+      // The Client also sees the Contract's Estimate here, by itself, once the Contract is shown.
+      { key: 'estimate', label: 'Estimate', items: shown('estimate') },
       { key: 'documents', label: 'Documents', items: shown('documents') },
       // The Client sees Updates newest first, and they're posted in page order.
       { key: 'updates', label: 'Updates', items: shown('updates').reverse() },

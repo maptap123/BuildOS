@@ -34,18 +34,21 @@ test('the photo hero is the Proposal’s first web image; inline images and none
 })
 
 function view(over: Partial<CustomerView> = {}): CustomerView {
-  return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], proposalTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
+  return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], estimateTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
 }
 const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true, pieces: null }
 const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false, pieces: null }
 const estimate = { id: 'e1', title: 'Kitchen estimate', phases: [], total: 48871.77 }
 
-test('the tab bar says Proposal for one thing to read and Proposals for several', () => {
+test('the tab bar: Proposal(s), and an Estimate tab only when there is an Estimate to show', () => {
   const labels = (v: CustomerView) => tabsFor(v).map(t => t.label)
   assert.deepEqual(labels(view()), ['Home', 'Proposal', 'Documents', 'Updates'])
-  assert.deepEqual(labels(view({ proposals: [option2] })), ['Home', 'Proposal', 'Documents', 'Updates'])
-  assert.deepEqual(labels(view({ proposals: [option2], estimates: [estimate] })), ['Home', 'Proposals', 'Documents', 'Updates'])
-  assert.deepEqual(tabsFor(view()).map(t => t.tab), ['home', 'proposal', 'documents', 'updates'])
+  assert.deepEqual(labels(view({ proposals: [option2, option1] })), ['Home', 'Proposals', 'Documents', 'Updates'])
+  const one = { estimate, forContract: true }
+  assert.deepEqual(labels(view({ proposals: [option2], estimateTab: [one] })), ['Home', 'Proposal', 'Estimate', 'Documents', 'Updates'])
+  assert.deepEqual(labels(view({ estimateTab: [one, { estimate: { ...estimate, id: 'e2' }, forContract: false }] })), ['Home', 'Proposal', 'Estimates', 'Documents', 'Updates'])
+  assert.deepEqual(tabsFor(view({ estimateTab: [one] })).map(t => t.tab), ['home', 'proposal', 'estimate', 'documents', 'updates'])
+  assert.equal(pickTab('estimate'), 'estimate')
 })
 
 test('Home tiles sum up each tab', () => {
@@ -65,8 +68,8 @@ test('Home tiles sum up each tab', () => {
   assert.deepEqual(documents, { tab: 'documents', label: 'Documents', title: 'Contract', detail: 'Ready to sign · 1 change order' })
   assert.deepEqual(updates, { tab: 'updates', label: 'Updates', title: '2 updates', detail: 'Latest Dec 9' })
 
-  const [justEstimate, signed] = homeTiles(view({ estimates: [estimate], contract: { id: 'c1', status: 'signed', ready: false } }))
-  assert.deepEqual(justEstimate, { tab: 'proposal', label: 'Proposal', title: 'Kitchen estimate', detail: '$48,871.77' })
+  const [, justEstimate, signed] = homeTiles(view({ estimateTab: [{ estimate, forContract: true }], contract: { id: 'c1', status: 'signed', ready: false } }))
+  assert.deepEqual(justEstimate, { tab: 'estimate', label: 'Estimate', title: 'Kitchen estimate', detail: '$48,871.77' })
   assert.equal(signed.detail, 'Signed')
 })
 

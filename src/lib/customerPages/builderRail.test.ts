@@ -2,17 +2,17 @@ import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { builderRail, moveInTab, notYetAdded, sortOrderChanges, type RailItem } from './builderRail'
 
-// The builder's navy left rail: the Client's page tabs (Home, Proposal, Documents, Updates) with
+// The builder's navy left rail: the Client's page tabs (Home, Proposal, Estimate, Documents, Updates) with
 // the items each one shows, then everything the Client can't see under "Hidden" (issue #15).
 
 const item = (id: string, kind: RailItem['kind'], shown: boolean, label = id): RailItem => ({ id, kind, shown, label })
 
 const tab = (rail: ReturnType<typeof builderRail>, key: string) => rail.tabs.find(t => t.key === key)!
 
-test('the rail always lists the four page tabs in the Client page order', () => {
+test('the rail always lists the page tabs in the Client page order', () => {
   const rail = builderRail([])
-  assert.deepEqual(rail.tabs.map(t => t.key), ['home', 'proposal', 'documents', 'updates'])
-  assert.deepEqual(rail.tabs.map(t => t.label), ['Home', 'Proposal', 'Documents', 'Updates'])
+  assert.deepEqual(rail.tabs.map(t => t.key), ['home', 'proposal', 'estimate', 'documents', 'updates'])
+  assert.deepEqual(rail.tabs.map(t => t.label), ['Home', 'Proposal', 'Estimate', 'Documents', 'Updates'])
   assert.deepEqual(rail.hidden, [])
 })
 
@@ -25,7 +25,8 @@ test('shown items land on the tab the Client finds them under', () => {
     item('u1', 'update', true),
   ])
   assert.deepEqual(tab(rail, 'home').items.map(i => i.id), [])
-  assert.deepEqual(tab(rail, 'proposal').items.map(i => i.id), ['p1', 'e1'])
+  assert.deepEqual(tab(rail, 'proposal').items.map(i => i.id), ['p1'])
+  assert.deepEqual(tab(rail, 'estimate').items.map(i => i.id), ['e1'])
   assert.deepEqual(tab(rail, 'documents').items.map(i => i.id), ['k1', 'c1'])
   assert.deepEqual(tab(rail, 'updates').items.map(i => i.id), ['u1'])
 })
@@ -49,7 +50,7 @@ test('the Updates tab is newest first, as the Client sees it (Updates are posted
 test('the Proposal tab says Proposals when the Client sees more than one', () => {
   const one = builderRail([item('p1', 'proposal', true), item('p2', 'proposal', false)])
   assert.equal(tab(one, 'proposal').label, 'Proposal')
-  const two = builderRail([item('p1', 'proposal', true), item('e1', 'estimate', true)])
+  const two = builderRail([item('p1', 'proposal', true), item('p2', 'proposal', true)])
   assert.equal(tab(two, 'proposal').label, 'Proposals')
 })
 
@@ -64,7 +65,7 @@ test('dragging an item to the top of its tab moves only that tab', () => {
     item('h1', 'proposal', false),
     item('p2', 'proposal', true),
   ]
-  assert.deepEqual(moveInTab(items, 'p2', 0), ['p2', 'k1', 'p1', 'h1', 'e1'])
+  assert.deepEqual(moveInTab(items, 'p2', 0), ['p2', 'k1', 'e1', 'h1', 'p1'])
 })
 
 test('dragging an item down its tab', () => {
@@ -106,7 +107,7 @@ test('everything that can be added is listed with the action that adds it', () =
   assert.deepEqual(rows.map(r => [r.tab, r.label, r.note, r.ready, r.add]), [
     ['proposal', 'Proposal: Option 3', null, true, { action: 'add_proposal', proposal_page_id: 'pp1' }],
     ['proposal', 'Proposal: Option 4', 'Not built yet', false, { action: 'add_proposal', proposal_page_id: 'pp2' }],
-    ['proposal', 'Estimate: Bathroom', 'No line prices, one total', true, { action: 'add_estimate', estimate_id: 'e1' }],
+    ['estimate', 'Estimate: Bathroom', 'No line prices, one total', true, { action: 'add_estimate', estimate_id: 'e1' }],
     ['documents', 'Contract: Kitchen', 'Signed', true, { action: 'add_contract', contract_id: 'k1' }],
     ['documents', 'Change order CO-001: Add a window', 'Approved', true, { action: 'add_change_order', change_order_id: 'co1' }],
   ])

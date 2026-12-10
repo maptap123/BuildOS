@@ -192,6 +192,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
       id: c.id,
       status: c.status,
       ready: c.status === 'draft' && !c.problem && c.estimate?.status === 'sent',
+      estimate_id: c.estimate_id ?? null,
     }])),
     updates: Object.fromEntries((updates ?? []).map(u => [u.id, {
       id: u.id,

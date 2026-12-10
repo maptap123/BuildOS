@@ -1,12 +1,12 @@
 // How the Client's page (/c/<token>) is laid out, in the "App" look (#11, look C): a Home screen
-// and three more tabs. The open tab lives in the link (?tab=…) so links and refresh keep it.
+// and the other tabs (Estimate only when there is one to show). The open tab lives in the link (?tab=…) so links and refresh keep it.
 // Pure: what to show comes from customerView (view.ts); this only decides where it goes.
 
 import type { AttentionItem, CustomerView } from './view'
 
-export type CustomerTab = 'home' | 'proposal' | 'documents' | 'updates'
+export type CustomerTab = 'home' | 'proposal' | 'estimate' | 'documents' | 'updates'
 
-const TABS: CustomerTab[] = ['home', 'proposal', 'documents', 'updates']
+const TABS: CustomerTab[] = ['home', 'proposal', 'estimate', 'documents', 'updates']
 
 /** The open tab, from the link's ?tab=. Anything unknown opens Home. */
 export function pickTab(param: string | string[] | undefined): CustomerTab {
@@ -32,14 +32,16 @@ const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' })
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** The Proposal tab holds the Proposals and Estimates; "Proposals" once there's more than one. */
-const proposalLabel = (v: CustomerView) => (v.proposals.length + v.estimates.length > 1 ? 'Proposals' : 'Proposal')
+/** The Proposal tab holds the Proposals; "Proposals" once there's more than one. */
+const proposalLabel = (v: CustomerView) => (v.proposals.length > 1 ? 'Proposals' : 'Proposal')
+const estimateLabel = (v: CustomerView) => (v.estimateTab.length > 1 ? 'Estimates' : 'Estimate')
 
-/** The bottom tab bar, in order. */
+/** The tab bar, in order. The Estimate tab is there only when there is an Estimate to show. */
 export function tabsFor(v: CustomerView): { tab: CustomerTab; label: string }[] {
   return [
     { tab: 'home', label: 'Home' },
     { tab: 'proposal', label: proposalLabel(v) },
+    ...(v.estimateTab.length ? [{ tab: 'estimate' as const, label: estimateLabel(v) }] : []),
     { tab: 'documents', label: 'Documents' },
     { tab: 'updates', label: 'Updates' },
   ]
@@ -49,10 +51,7 @@ export interface HomeTile { tab: CustomerTab; label: string; title: string; deta
 
 /** One tile per tab on Home: what's there, in a few words. */
 export function homeTiles(v: CustomerView): HomeTile[] {
-  const things = [
-    ...v.proposals.map(p => ({ title: p.name, detail: p.chosen ? 'Your choice' : 'Tap to read' })),
-    ...v.estimates.map(e => ({ title: e.title, detail: money(e.total) })),
-  ]
+  const things = v.proposals.map(p => ({ title: p.name, detail: p.chosen ? 'Your choice' : 'Tap to read' }))
   const chosen = v.proposals.find(p => p.chosen)
   const proposal: HomeTile = {
     tab: 'proposal',
@@ -63,6 +62,14 @@ export function homeTiles(v: CustomerView): HomeTile[] {
         ? things[0]
         : { title: `${things.length} options`, detail: chosen ? `You picked ${chosen.name}` : 'Compare them' }),
   }
+
+  const estimate: HomeTile[] = v.estimateTab.length === 0 ? [] : [{
+    tab: 'estimate',
+    label: estimateLabel(v),
+    ...(v.estimateTab.length === 1
+      ? { title: v.estimateTab[0].estimate.title, detail: money(v.estimateTab[0].estimate.total) }
+      : { title: `${v.estimateTab.length} estimates`, detail: 'Scope and totals' }),
+  }]
 
   const cos = v.changeOrders.length ? plural(v.changeOrders.length, 'change order') : ''
   const media = [
@@ -88,7 +95,7 @@ export function homeTiles(v: CustomerView): HomeTile[] {
       ? { title: plural(v.updates.length, 'update'), detail: `Latest ${shortDate(v.updates[0].posted_at)}` }
       : { title: 'None yet', detail: 'News and photos as work goes' }),
   }
-  return [proposal, documents, updates]
+  return [proposal, ...estimate, documents, updates]
 }
 
 /** A link to a tab of the same page. Home is the plain page link. */

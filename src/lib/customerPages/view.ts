@@ -28,7 +28,8 @@ export interface ProposalAssetRef { id: string; page_id: string; url: string | n
 /** A piece as the Client sees it: files resolved to links, the Estimate in the Client layout. */
 export type PieceView =
   | { type: 'intro'; title: string; text: string }
-  | { type: 'gallery'; title: string; photos: { url: string; caption: string | null }[] }
+  /** `files`: anything in the gallery that isn't a picture (a PDF of renderings), shown as a link. */
+  | { type: 'gallery'; title: string; photos: { url: string; caption: string | null }[]; files: { url: string; caption: string | null; name: string }[] }
   | { type: 'video'; title: string; url: string; caption: string | null }
   | { type: 'floor_plans'; title: string; files: { url: string; caption: string | null; name: string; image: boolean }[] }
   | { type: 'estimate'; estimate: EstimateView }
@@ -40,6 +41,8 @@ export interface ContractRef {
   status: 'draft' | 'signed'
   /** A draft is ready when nothing is missing and it can be signed. */
   ready: boolean
+  /** The Estimate it was made from: the Client sees it on the Estimate tab. */
+  estimate_id?: string | null
 }
 /**
  * A Change Order as the Homeowner may see it. `awaiting` is offered for signing; `signed` and
@@ -121,8 +124,11 @@ export interface CustomerView {
   updates: UpdateRef[]
   changeOrders: ChangeOrderRef[]
   estimates: EstimateView[]
-  /** The Proposal tab, in the office's order (drag to reorder): Proposals and Estimates together. */
-  proposalTab: ({ kind: 'proposal'; proposal: ProposalView } | { kind: 'estimate'; estimate: EstimateView })[]
+  /**
+   * The Estimate tab: the Estimates the office shows, in its order, then the Contract's Estimate
+   * when the Contract is on the page (always the Client way: no line prices, one total).
+   */
+  estimateTab: { estimate: EstimateView; forContract: boolean }[]
   photos: MediaRef[]
   files: MediaRef[]
   /** The Documents tab, in the office's order: the Contract, Change Orders, photos and files together. */
@@ -173,12 +179,14 @@ export function customerView(data: CustomerPageData): CustomerView {
   const photos = media('photo')
   const files = media('file')
 
-  // The tabs keep the office's order across kinds; the lists above already keep it within one kind.
-  const proposalTab: CustomerView['proposalTab'] = shown.flatMap((i): CustomerView['proposalTab'] => {
-    if (i.kind === 'proposal') { const p = proposals.find(x => x.id === i.ref_id); return p ? [{ kind: 'proposal', proposal: p }] : [] }
-    if (i.kind === 'estimate') { const e = estimates.find(x => x.id === i.ref_id); return e ? [{ kind: 'estimate', estimate: e }] : [] }
-    return []
-  })
+  const contractEstimate = contract?.estimate_id && !estimates.some(e => e.id === contract.estimate_id)
+    ? clientEstimate(data, contract.estimate_id) : undefined
+  const estimateTab: CustomerView['estimateTab'] = [
+    ...estimates.map(estimate => ({ estimate, forContract: estimate.id === contract?.estimate_id })),
+    ...(contractEstimate ? [{ estimate: estimateView(contractEstimate), forContract: true }] : []),
+  ]
+
+  // The Documents tab keeps the office's order across kinds; the lists above keep it within one kind.
   const documents: CustomerView['documents'] = shown.flatMap((i): CustomerView['documents'] => {
     if (i.kind === 'contract') return contract && contract.id === i.ref_id ? [{ kind: 'contract', contract }] : []
     if (i.kind === 'change_order') { const co = changeOrders.find(x => x.id === i.ref_id); return co ? [{ kind: 'change_order', changeOrder: co }] : [] }
@@ -198,7 +206,7 @@ export function customerView(data: CustomerPageData): CustomerView {
   const updatePhotos = new Set(updates.flatMap(u => u.photo_ids))
   const shownMedia = new Set([...photos, ...files].map(m => m.id))
   return {
-    attention, proposals, contract, updates, changeOrders, estimates, photos, files, proposalTab, documents,
+    attention, proposals, contract, updates, changeOrders, estimates, photos, files, estimateTab, documents,
     allowsPhoto: id => updatePhotos.has(id),
     allowsMedia: id => shownMedia.has(id),
   }
@@ -227,8 +235,10 @@ function piecesView(pieces: Piece[], proposalId: string, data: CustomerPageData)
         // Notes need words; an intro can be a title by itself.
         return p.text.trim() || (p.type === 'intro' && p.title.trim()) ? [{ type: p.type, title: p.title.trim(), text: p.text.trim() }] : []
       case 'gallery': {
-        const photos = files(p.asset_ids).filter(f => isImage(f.mime_type, f.file_name)).map(f => ({ url: f.url, caption: f.caption }))
-        return photos.length ? [{ type: 'gallery', title: p.title.trim(), photos }] : []
+        const all = files(p.asset_ids)
+        const photos = all.filter(f => isImage(f.mime_type, f.file_name)).map(f => ({ url: f.url, caption: f.caption }))
+        const others = all.filter(f => !isImage(f.mime_type, f.file_name)).map(f => ({ url: f.url, caption: f.caption, name: f.file_name }))
+        return photos.length || others.length ? [{ type: 'gallery', title: p.title.trim(), photos, files: others }] : []
       }
       case 'video': {
         const f = p.asset_id ? file(p.asset_id) : null

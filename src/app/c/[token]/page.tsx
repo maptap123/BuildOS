@@ -15,7 +15,8 @@ import { changeOrderDisplay } from '@/lib/changeOrders/server'
 
 // The Customer Page: the one private link a Homeowner keeps for their project (GLOSSARY.md).
 // No login (docs/adr/0001-customers-never-log-in.md). Shows only what the office has shown.
-// Look C, "The App" (#11): a Home screen and a bottom tab bar; the open tab is in the link.
+// Look C, "The App" (#11): a Home screen and a bottom tab bar on a phone; on a computer the tabs
+// run across a top bar and the page uses the width. The open tab is in the link.
 
 export const metadata: Metadata = {
   title: 'Your project · JDC Remodeling',
@@ -35,10 +36,10 @@ const money = (n: number) =>
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
-const proposalHref = (id: string) => `${tabHref('proposal')}&item=${encodeURIComponent(id)}`
+const itemHref = (tab: CustomerTab, id: string) => `${tabHref(tab)}&item=${encodeURIComponent(id)}`
 
 function TabTitle({ children }: { children: ReactNode }) {
-  return <h1 className="m-0 text-[30px] leading-tight text-[#091b37]" style={headingFont}>{children}</h1>
+  return <h1 className="m-0 text-[30px] leading-tight text-[#091b37] md:text-[40px]" style={headingFont}>{children}</h1>
 }
 
 function ChosenBadge() {
@@ -65,22 +66,22 @@ function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: s
   const tiles = homeTiles(view)
   return (
     <>
-      <div className="relative h-[290px] overflow-hidden bg-[#091b37]">
+      <div className="relative h-[290px] overflow-hidden bg-[#091b37] md:h-[440px]">
         {hero && (
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={hero} alt="" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <span className="absolute left-4 top-4 rounded-2xl bg-white/95 p-1.5 shadow-sm">
+        <span className="absolute left-4 top-4 rounded-2xl bg-white/95 p-1.5 shadow-sm md:hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/brand/jdc-logo.png" alt="JDC Remodeling" width={60} height={60} className="block h-[60px] w-[60px] object-contain" />
         </span>
-        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[#091b37]/[0.86] px-5 py-4 text-white">
-          {greeting && <p className="text-[13px] text-[#c9d1dd]">{greeting}</p>}
-          <h1 className="m-0 text-[30px] leading-[1.05]" style={headingFont}>{title}</h1>
+        <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[#091b37]/[0.86] px-5 py-4 text-white md:px-10 md:py-7">
+          {greeting && <p className="text-[13px] text-[#c9d1dd] md:text-base">{greeting}</p>}
+          <h1 className="m-0 text-[30px] leading-[1.05] md:text-[48px]" style={headingFont}>{title}</h1>
         </div>
       </div>
 
-      <div className="flex flex-col gap-3.5 px-4 py-[18px]">
+      <div className="flex flex-col gap-3.5 px-4 py-[18px] md:px-10 md:py-8">
         {view.attention.length > 0 && (
           <section aria-label="Needs your attention" className="flex flex-col gap-2.5">
             {view.attention.map(a => (
@@ -99,15 +100,15 @@ function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: s
           </section>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className={`grid grid-cols-2 gap-2.5 md:gap-4 ${tiles.length >= 4 ? 'md:grid-cols-5' : 'md:grid-cols-4'}`}>
           {tiles.map(t => (
-            <a key={t.tab} href={tabHref(t.tab)} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
+            <a key={t.tab} href={tabHref(t.tab)} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900] md:p-5">
               <span className="text-xs text-[#465462]">{t.label}</span>
               <span className="text-base font-bold leading-snug">{t.title}</span>
               <span className="text-[13px] text-[#465462]">{t.detail}</span>
             </a>
           ))}
-          <a href={PHONE_HREF} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900]">
+          <a href={PHONE_HREF} className="flex flex-col gap-1 rounded-[14px] border border-[#e3e6eb] bg-white p-3.5 text-[#091b37] no-underline hover:border-[#f2b900] md:p-5">
             <span className="text-xs text-[#465462]">Your team</span>
             <span className="text-base font-bold leading-snug">JDC Remodeling</span>
             <span className="text-[13px] text-[#465462]">{PHONE}</span>
@@ -120,44 +121,58 @@ function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: s
   )
 }
 
+/** A tab's body: full width on a phone, a readable column on a computer. */
+function TabBody({ children }: { children: ReactNode }) {
+  return <div className="mx-auto flex w-full max-w-4xl flex-col gap-3.5 px-4 py-5 md:px-10 md:py-10">{children}</div>
+}
+
+/** Several things to read on one tab: a list to pick from (two across on a computer). */
+function OptionList({ title, things }: { title: string; things: { href: string; name: string; chosen: boolean; detail: string }[] }) {
+  return (
+    <TabBody>
+      <TabTitle>{title}</TabTitle>
+      <p className="text-sm text-[#465462]">Tap one to read it.</p>
+      <div className="grid gap-3 md:grid-cols-2 md:gap-4">
+        {things.map(t => (
+          <a key={t.href} href={t.href} className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] bg-white p-4 text-[#091b37] no-underline hover:border-[#f2b900] md:p-5">
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[17px] font-bold">{t.name}</span>
+                {t.chosen && <ChosenBadge />}
+              </span>
+              <span className="text-[13px] text-[#465462]">{t.detail}</span>
+            </span>
+            <ChevronRight size={20} className="shrink-0 text-[#465462]" />
+          </a>
+        ))}
+      </div>
+    </TabBody>
+  )
+}
+
 function ProposalTab({ view, item }: { view: CustomerView; item: string | null }) {
   // In the order the office dragged them into (issue #16).
-  const things = view.proposalTab.map(x => x.kind === 'proposal'
-    ? { kind: 'proposal' as const, id: x.proposal.id, name: x.proposal.name, chosen: x.proposal.chosen, proposal: x.proposal }
-    : { kind: 'estimate' as const, id: x.estimate.id, name: x.estimate.title, chosen: false, estimate: x.estimate })
+  const things = view.proposals
   if (!things.length) {
     return (
-      <div className="flex flex-col gap-3 px-4 py-5">
+      <TabBody>
         <TabTitle>Your proposal</TabTitle>
         <p className="text-sm leading-relaxed text-[#465462]">We’re putting your proposal together. It will show up here as soon as it’s ready.</p>
-      </div>
+      </TabBody>
     )
   }
 
   const open = things.length === 1 ? things[0] : things.find(t => t.id === item)
   if (!open) {
     return (
-      <div className="flex flex-col gap-3 px-4 py-5">
-        <TabTitle>Your options</TabTitle>
-        <p className="text-sm text-[#465462]">Tap one to read it.</p>
-        {things.map(t => (
-          <a key={t.id} href={proposalHref(t.id)} className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] bg-white p-4 text-[#091b37] no-underline hover:border-[#f2b900]">
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <span className="flex flex-wrap items-center gap-2">
-                <span className="text-[17px] font-bold">{t.name}</span>
-                {t.chosen && <ChosenBadge />}
-              </span>
-              <span className="text-[13px] text-[#465462]">{t.kind === 'estimate' ? money(t.estimate.total) : piecesSummary(t.proposal.pieces)}</span>
-            </span>
-            <ChevronRight size={20} className="shrink-0 text-[#465462]" />
-          </a>
-        ))}
-      </div>
+      <OptionList title="Your options" things={things.map(t => ({
+        href: itemHref('proposal', t.id), name: t.name, chosen: t.chosen, detail: piecesSummary(t.pieces),
+      }))} />
     )
   }
 
   return (
-    <div className="flex flex-col gap-3.5 px-4 py-5">
+    <TabBody>
       {things.length > 1 && (
         <a href={tabHref('proposal')} className="inline-flex items-center gap-1 text-sm font-medium text-[#465462] no-underline">
           <ArrowLeft size={15} /> All options
@@ -167,26 +182,58 @@ function ProposalTab({ view, item }: { view: CustomerView; item: string | null }
         <TabTitle>{open.name}</TabTitle>
         {open.chosen && <ChosenBadge />}
       </div>
-      {open.kind === 'estimate' ? (
-        <EstimateCard estimate={open.estimate} />
-      ) : open.proposal.pieces ? (
+      {open.pieces ? (
         // Built from pieces in the builder (issue #19): drawn here, in the page's own look.
-        <ProposalPieces pieces={open.proposal.pieces} headingFont={headingFont} />
+        <ProposalPieces pieces={open.pieces} headingFont={headingFont} />
       ) : (
         <>
           {/* Old-style Proposals (written as their own page) keep their own look and comment layer. */}
           <div className="overflow-hidden rounded-[14px] border border-[#e3e6eb]">
-            <iframe src={`/p/${open.proposal.public_token}?embed=1`} title={open.name} className="block h-[75vh] w-full border-0" loading="lazy" />
+            <iframe src={`/p/${open.public_token}?embed=1`} title={open.name} className="block h-[75vh] w-full border-0" loading="lazy" />
           </div>
           <div className="flex items-center justify-between gap-3 text-xs text-[#465462]">
             <span>Questions? Tap any part of the proposal to leave us a comment.</span>
-            <a href={`/p/${open.proposal.public_token}?embed=1`} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-[#091b37]">
+            <a href={`/p/${open.public_token}?embed=1`} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 font-medium text-[#091b37]">
               Full screen <ExternalLink size={13} />
             </a>
           </div>
         </>
       )}
-    </div>
+    </TabBody>
+  )
+}
+
+/** The Estimates the office shows, and the Contract's: scope by Phase, no line prices, one total. */
+function EstimateTab({ view, item }: { view: CustomerView; item: string | null }) {
+  const things = view.estimateTab
+  if (!things.length) {
+    return (
+      <TabBody>
+        <TabTitle>Your estimate</TabTitle>
+        <p className="text-sm leading-relaxed text-[#465462]">Your estimate will show up here as soon as it’s ready.</p>
+      </TabBody>
+    )
+  }
+  const open = things.length === 1 ? things[0] : things.find(t => t.estimate.id === item)
+  if (!open) {
+    return (
+      <OptionList title="Your estimates" things={things.map(t => ({
+        href: itemHref('estimate', t.estimate.id), name: t.estimate.title, chosen: false,
+        detail: [money(t.estimate.total), t.forContract ? 'In your contract' : ''].filter(Boolean).join(' · '),
+      }))} />
+    )
+  }
+  return (
+    <TabBody>
+      {things.length > 1 && (
+        <a href={tabHref('estimate')} className="inline-flex items-center gap-1 text-sm font-medium text-[#465462] no-underline">
+          <ArrowLeft size={15} /> All estimates
+        </a>
+      )}
+      <TabTitle>{open.estimate.title}</TabTitle>
+      {open.forContract && <p className="text-sm text-[#465462]">This is the estimate your contract is based on.</p>}
+      <EstimateCard estimate={open.estimate} />
+    </TabBody>
   )
 }
 
@@ -243,9 +290,40 @@ export default async function CustomerPage({ params, searchParams }: {
   const photoSrc = (id: string) => `/api/public/customer-pages/${token}/photos/${id}`
   const mediaSrc = (id: string) => `/api/public/customer-pages/${token}/media/${id}`
 
+  const tabs = tabsFor(view)
   return (
     <div className={`${display.variable} ${body.variable} min-h-screen bg-[#eef0f3] text-[#091b37]`} style={{ fontFamily: 'var(--font-cp-body), system-ui, sans-serif' }}>
-      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col bg-white pb-[84px] md:shadow-sm">
+      {/* On a computer: the tabs run across the top. */}
+      <header className="sticky top-0 z-10 hidden bg-[#091b37] md:block">
+        <div className="mx-auto flex h-[76px] max-w-6xl items-center gap-5 px-8">
+          <a href={tabHref('home')} className="flex min-w-0 items-center gap-3 no-underline">
+            <span className="shrink-0 rounded-xl bg-white p-1">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/jdc-logo.png" alt="JDC Remodeling" width={44} height={44} className="block h-11 w-11 object-contain" />
+            </span>
+            <span className="truncate text-xl text-white" style={headingFont}>{title}</span>
+          </a>
+          <nav aria-label="Your project" className="ml-auto flex h-full shrink-0 items-stretch">
+            {tabs.map(t => {
+              const active = t.tab === tab
+              return (
+                <a
+                  key={t.tab}
+                  href={tabHref(t.tab)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex items-center border-b-[3px] px-4 text-[15px] font-medium no-underline ${active ? 'border-[#f2b900] text-white' : 'border-transparent text-[#c9d1dd] hover:text-white'}`}
+                >
+                  {t.label}
+                </a>
+              )
+            })}
+          </nav>
+          <a href={PHONE_HREF} className="hidden shrink-0 rounded-[10px] border border-[#f2b900] px-3.5 py-2 text-sm font-bold text-[#f2b900] no-underline hover:bg-[#f2b900] hover:text-[#091b37] lg:inline-block">{PHONE}</a>
+        </div>
+      </header>
+
+      <div className="mx-auto flex min-h-screen w-full max-w-2xl flex-col bg-white pb-[84px] md:min-h-[calc(100vh-76px)] md:max-w-6xl md:pb-0 md:shadow-sm">
+
         {staff && (
           <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs text-amber-800">
             You’re viewing this as JDC staff ({staff.name}). This visit isn’t counted as the customer opening it.
@@ -253,7 +331,7 @@ export default async function CustomerPage({ params, searchParams }: {
         )}
 
         {tab !== 'home' && (
-          <div className="flex items-center gap-2 bg-[#091b37] px-4 py-2.5 text-xs">
+          <div className="flex items-center gap-2 bg-[#091b37] px-4 py-2.5 text-xs md:hidden">
             <span className="font-bold uppercase tracking-[0.16em] text-[#f2b900]">JDC</span>
             <span className="truncate text-[#c9d1dd]">{title}</span>
           </div>
@@ -264,8 +342,10 @@ export default async function CustomerPage({ params, searchParams }: {
 
           {tab === 'proposal' && <ProposalTab view={view} item={item} />}
 
+          {tab === 'estimate' && <EstimateTab view={view} item={item} />}
+
           {tab === 'documents' && (
-            <div className="flex flex-col gap-3.5 px-4 py-5">
+            <TabBody>
               <TabTitle>Documents</TabTitle>
               {!view.documents.length && (
                 <p className="text-sm leading-relaxed text-[#465462]">Your contract and any change orders will be here, ready to read and sign, with plans and other files for your project.</p>
@@ -279,12 +359,12 @@ export default async function CustomerPage({ params, searchParams }: {
                   const run: MediaRef[] = []
                   for (let k = n; view.documents[k]?.kind === 'photo'; k++) run.push((view.documents[k] as { photo: MediaRef }).photo)
                   return (
-                    <div key={`ph-${d.photo.id}`} className={`grid gap-2 ${run.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                    <div key={`ph-${d.photo.id}`} className={`grid gap-2 md:gap-3 ${run.length > 1 ? 'grid-cols-2 md:grid-cols-3' : 'grid-cols-1'}`}>
                       {run.map(ph => (
                         <figure key={ph.id} className="m-0 overflow-hidden rounded-[14px] border border-[#e3e6eb]">
                           <a href={mediaSrc(ph.id)} target="_blank" rel="noopener noreferrer" className="block bg-[#f6f7f9]">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={mediaSrc(ph.id)} alt={ph.caption ?? 'Project photo'} loading="lazy" className={`block w-full object-cover ${run.length > 1 ? 'aspect-square' : 'max-h-[320px]'}`} />
+                            <img src={mediaSrc(ph.id)} alt={ph.caption ?? 'Project photo'} loading="lazy" className={`block w-full object-cover ${run.length > 1 ? 'aspect-square' : 'max-h-[320px] md:max-h-[520px]'}`} />
                           </a>
                           {ph.caption && <figcaption className="px-3 py-2 text-[13px] text-[#2b3644]">{ph.caption}</figcaption>}
                         </figure>
@@ -310,14 +390,7 @@ export default async function CustomerPage({ params, searchParams }: {
                 if (d.kind === 'contract') {
                   if (!contractRow) return null
                   return (
-                    <section key="contract" id="contract" className="scroll-mt-4 space-y-2">
-                      {contractRow.estimate?.public_token && (
-                        <p className="text-right text-sm">
-                          <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#091b37] hover:underline">
-                            See the full estimate <ExternalLink size={13} />
-                          </a>
-                        </p>
-                      )}
+                    <section key="contract" id="contract" className="scroll-mt-24 space-y-2">
                       <ContractSection
                         token={contractRow.estimate?.public_token ?? ''}
                         title="Construction Contract Proposal"
@@ -350,11 +423,11 @@ export default async function CustomerPage({ params, searchParams }: {
                   </section>
                 )
               })}
-            </div>
+            </TabBody>
           )}
 
           {tab === 'updates' && (
-            <div className="flex flex-col gap-3 px-4 py-5">
+            <TabBody>
               <TabTitle>Updates</TabTitle>
               {!view.updates.length && (
                 <p className="text-sm leading-relaxed text-[#465462]">Once work starts, we’ll post news and photos here.</p>
@@ -366,14 +439,14 @@ export default async function CustomerPage({ params, searchParams }: {
                     {first && (
                       <a href={photoSrc(first.id)} target="_blank" rel="noopener noreferrer" className="block bg-[#f6f7f9]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={photoSrc(first.id)} alt="Project photo" loading="lazy" className="block h-[220px] w-full object-cover" />
+                        <img src={photoSrc(first.id)} alt="Project photo" loading="lazy" className="block h-[220px] w-full object-cover md:h-[380px]" />
                       </a>
                     )}
                     <div className="flex flex-col gap-2 p-3.5">
                       <span className="text-xs text-[#465462]">{longDate(u.posted_at)}</span>
                       {u.body && <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[#2b3644]">{u.body}</p>}
                       {rest.length > 0 && (
-                        <div className="grid grid-cols-3 gap-1.5">
+                        <div className="grid grid-cols-3 gap-1.5 md:grid-cols-5">
                           {rest.map(ph => (
                             <a key={ph.id} href={photoSrc(ph.id)} target="_blank" rel="noopener noreferrer" className="block aspect-square overflow-hidden rounded-lg bg-[#f6f7f9]">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -386,18 +459,19 @@ export default async function CustomerPage({ params, searchParams }: {
                   </article>
                 )
               })}
-            </div>
+            </TabBody>
           )}
         </main>
 
-        <footer className="px-4 pb-4 text-center text-xs text-[#465462]">
+        <footer className="px-4 pb-4 text-center text-xs text-[#465462] md:py-8">
           Questions? Call JDC Remodeling at <a href={PHONE_HREF} className="underline">{PHONE}</a>.
         </footer>
       </div>
 
-      <nav aria-label="Your project" className="fixed inset-x-0 bottom-0 z-10 border-t border-[#e3e6eb] bg-white">
-        <div className="mx-auto grid max-w-2xl grid-cols-4 px-1 pb-[max(env(safe-area-inset-bottom),12px)] pt-1.5">
-          {tabsFor(view).map(t => {
+      {/* On a phone: the tab bar along the bottom. */}
+      <nav aria-label="Your project" className="fixed inset-x-0 bottom-0 z-10 border-t border-[#e3e6eb] bg-white md:hidden">
+        <div className="mx-auto grid max-w-2xl px-1 pb-[max(env(safe-area-inset-bottom),12px)] pt-1.5" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          {tabs.map(t => {
             const active = t.tab === tab
             return (
               <a

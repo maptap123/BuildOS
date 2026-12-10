@@ -185,11 +185,29 @@ test('a hidden estimate does not appear', () => {
 
 // ─── The office's order (issue #16) ────────────────────────────────────────────
 
-test('the Proposal tab lists Proposals and Estimates in the order the office dragged them into', () => {
+test('Estimates have their own tab; the Proposal tab holds only Proposals', () => {
+  const v = customerView(withEstimate())
+  assert.deepEqual(v.proposals.map(x => x.name), ['Option 1'])
+  assert.deepEqual(v.estimateTab.map(x => [x.estimate.title, x.forContract]), [['Kitchen remodel', false]])
+})
+
+test('a shown Contract puts its Estimate on the Estimate tab, the Client way, even when the Estimate isn’t shown by itself', () => {
   const p = withEstimate()
-  p.items.find(i => i.id === 'i9')!.sort_order = -1
+  p.items.find(i => i.id === 'i9')!.shown = false
+  p.items.find(i => i.id === 'i3')!.shown = true
+  p.contracts.c1.estimate_id = 'e1'
   const v = customerView(p)
-  assert.deepEqual(v.proposalTab.map(x => x.kind === 'proposal' ? x.proposal.name : x.estimate.title), ['Kitchen remodel', 'Option 1'])
+  assert.deepEqual(v.estimateTab.map(x => [x.estimate.title, x.forContract]), [['Kitchen remodel', true]])
+  assert.equal(v.estimateTab[0].estimate.total, 2100)
+
+  // Shown by itself too: listed once, marked as the Contract's.
+  p.items.find(i => i.id === 'i9')!.shown = true
+  assert.deepEqual(customerView(p).estimateTab.map(x => [x.estimate.id, x.forContract]), [['e1', true]])
+
+  // A hidden Contract adds nothing.
+  p.items.find(i => i.id === 'i9')!.shown = false
+  p.items.find(i => i.id === 'i3')!.shown = false
+  assert.deepEqual(customerView(p).estimateTab, [])
 })
 
 test('the Documents tab lists the Contract and Change Orders in the office order', () => {
@@ -205,7 +223,7 @@ test('nothing hidden or not offered is in a tab', () => {
   p.change_orders.co1.status = 'not_offered'
   const v = customerView(p)
   assert.deepEqual(v.documents, [])
-  assert.deepEqual(v.proposalTab.map(x => x.kind), ['proposal'])
+  assert.deepEqual(v.proposals.map(x => x.id), ['opt1'])
 })
 
 // ─── Proposals built from pieces (issue #19) ───────────────────────────────────
@@ -239,7 +257,7 @@ test('a Proposal built from pieces shows its pieces in order, leaving out empty 
 test('a piece shows only this Proposal’s own files', () => {
   const [prop] = customerView(withPieces()).proposals
   const gallery = prop.pieces!.find(x => x.type === 'gallery')
-  assert.deepEqual(gallery, { type: 'gallery', title: 'Renders', photos: [{ url: 'https://x/r1.jpg', caption: 'Shower' }, { url: 'https://x/r2.jpg', caption: null }] })
+  assert.deepEqual(gallery, { type: 'gallery', title: 'Renders', photos: [{ url: 'https://x/r1.jpg', caption: 'Shower' }, { url: 'https://x/r2.jpg', caption: null }], files: [] })
   const plans = prop.pieces!.find(x => x.type === 'floor_plans')
   assert.deepEqual(plans, { type: 'floor_plans', title: '', files: [{ url: 'https://x/plan.pdf', caption: null, name: 'Plan.pdf', image: false }] })
 })
@@ -263,7 +281,7 @@ test('a voided Estimate never shows, by itself or inside a Proposal', () => {
   alone.estimates!.e1.status = 'voided'
   const v = customerView(alone)
   assert.deepEqual(v.estimates, [])
-  assert.ok(v.proposalTab.every(x => x.kind !== 'estimate'))
+  assert.deepEqual(v.estimateTab, [])
   const inside = withPieces()
   inside.estimates!.e1.status = 'voided'
   assert.ok(customerView(inside).proposals[0].pieces!.every(x => x.type !== 'estimate'))
@@ -305,4 +323,11 @@ test('only photos and files the office shows may be served', () => {
   assert.ok(v.allowsMedia('ph1'))
   assert.ok(!v.allowsMedia('ph2'), 'added but hidden')
   assert.ok(!v.allowsMedia('some-job-folder-file'), 'never picked')
+})
+
+test('a PDF put in a gallery still reaches the Client, as a file link', () => {
+  const p = withPieces()
+  p.proposals.opt1.pieces = [{ id: 'b', type: 'gallery', title: 'Renderings', asset_ids: ['f1'] }]
+  const [prop] = customerView(p).proposals
+  assert.deepEqual(prop.pieces, [{ type: 'gallery', title: 'Renderings', photos: [], files: [{ url: 'https://x/plan.pdf', caption: null, name: 'Plan.pdf' }] }])
 })

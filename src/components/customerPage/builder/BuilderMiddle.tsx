@@ -62,6 +62,7 @@ export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSe
               {canEdit && (tab.key === 'updates' ? ' Write an Update to post one.' : ' Add something from “Not on the page yet” in the left rail, then show it.')}
             </p>
           )}
+          {tab.key === 'estimate' && <p className="text-xs text-[#465462]">Once the Contract is shown, {firstName} also sees its Estimate here (no line prices, one total). The tab only appears for {firstName} when there is an Estimate on it.</p>}
           {tab.key === 'updates' && tab.items.length > 0 && <p className="text-xs text-[#465462]">Updates show newest first.</p>}
           {tab.key !== 'home' && tab.items.length > 1 && tab.key !== 'updates' && canEdit && (
             <p className="text-xs text-[#465462]">Drag to change the order {firstName} sees them in.</p>
