@@ -65,7 +65,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
       name: 'Proposals',
       what: 'The Client-facing package for deciding whether to go ahead: renders and photos, with the Estimate attached. A Lead can have several (Option 1, Option 2). A Proposal has no page of its own in BuildOS: it is managed on the Lead (and its Job) and shown to the Client on their Customer Page.',
       pages: [],
-      fixer: 'See a Lead\'s Proposals, their status and how often the Client viewed them (list_proposals), and which are shown on the Customer Page (get_customer_page). Cannot write, edit, show or hide a Proposal yet.',
+      fixer: 'See a Lead\'s Proposals, their status and how often the Client viewed them (list_proposals), and which are shown on the Customer Page (get_customer_page). When an Office-team member asks, can show, hide, add or remove a Proposal on the Customer Page and mark the one the Client chose (change_customer_page). Cannot write or edit a Proposal.',
     },
     {
       id: 'contracts',
@@ -81,7 +81,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
       what: 'The single private link a Client keeps for one Lead and the Job it becomes: Proposal options, the Contract to sign, Change Orders to sign, an "action needed" notice, and Updates (weekly posts with photos the office picks). A Job created without a Lead gets its own Customer Page. An Estimate can be shown on it by itself, not only inside a Proposal, and the Client always sees it with no line prices, only the one total. The office builds it on the Customer Page tab: on a Lead it is the tab at /leads/[id]?tab=customer-page, on a Job its own page /jobs/[id]/customer-page. On a computer the tab is the full builder (show, hide, remove, add, post Updates, email the Client the link, turn the link off); on a phone it only shows a preview of what the Client sees. Clients never log in.',
       pages: ['/jobs/[id]/customer-page'],
       outsidePages: ['/c/[token]'],
-      fixer: 'Read a Customer Page as the office sees it: its link, whether it is on, how often the Client opened it, and every item with whether it is shown and where it stands (get_customer_page). Cannot change the page, post an Update or email the Client yet.',
+      fixer: 'Read a Customer Page as the office sees it: its link, whether it is on, how often the Client opened it, and every item with whether it is shown and where it stands (get_customer_page). When an Office-team member asks, show, hide, add or remove an item and mark the Proposal the Client chose (change_customer_page), and draft an Update, saved hidden until someone in the office shows it (draft_customer_page_update). Same permissions as the builder: the Contract, Change Orders and Estimates need someone who can edit estimates; crew can never change it. Never acts on its own, and cannot add photos, email the Client or turn the link off.',
     },
     {
       id: 'budget',
@@ -96,7 +96,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
       what: 'Added or changed work after the Contract, numbered CO-001, CO-002 on the Job. The Client signs them online the same way as the Contract, on their Customer Page (older ones by their own link). Going over a Selections allowance makes a draft Change Order.',
       pages: ['/jobs/[id]/change-orders/[coId]/print'],
       outsidePages: ['/co/[token]'],
-      fixer: 'List a Job\'s Change Orders with status and whether the Client signed or declined (list_change_orders), see which are on the Customer Page (get_customer_page), and create a draft Change Order (create_change_order). Cannot send one for signature or approve it. Only for people who see money.',
+      fixer: 'List a Job\'s Change Orders with status and whether the Client signed or declined (list_change_orders), see which are on the Customer Page (get_customer_page), and create a draft Change Order (create_change_order). When an Office-team member who can edit estimates asks, can show one on the Customer Page, which offers it to the Client for signing (change_customer_page). Cannot approve one. Only for people who see money.',
     },
     {
       id: 'selections',
@@ -222,6 +222,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
     },
   ],
   whatsNew: [
+    { date: '2026-12-10', text: 'Fixer can change a Customer Page when someone in the office asks: show, hide, add or remove an item, mark the chosen Proposal (change_customer_page), and draft an Update that stays hidden until the office shows it (draft_customer_page_update).' },
     { date: '2026-12-10', text: 'Customer Page tab on every Lead and Job: build what the Client sees on a computer, preview it on a phone. Jobs without a Lead now get a Customer Page, and an Estimate can be shown by itself with no line prices.' },
     { date: '2026-12-10', text: 'Fixer can now read Leads, Customer Pages, Proposals, Contracts, Selections, Templates, Vendors, Contacts, Documents and Time Clock Shifts (list_leads, get_lead, get_customer_page, list_proposals, list_contracts, list_selections, list_templates, get_template, list_vendors, list_contacts, list_documents, list_shifts). Read only for now.' },
     { date: '2026-12-10', text: 'Fixer can read this guide of what BuildOS can do (get_buildos_guide), and can open Meetings, Chat, Templates, Owners, Vendors and every other page.' },

@@ -3,7 +3,7 @@
  * =========================================================
  * Everything sold before it is a Job. All of it is office-only: the leads permission
  * (crew never have it). Nothing here changes a record; the Customer Page is read as the
- * office panel shows it and is never created just by looking.
+ * office panel shows it and is never created just by looking. Changes to it are in ./customerPage.
  */
 import { loadCustomerPage, officeState, type CustomerPageRow } from '@/lib/customerPages/server'
 import { fail, notFoundError, ok, permError, type Admin, type FixerTool } from './types'
@@ -78,7 +78,7 @@ export const LEAD_TOOLS: FixerTool[] = [
   },
   {
     name: 'get_customer_page',
-    description: 'A Client\'s Customer Page as the office sees it: its private link, whether the link is on, how often the Client opened it, and every item on it (Proposals, Contract, Change Orders, Updates) with shown/hidden and where each stands (for example "Waiting for the customer to sign"). Give lead_id or job_id. Read only: say what the office can change on the Lead or Job page. Office team only.',
+    description: 'A Client\'s Customer Page as the office sees it: its private link, whether the link is on, how often the Client opened it, and when they last opened it (last_viewed_at), and every item on it (Proposals, Contract, Change Orders, Estimates, Updates) with shown/hidden, which Proposal they chose, and where each stands (for example "Waiting for the customer to sign" or "Signed 12/8/2026"). addable lists what can still be put on it. Give lead_id or job_id. To change the page when an Office-team member asks, use change_customer_page or draft_customer_page_update. Office team only.',
     input_schema: {
       type: 'object',
       properties: {

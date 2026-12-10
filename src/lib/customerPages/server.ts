@@ -208,7 +208,7 @@ export type OfficeAction =
   | { action: 'add_change_order'; change_order_id: string }
   | { action: 'add_estimate'; estimate_id: string }
   | { action: 'choose'; proposal_page_id: string | null }
-  | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[] }
+  | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[]; hidden?: boolean }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
 
 export type PhotoInput = { source: 'upload'; storage_path: string } | { source: 'log_photo'; log_photo_id: string }
@@ -399,9 +399,9 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
         await admin.from('customer_page_updates').delete().eq('id', u.id)
         throw e
       }
-      // Posting an Update is showing it.
-      await insertItem(admin, page.id, { kind: 'update', update_id: u.id, shown: true })
-      return draft({ kind: 'update', body: a.body })
+      // Posting an Update is showing it, unless it is a draft (Fixer's) for the office to show.
+      await insertItem(admin, page.id, { kind: 'update', update_id: u.id, shown: !a.hidden })
+      return a.hidden ? null : draft({ kind: 'update', body: a.body })
     }
     case 'edit_update': {
       const u = loaded.updates.find(x => x.id === a.update_id)
