@@ -9,7 +9,6 @@ import { JobContactsPanel } from '@/components/jobs/JobContactsPanel'
 import { ConnectedSystemsCard } from '@/components/jobs/ConnectedSystemsCard'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import { ProposalPagesCard } from '@/components/leads/ProposalPagesCard'
-import { CustomerPagePanel } from '@/components/customerPage/CustomerPagePanel'
 import { JobEstimatesCard, summarizeEstimates } from '@/components/jobs/JobEstimatesCard'
 
 type JobDetail = Job & {
@@ -396,13 +395,6 @@ export default async function JobDetailPage({
       )}
 
       {/* Proposal pages live on the lead this job came from — the same pages, editable here. */}
-      {/* Customer Page (office only): the lead's when the job came from one, else the job's own. */}
-      {access.can('leads', 'view') && (
-        <div className="md:col-span-2">
-          <CustomerPagePanel jobId={id} canEdit={access.can('leads', 'edit')} />
-        </div>
-      )}
-
       {proposalLeadId && (
         <div className="md:col-span-2">
           <ProposalPagesCard leadId={proposalLeadId} canEdit={access.can('leads', 'edit')} />

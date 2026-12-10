@@ -36,7 +36,9 @@ import { AddLeadModal } from './AddLeadModal'
 import { AddressDialog } from '@/components/ui/AddressDialog'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
 import { ProposalPagesCard } from '@/components/leads/ProposalPagesCard'
-import { CustomerPagePanel } from '@/components/customerPage/CustomerPagePanel'
+import { CustomerPageTab } from '@/components/customerPage/CustomerPageTab'
+import { CustomerPageTabs } from '@/components/customerPage/CustomerPageTabs'
+import { CopyCustomerLinkButton } from '@/components/customerPage/CopyCustomerLinkButton'
 import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
 import { JobFilesPanel } from '@/components/jobs/JobFilesPanel'
 import type {
@@ -56,6 +58,8 @@ interface Props {
   currentUserId: string
   estimateCount: number
   permissions: Permissions
+  /** Which tab is open: the Lead itself, or its Customer Page (`?tab=customer-page`). */
+  tab?: 'overview' | 'customer-page'
 }
 
 const LEAD_HAS_JOB_REASON = "Can't delete: this lead has a job. Its estimates and proposals are shared with it."
@@ -130,7 +134,7 @@ async function readError(res: Response, fallback: string): Promise<string> {
 }
 
 export function LeadDetailClient({
-  lead: initialLead, initialActivities, users, currentUserId, estimateCount, permissions,
+  lead: initialLead, initialActivities, users, currentUserId, estimateCount, permissions, tab = 'overview',
 }: Props) {
   const router = useRouter()
   const [lead, setLead] = useState<Lead>(initialLead)
@@ -389,7 +393,7 @@ export function LeadDetailClient({
   ]
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 md:space-y-6 pb-8">
+    <div className={`${tab === 'customer-page' ? 'max-w-[1440px]' : 'max-w-5xl'} mx-auto space-y-4 md:space-y-6 pb-8`}>
       {showAddress && lead.address && (
         <AddressDialog address={lead.address} title="Lead address" onClose={() => setShowAddress(false)} />
       )}
@@ -422,11 +426,12 @@ export function LeadDetailClient({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 md:flex md:items-center gap-2 md:shrink-0">
+          <div className="grid grid-cols-2 md:flex md:items-center gap-2 md:shrink-0">
             <Link href={`/leads/${lead.id}/estimate`} className={`${btn} border-gold-300 bg-gold-50 text-gold-700 hover:bg-gold-100`}>
               <ClipboardList size={14} />
               Estimate
             </Link>
+            <CopyCustomerLinkButton leadId={lead.id} className={`${btn} border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-60`} />
             {permissions.can_edit && (
               <button onClick={() => setShowEdit(true)} className={`${btn} border-gray-200 text-gray-700 hover:bg-gray-50`}>
                 <Edit2 size={14} />
@@ -446,7 +451,7 @@ export function LeadDetailClient({
               </button>
             )}
             {permissions.can_delete && hasJob && (
-              <p id="lead-delete-reason" className="col-span-3 text-xs text-gray-400 md:hidden">
+              <p id="lead-delete-reason" className="col-span-2 text-xs text-gray-400 md:hidden">
                 {LEAD_HAS_JOB_REASON}
               </p>
             )}
@@ -467,6 +472,16 @@ export function LeadDetailClient({
         </div>
       )}
 
+      <CustomerPageTabs
+        overviewLabel="Lead"
+        overviewHref={`/leads/${lead.id}`}
+        customerPageHref={`/leads/${lead.id}?tab=customer-page`}
+        active={tab}
+      />
+
+      {tab === 'customer-page' ? (
+        <CustomerPageTab leadId={lead.id} canEdit={permissions.can_edit} />
+      ) : (
       <div className="grid gap-4 md:gap-6 md:grid-cols-[minmax(0,1fr)_320px] items-start">
 
         {/* ── Sidebar (first on mobile) ── */}
@@ -653,9 +668,6 @@ export function LeadDetailClient({
               <p className="text-sm text-gray-400 italic">No folder linked. Link the SharePoint folder for this lead; it carries over to the job when you convert.</p>
             )}
           </div>
-
-          {/* Customer Page: everything the Homeowner sees, on one link */}
-          <CustomerPagePanel leadId={lead.id} canEdit={permissions.can_edit} />
 
           {/* Proposal pages */}
           <ProposalPagesCard leadId={lead.id} canEdit={permissions.can_edit} />
@@ -897,6 +909,7 @@ export function LeadDetailClient({
           </div>
         </div>
       </div>
+      )}
 
       {showEdit && (
         <AddLeadModal

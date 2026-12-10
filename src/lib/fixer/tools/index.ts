@@ -19,6 +19,9 @@ import { TEAM_CHAT_TOOLS } from './teamChat'
 import { SEARCH_TOOLS } from './search'
 import { QUICKBOOKS_TOOLS } from './quickbooks'
 import { NAVIGATION_TOOLS } from './navigation'
+import { GUIDE_TOOLS } from './guide'
+import { LEAD_TOOLS } from './leads'
+import { RECORD_TOOLS } from './records'
 
 export type { FixerTool, ToolContext, ToolResult, ToolScope, BackgroundRequest } from './types'
 
@@ -35,6 +38,9 @@ export const FIXER_TOOLS: readonly FixerTool[] = [
   ...SEARCH_TOOLS,
   ...QUICKBOOKS_TOOLS,
   ...NAVIGATION_TOOLS,
+  ...LEAD_TOOLS,
+  ...RECORD_TOOLS,
+  ...GUIDE_TOOLS,
 ]
 
 const BY_NAME = new Map<string, FixerTool>()

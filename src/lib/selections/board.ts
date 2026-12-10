@@ -21,30 +21,32 @@ export async function loadSelectionsBoard(
 ): Promise<SelectionsBoard> {
   const { estimate } = await syncAllowancesFromEstimate(admin, jobId, userId)
 
-  const [{ data: allowanceRows }, { data: selectionRows }, { data: coRows }, { data: vendorRows }, { data: lineRows }] =
-    await Promise.all([
-      admin.from('allowances').select('*').eq('job_id', jobId).order('created_at'),
-      admin
-        .from('selections')
-        .select('*, choices:selection_choices(*, vendor:vendors(id, name), selected_by_user:selected_by(full_name))')
-        .eq('job_id', jobId)
-        .order('sort_order')
-        .order('created_at'),
-      admin
-        .from('change_orders')
-        .select('id, co_number, title, status, amount, client_token, allowance_id')
-        .eq('job_id', jobId)
-        .not('allowance_id', 'is', null)
-        .order('co_number'),
-      admin.from('vendors').select('id, name').eq('is_active', true).order('name'),
-      estimate
-        ? admin
-            .from('estimate_lines')
-            .select('id, description, cost_code')
-            .eq('estimate_id', estimate.id)
-            .order('sort_order')
-        : Promise.resolve({ data: [] as { id: string; description: string; cost_code: string | null }[] }),
-    ])
+  const reads = await Promise.all([
+    admin.from('allowances').select('*').eq('job_id', jobId).order('created_at'),
+    admin
+      .from('selections')
+      .select('*, choices:selection_choices(*, vendor:vendors(id, name), selected_by_user:selected_by(full_name))')
+      .eq('job_id', jobId)
+      .order('sort_order')
+      .order('created_at'),
+    admin
+      .from('change_orders')
+      .select('id, co_number, title, status, amount, client_token, allowance_id')
+      .eq('job_id', jobId)
+      .not('allowance_id', 'is', null)
+      .order('co_number'),
+    admin.from('vendors').select('id, name').eq('is_active', true).order('name'),
+    estimate
+      ? admin
+          .from('estimate_lines')
+          .select('id, description, cost_code')
+          .eq('estimate_id', estimate.id)
+          .order('sort_order')
+      : Promise.resolve({ data: [] as { id: string; description: string; cost_code: string | null }[], error: null }),
+  ])
+  // A failed read must not look like an empty board.
+  for (const r of reads) if (r.error) throw new Error(r.error.message)
+  const [{ data: allowanceRows }, { data: selectionRows }, { data: coRows }, { data: vendorRows }, { data: lineRows }] = reads
 
   const selections = ((selectionRows ?? []) as Selection[]).map(s => {
     const sorted = {

@@ -1,266 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  Calculator, Camera, Check, CheckCircle2, ClipboardPen, Copy, ExternalLink, Eye, EyeOff, FileSignature, FileText, Link2, Link2Off,
-  Loader2, Mail, Megaphone, Pencil, Plus, RefreshCw, Trash2, Upload, X,
-} from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Calculator, Camera, Check, ClipboardPen, Copy, FileSignature, FileText, Link2, Loader2, Mail, Megaphone, Upload, X } from 'lucide-react'
+import type { EmailDraft, Item, State, UpdatePhoto } from './types'
 
-// The office side of the Customer Page: exactly what the Homeowner sees, with Show / Hide /
-// Remove / Add, the chosen option, Updates, the link, and "Email the customer?" after every
-// change. Same panel on the Lead and on the Job (see docs/specs/customer-page.md).
+// The Customer Page's office dialogs and menus, used by the builder's middle area:
+// Add to page, the Update editor, and "Email the customer?" after every change.
 
-interface UpdatePhoto { id?: string; source: 'upload' | 'log_photo'; storage_path: string | null; log_photo_id: string | null; url: string }
-interface Item {
-  id: string
-  kind: 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate'
-  shown: boolean
-  ref_id: string
-  label: string
-  detail: string | null
-  chosen: boolean
-  preview: string | null
-  update?: { id: string; body: string; photos: UpdatePhoto[] } | null
-}
-interface State {
-  id: string
-  job_id: string | null
-  link: string
-  path: string
-  link_enabled: boolean
-  view_count: number
-  last_viewed_at: string | null
-  customer: { email: string; name: string }
-  email_enabled: boolean
-  items: Item[]
-  addable: {
-    proposals: { id: string; name: string; ready: boolean }[]
-    contracts: { id: string; label: string; status: string }[]
-    change_orders: { id: string; label: string; status: string }[]
-    estimates?: { id: string; label: string; status: string }[]
-  }
-  has_job: boolean
-  emails: { id: string; to_address: string; subject: string; status: string; error: string | null; sent_at: string }[]
-}
-interface EmailDraft { to: string; subject: string; body: string }
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' })
-
-const KIND_ICON = { proposal: FileText, contract: FileSignature, update: Megaphone, change_order: ClipboardPen, estimate: Calculator }
-
-/** On a Lead pass leadId; on a Job pass jobId (the Job's Lead's page when it has one, else its own). */
-export function CustomerPagePanel({ leadId, jobId, canEdit }: { leadId?: string; jobId?: string; canEdit: boolean }) {
-  const source = jobId ? `/api/jobs/${jobId}/customer-page` : `/api/leads/${leadId}/customer-page`
-  const [state, setState] = useState<State | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const [email, setEmail] = useState<EmailDraft | null>(null)
-  const [editing, setEditing] = useState<Item | 'new' | null>(null)
-  const [adding, setAdding] = useState(false)
-  const [copied, setCopied] = useState(false)
-
-  const load = useCallback(async () => {
-    const res = await fetch(source)
-    const j = await res.json().catch(() => ({}))
-    if (!res.ok) return setError(j.error ?? 'Could not load the Customer Page')
-    setState(j)
-  }, [source])
-  useEffect(() => { void load() }, [load])
-
-  async function act(key: string, body: Record<string, unknown>, confirmText?: string) {
-    if (!state) return false
-    if (confirmText && !window.confirm(confirmText)) return false
-    setBusy(key)
-    setError(null)
-    try {
-      const res = await fetch(`/api/customer-pages/${state.id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const j = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(j.error ?? 'That change could not be made')
-      setState(j.state)
-      if (j.email) setEmail(j.email)
-      return true
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That change could not be made')
-      return false
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function copyLink() {
-    if (!state) return
-    await navigator.clipboard.writeText(state.link)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1800)
-  }
-
-  if (!state) {
-    return (
-      <div className="bg-white rounded-xl border border-gray-200 p-4 text-sm text-gray-500">
-        {error ?? <span className="inline-flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Loading Customer Page…</span>}
-      </div>
-    )
-  }
-
-  return (
-    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden" data-testid="customer-page-panel">
-      <div className="px-4 py-3 border-b border-gray-100 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold text-gray-900 flex items-center gap-2"><Link2 size={16} className="text-[#0f2a4a]" /> Customer Page</h3>
-          <span className="text-xs text-gray-500">
-            {state.view_count > 0 && state.last_viewed_at
-              ? `Opened ${state.view_count}× · last ${when(state.last_viewed_at)}`
-              : 'Not opened by the customer yet'}
-          </span>
-        </div>
-        {state.link_enabled ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="flex-1 min-w-0 truncate rounded bg-gray-50 border border-gray-200 px-2 py-1.5 text-xs text-gray-600">{state.link}</code>
-            <button onClick={copyLink} className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
-              {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied' : 'Copy link'}
-            </button>
-            <a href={state.path} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
-              <ExternalLink size={13} /> Preview
-            </a>
-          </div>
-        ) : (
-          <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">The link is turned off. The customer can’t open the page.</p>
-        )}
-        {canEdit && (
-          <div className="flex flex-wrap gap-3 text-xs">
-            {state.link_enabled ? (
-              <button onClick={() => act('link', { action: 'link_disable' }, 'Turn the link off? The customer won’t be able to open the page until you turn it back on.')} className="inline-flex items-center gap-1 text-gray-500 hover:text-red-700">
-                <Link2Off size={12} /> Turn link off
-              </button>
-            ) : (
-              <button onClick={() => act('link', { action: 'link_enable' })} className="inline-flex items-center gap-1 text-gray-500 hover:text-gray-900">
-                <Link2 size={12} /> Turn link back on
-              </button>
-            )}
-            <button onClick={() => act('link', { action: 'link_replace' }, 'Make a new link? The old link (and any old proposal links) will stop working for the customer.')} className="inline-flex items-center gap-1 text-gray-500 hover:text-gray-900">
-              <RefreshCw size={12} /> Make a new link
-            </button>
-          </div>
-        )}
-      </div>
-
-      {error && <p className="mx-4 mt-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</p>}
-
-      <div className="divide-y divide-gray-100">
-        {state.items.length === 0 && (
-          <p className="px-4 py-6 text-sm text-gray-500 text-center">Nothing is on the page yet. Add a proposal, the contract or an update.</p>
-        )}
-        {state.items.map(item => {
-          const Icon = KIND_ICON[item.kind]
-          return (
-            <div key={item.id} className="px-4 py-3 flex flex-col gap-2 sm:flex-row sm:items-center" data-testid={`cp-item-${item.label}`}>
-              <div className="flex items-start gap-2 flex-1 min-w-0">
-                <Icon size={16} className={item.shown ? 'text-[#0f2a4a] mt-0.5 shrink-0' : 'text-gray-300 mt-0.5 shrink-0'} />
-                <div className="min-w-0">
-                  <p className={`text-sm font-medium ${item.shown ? 'text-gray-900' : 'text-gray-400'}`}>
-                    {item.label}
-                    {item.chosen && <span className="ml-2 inline-flex items-center gap-0.5 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-semibold text-green-700"><CheckCircle2 size={11} /> Chosen</span>}
-                  </p>
-                  {item.detail && <p className="text-xs text-gray-500 truncate">{item.detail}</p>}
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${item.shown ? 'bg-blue-50 text-blue-700' : 'bg-gray-100 text-gray-500'}`}>
-                  {item.shown ? 'Shown' : 'Hidden'}
-                </span>
-                {item.preview && (
-                  <a href={item.preview} target="_blank" rel="noopener noreferrer" className="p-1.5 text-gray-400 hover:text-gray-700" title="Preview"><ExternalLink size={14} /></a>
-                )}
-                {canEdit && (
-                  <>
-                    {item.kind === 'proposal' && (
-                      <button
-                        disabled={busy !== null}
-                        onClick={() => act(`choose-${item.id}`, { action: 'choose', proposal_page_id: item.chosen ? null : item.ref_id })}
-                        className="rounded-lg border border-gray-200 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-                      >
-                        {item.chosen ? 'Unmark chosen' : 'Mark chosen'}
-                      </button>
-                    )}
-                    {item.kind === 'update' && item.update && (
-                      <button onClick={() => setEditing(item)} className="p-1.5 text-gray-400 hover:text-gray-700" title="Edit update"><Pencil size={14} /></button>
-                    )}
-                    <button
-                      disabled={busy !== null}
-                      onClick={() => act(`vis-${item.id}`, { action: item.shown ? 'hide' : 'show', item_id: item.id })}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold disabled:opacity-50 ${item.shown ? 'border border-gray-200 text-gray-700 hover:bg-gray-50' : 'bg-[#0f2a4a] text-white hover:bg-[#17375f]'}`}
-                    >
-                      {busy === `vis-${item.id}` ? <Loader2 size={12} className="animate-spin" /> : item.shown ? <EyeOff size={12} /> : <Eye size={12} />}
-                      {item.shown ? 'Hide' : 'Show'}
-                    </button>
-                    <button
-                      disabled={busy !== null}
-                      onClick={() => act(`rm-${item.id}`, { action: 'remove', item_id: item.id },
-                        item.kind === 'update' ? 'Delete this update? It will be gone for good.' : `Take "${item.label}" off the page? Nothing else is deleted.`)}
-                      className="p-1.5 text-gray-400 hover:text-red-600 disabled:opacity-50" title="Remove from page"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          )
-        })}
-      </div>
-
-      {canEdit && (
-        <div className="px-4 py-3 border-t border-gray-100">
-          {adding ? (
-            <AddMenu state={state} busy={busy} onClose={() => setAdding(false)} onAdd={async body => { if (await act('add', body)) setAdding(false) }} onNewUpdate={() => { setAdding(false); setEditing('new') }} />
-          ) : (
-            <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#0f2a4a] hover:underline">
-              <Plus size={15} /> Add to page
-            </button>
-          )}
-        </div>
-      )}
-
-      {state.emails.length > 0 && (
-        <details className="px-4 py-2 border-t border-gray-100 text-xs text-gray-500">
-          <summary className="cursor-pointer py-1">Emails to the customer ({state.emails.length})</summary>
-          <ul className="space-y-1 pb-2">
-            {state.emails.map(e => (
-              <li key={e.id}>{when(e.sent_at)} · {e.subject} → {e.to_address} {e.status === 'failed' && <span className="text-red-600">(failed: {e.error})</span>}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {editing && (
-        <UpdateEditor
-          pageId={state.id}
-          jobId={state.job_id}
-          item={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSave={async (body, photos) => {
-            const ok = await act('update', editing === 'new'
-              ? { action: 'add_update', body, photos }
-              : { action: 'edit_update', update_id: editing.update!.id, body, photos })
-            if (ok) setEditing(null)
-            return ok
-          }}
-          saving={busy === 'update'}
-          error={error}
-        />
-      )}
-
-      {email && <EmailPrompt pageId={state.id} draft={email} enabled={state.email_enabled} link={state.link} onDone={() => { setEmail(null); void load() }} />}
-    </div>
-  )
-}
-
-function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
+export function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
   state: State
   busy: string | null
   onClose: () => void
@@ -314,7 +61,7 @@ function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
 
 interface LogPhoto { id: string; url: string | null; taken_at: string | null; created_at: string; caption: string | null }
 
-function UpdateEditor({ pageId, jobId, item, onClose, onSave, saving, error }: {
+export function UpdateEditor({ pageId, jobId, item, onClose, onSave, saving, error }: {
   pageId: string
   jobId: string | null
   item: Item | null
@@ -431,7 +178,7 @@ function UpdateEditor({ pageId, jobId, item, onClose, onSave, saving, error }: {
   )
 }
 
-function EmailPrompt({ pageId, draft, enabled, link, onDone }: { pageId: string; draft: EmailDraft; enabled: boolean; link: string; onDone: () => void }) {
+export function EmailPrompt({ pageId, draft, enabled, link, onDone }: { pageId: string; draft: EmailDraft; enabled: boolean; link: string; onDone: () => void }) {
   const [to, setTo] = useState(draft.to)
   const [subject, setSubject] = useState(draft.subject)
   const [body, setBody] = useState(draft.body)
