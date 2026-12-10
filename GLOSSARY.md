@@ -13,7 +13,7 @@ A pre-sale opportunity, and the permanent sales record. When it becomes a Job th
 The work record for a project JDC is performing. Created from a Lead and linked to it.
 
 **Estimate**
-The numbers for a Lead or Job: Lines with cost, markup and price, grouped into Phases. Built by staff; its printout and shared link are still the Estimate. Attached to a Proposal when it is presented.
+The numbers for a Lead or Job: Lines with cost, markup and price, grouped into Phases. Built by staff; its printout and shared link are still the Estimate. Can be shown on the Customer Page by itself or inside a Proposal. The Client always sees it the same way: each line's cost code, description, quantity and unit under its Phase, with no line prices, only the one total.
 _Avoid_: proposal (for the printout or link of the numbers)
 
 **Phase**
@@ -25,11 +25,11 @@ A block of work on a Job's schedule, with dates and assignees.
 _Avoid_: phase
 
 **Proposal**
-The final Client-facing package for deciding whether to move forward: renders and photos, with the Estimate and floor plans attached. Always opened from the Client's Customer Page; it has no link of its own. A separate thing from the Estimate, though people sometimes say "proposal" when they mean estimate.
+The final Client-facing package for deciding whether to move forward: renders and photos, with the Estimate and floor plans attached. Built by the office inside the Customer Page (Fixer can draft one from what the office gives it) and lives there; it is not a separate page and has no link of its own. A Lead can have several (Option 1, Option 2). A separate thing from the Estimate, though people sometimes say "proposal" when they mean estimate.
 _Avoid_: proposal page
 
 **Customer Page**
-The single private link a Client keeps for one Lead and the Job that grows from it: a small dashboard of their project. It holds the Proposal options, the Contract to sign, an "action needed" notice, and Updates; later Change Orders and Selections. The office decides what is on it: every item can be shown, hidden, removed or added by hand, and nothing appears or disappears on its own. One per Job; a repeat customer gets a new one for each Job. Clients never log in to BuildOS.
+The single private link a Client keeps for one Lead and the Job that grows from it: a small dashboard of their project. It holds the Proposal options, the Contract to sign, an "action needed" notice, and Updates; later Change Orders and Selections. The office decides what is on it: every item can be shown, hidden, removed or added, by hand or by telling Fixer to, and nothing appears or disappears on its own. Every Lead has one from the start, and its Job keeps that same one; a Job created without a Lead gets its own. A repeat customer gets a new one for each Job. In BuildOS it is its own tab on the Lead and the Job, where the office builds what the Client sees from what is already in the Lead or Job. Clients never log in to BuildOS.
 _Avoid_: Proposal Page (the old name, from when it only held the Proposal), portal, dashboard (fine in speech, but the thing is the Customer Page)
 
 **Update**
@@ -67,7 +67,7 @@ A Vendor that performs a trade on the Job.
 A Vendor that provides materials.
 
 **Fixer**
-The AI assistant that users see and talk to. It runs on a VPS and is powered by the Hermes agent; "Hermes" is only the underlying software and the legacy name still used in code. Use "Fixer" everywhere people read it.
+The AI assistant that users see and talk to. It runs on a VPS and is powered by the Hermes agent; "Hermes" is only the underlying software and the legacy name still used in code. Fixer can read everything in BuildOS and acts when someone on the Office team tells it to. Use "Fixer" everywhere people read it.
 
 **Meeting**
 A recorded in-person conversation of the Office team, among themselves or with a Client, kept permanently: its date, who was there, its Transcript, and a short summary written by Fixer. One Meeting often covers several Jobs and Leads, and is linked to each one it discusses. Only the Office team can see Meetings, directly or through Fixer. Fixer treats a Meeting as what was said, not what was agreed: a signed Contract or Change Order outranks it.
