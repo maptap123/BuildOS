@@ -1,6 +1,7 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { FIXER_TOOLS, getTool, toolNames, toolSchemas, unknownToolBody } from './index'
+import { FIXER_TOOLS, getTool, toolNames, toolSchemas, unknownToolBody, type ToolContext } from './index'
+import { accessFrom } from '@/lib/access/access'
 
 test('tool names are unique', () => {
   const names = FIXER_TOOLS.map(t => t.name)
@@ -27,6 +28,45 @@ test('the background worker gets exactly the old BACKGROUND_TOOLS set', () => {
 
 test('navigate_to is registered for the agent', () => {
   assert.ok(getTool('navigate_to')?.scopes.includes('agent'))
+})
+
+test('navigate_to offers every in-app page in the guide, and no outside links', () => {
+  const description = getTool('navigate_to')!.description
+  for (const route of ['/meetings', '/chat', '/templates', '/owners', '/vendors', '/contacts', '/quickbooks-approvals', '/leads/{id}', '/jobs/{id}/budget']) {
+    assert.ok(description.includes(route), `navigate_to is missing ${route}`)
+  }
+  for (const outside of ['/c/{token}', '/login', '[id]']) {
+    assert.ok(!description.includes(outside), `navigate_to offers ${outside}`)
+  }
+})
+
+test('get_buildos_guide hands Fixer the live guide: features and what\'s new', async () => {
+  const tool = getTool('get_buildos_guide')
+  assert.ok(tool?.scopes.includes('agent'))
+  const result = await tool!.run({} as ToolContext, {})
+  assert.ok('ok' in result)
+  const guide = result.data as { features: { id: string; pages: string[]; fixer: string }[]; whats_new: { date: string }[] }
+  const meetings = guide.features.find(f => f.id === 'meetings')
+  assert.ok(meetings?.pages.includes('/meetings'))
+  assert.ok(guide.whats_new.length > 0)
+})
+
+const READ_TOOLS = [
+  'list_leads', 'get_lead', 'get_customer_page', 'list_proposals', 'list_contracts',
+  'list_selections', 'list_templates', 'get_template', 'list_vendors', 'list_contacts', 'list_documents',
+]
+
+test('the new read tools are offered to Fixer', () => {
+  for (const name of [...READ_TOOLS, 'list_shifts']) assert.ok(getTool(name)?.scopes.includes('agent'), name)
+})
+
+test('the read tools answer "permission denied" to someone without access, without reading anything', async () => {
+  const untouchable = new Proxy({}, { get() { throw new Error('the database was read') } })
+  const ctx = { db: untouchable, user: { id: 'u1' }, access: accessFrom('u1', []) } as unknown as ToolContext
+  for (const name of READ_TOOLS) {
+    const result = await getTool(name)!.run(ctx, { lead_id: 'l1', job_id: 'j1', template_id: 't1', kind: 'job' })
+    assert.ok('error' in result && result.status === 403, `${name} let them in`)
+  }
 })
 
 test('the Unknown tool list is the agent-scope registry', () => {

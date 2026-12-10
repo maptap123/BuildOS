@@ -46,6 +46,25 @@ export function tzYmd(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: PAYROLL_TZ }).format(d)
 }
 
+/** Minutes the company timezone is ahead of UTC at an instant (negative in New York). */
+function tzOffsetMinutes(at: Date): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: PAYROLL_TZ, hourCycle: 'h23',
+      year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    }).formatToParts(at).map(p => [p.type, p.value]),
+  )
+  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute, +parts.second)
+  return Math.round((local - at.getTime()) / 60000)
+}
+
+/** The instant a YYYY-MM-DD day starts in the company timezone, daylight saving included. */
+export function tzDayStart(ymd: string): Date {
+  const midnightUtc = new Date(`${ymd}T00:00:00Z`).getTime()
+  const guess = new Date(midnightUtc - tzOffsetMinutes(new Date(midnightUtc)) * 60000)
+  return new Date(midnightUtc - tzOffsetMinutes(guess) * 60000)
+}
+
 export function addDays(ymd: string, n: number): string {
   const d = new Date(`${ymd}T12:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
