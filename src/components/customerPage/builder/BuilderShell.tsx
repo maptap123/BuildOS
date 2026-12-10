@@ -10,6 +10,7 @@ import { BuilderRail, type Selection } from './BuilderRail'
 import { BuilderMiddle } from './BuilderMiddle'
 import { BuilderPreview } from './BuilderPreview'
 import { FixerPanel } from './FixerPanel'
+import { MediaPicker } from './MediaPicker'
 
 /**
  * The Customer Page builder on a computer (issue #16, look C from #11): navy rail with the
@@ -19,6 +20,7 @@ import { FixerPanel } from './FixerPanel'
 export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandle; state: State; canEdit: boolean }) {
   const [selection, setSelection] = useState<Selection>({ tab: 'home' })
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
+  const [addingMedia, setAddingMedia] = useState<'photo' | 'file' | null>(null)
   const rail = builderRail(state.items)
   const firstName = clientFirstName(state.customer.name)
 
@@ -58,6 +60,7 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
         onAdd={add}
         onNewUpdate={() => setEditing('new')}
         onNewProposal={canBuildProposals ? newProposal : null}
+        onAddMedia={setAddingMedia}
         canEdit={canEdit}
         busy={page.busy}
         clientName={state.customer.name}
@@ -102,6 +105,17 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
           }}
           saving={page.busy === 'update'}
           error={page.error}
+        />
+      )}
+      {addingMedia && (
+        <MediaPicker
+          kind={addingMedia}
+          page={page}
+          pageId={state.id}
+          jobId={state.job_id}
+          firstName={firstName}
+          onClose={() => setAddingMedia(null)}
+          onAdded={() => { setAddingMedia(null); setSelection({ tab: 'documents' }) }}
         />
       )}
       {page.email && (

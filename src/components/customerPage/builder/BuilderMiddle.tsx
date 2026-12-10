@@ -89,6 +89,7 @@ export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSe
 
 const KIND_LABEL: Record<Item['kind'], string> = {
   proposal: 'Proposal', estimate: 'Estimate · no line prices', contract: 'Contract', change_order: 'Change Order', update: 'Update',
+  photo: 'Photo', file: 'File',
 }
 
 /** What showing an item does, in the office's words. */
@@ -98,6 +99,8 @@ function showHint(kind: Item['kind'], firstName: string) {
   if (kind === 'estimate') return `${firstName} sees each line’s cost code, description, quantity and unit under its Phase, and one total. Never line prices.`
   if (kind === 'update') return 'Posting an Update shows it. Hide it to take it down without deleting it.'
   if (kind === 'proposal') return `Mark the one ${firstName} picks as Chosen: its Estimate is the one the Contract comes from.`
+  if (kind === 'photo') return `${firstName} sees it on the Documents tab and can open it full size.`
+  if (kind === 'file') return `${firstName} can open or download it on the Documents tab. It is a copy: changing the file in the job folder doesn’t change it here.`
   return null
 }
 
@@ -189,6 +192,10 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
             ))}
           </div>
         )}
+        {item.media?.kind === 'photo' && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.media.url} alt={item.label} className="max-h-80 w-auto self-start rounded-lg object-contain" />
+        )}
         <div className="flex flex-wrap gap-2 pt-1">
           {item.preview && (
             <a href={item.preview} target="_blank" rel="noopener noreferrer" className={pill}>
@@ -205,7 +212,9 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
               type="button"
               disabled={busy}
               onClick={() => page.act(`rm-${item.id}`, { action: 'remove', item_id: item.id },
-                item.kind === 'update' ? 'Delete this update? It will be gone for good.' : `Take "${item.label}" off the page? Nothing else is deleted.`)}
+                item.kind === 'update' ? 'Delete this update? It will be gone for good.'
+                  : item.kind === 'photo' || item.kind === 'file' ? `Take "${item.label}" off the page? The Daily Log and job folder keep their own copy.`
+                  : `Take "${item.label}" off the page? Nothing else is deleted.`)}
               className={`${pill} text-red-700 hover:bg-red-50`}
             >
               <Trash2 size={13} /> {item.kind === 'update' ? 'Delete update' : 'Take off the page'}

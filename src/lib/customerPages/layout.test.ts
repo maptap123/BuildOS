@@ -34,7 +34,7 @@ test('the photo hero is the Proposal’s first web image; inline images and none
 })
 
 function view(over: Partial<CustomerView> = {}): CustomerView {
-  return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], proposalTab: [], documents: [], allowsPhoto: () => false, ...over }
+  return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], proposalTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
 }
 const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true, pieces: null }
 const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false, pieces: null }
@@ -73,4 +73,12 @@ test('Home tiles sum up each tab', () => {
 test('Home is the page itself; other tabs add ?tab=', () => {
   assert.equal(tabHref('home'), '?')
   assert.equal(tabHref('updates'), '?tab=updates')
+})
+
+test('the Documents tile counts files and photos when there is no contract yet (issue #18)', () => {
+  const plan = { id: 'f1', kind: 'file' as const, name: 'Floor plan.pdf', mime: 'application/pdf', caption: null }
+  const photo = { id: 'p1', kind: 'photo' as const, name: 'a.jpg', mime: null, caption: null }
+  const docs = homeTiles(view({ files: [plan], photos: [photo, { ...photo, id: 'p2' }] })).find(t => t.tab === 'documents')!
+  assert.equal(docs.title, 'Files and photos')
+  assert.equal(docs.detail, '1 file · 2 photos')
 })

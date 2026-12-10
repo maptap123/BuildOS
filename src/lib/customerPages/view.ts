@@ -6,7 +6,7 @@ import { priceEstimate } from '@/lib/estimates/totals'
 import { comparePhases } from '@/lib/estimates/divisions'
 import type { Piece } from './proposalPieces'
 
-export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate'
+export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate' | 'photo' | 'file'
 
 export interface PageItem {
   id: string
@@ -90,6 +90,13 @@ export interface EstimateView {
 
 export interface UpdateRef { id: string; body: string; posted_at: string; photo_ids: string[] }
 
+/**
+ * A photo (picked from Daily Logs or uploaded) or a file from the Job's folder (floor plan, PDF,
+ * spec sheet) that the office put on the page. Served only through the page's link, and only
+ * while it is shown (issue #18).
+ */
+export interface MediaRef { id: string; kind: 'photo' | 'file'; name: string; mime: string | null; caption: string | null }
+
 export interface CustomerPageData {
   items: PageItem[]
   proposals: Record<string, ProposalRef>
@@ -99,6 +106,7 @@ export interface CustomerPageData {
   estimates?: Record<string, EstimateRef>
   /** The files of the Lead's Proposals, by id. */
   proposal_assets?: Record<string, ProposalAssetRef>
+  media?: Record<string, MediaRef>
   chosen_proposal_page_id: string | null
 }
 
@@ -113,9 +121,18 @@ export interface CustomerView {
   estimates: EstimateView[]
   /** The Proposal tab, in the office's order (drag to reorder): Proposals and Estimates together. */
   proposalTab: ({ kind: 'proposal'; proposal: ProposalView } | { kind: 'estimate'; estimate: EstimateView })[]
-  /** The Documents tab, in the office's order: the Contract and Change Orders together. */
-  documents: ({ kind: 'contract'; contract: ContractRef } | { kind: 'change_order'; changeOrder: ChangeOrderRef })[]
+  photos: MediaRef[]
+  files: MediaRef[]
+  /** The Documents tab, in the office's order: the Contract, Change Orders, photos and files together. */
+  documents: (
+    | { kind: 'contract'; contract: ContractRef }
+    | { kind: 'change_order'; changeOrder: ChangeOrderRef }
+    | { kind: 'photo'; photo: MediaRef }
+    | { kind: 'file'; file: MediaRef }
+  )[]
   allowsPhoto: (photoId: string) => boolean
+  /** A page photo or file may be served: only while the office shows it. */
+  allowsMedia: (mediaId: string) => boolean
 }
 
 export function customerView(data: CustomerPageData): CustomerView {
@@ -148,6 +165,12 @@ export function customerView(data: CustomerPageData): CustomerView {
     .filter(i => i.kind === 'estimate' && data.estimates?.[i.ref_id])
     .map(i => estimateView(data.estimates![i.ref_id]))
 
+  const media = (kind: MediaRef['kind']) => shown
+    .filter(i => i.kind === kind && data.media?.[i.ref_id]?.kind === kind)
+    .map(i => data.media![i.ref_id])
+  const photos = media('photo')
+  const files = media('file')
+
   // The tabs keep the office's order across kinds; the lists above already keep it within one kind.
   const proposalTab: CustomerView['proposalTab'] = shown.flatMap((i): CustomerView['proposalTab'] => {
     if (i.kind === 'proposal') { const p = proposals.find(x => x.id === i.ref_id); return p ? [{ kind: 'proposal', proposal: p }] : [] }
@@ -157,6 +180,8 @@ export function customerView(data: CustomerPageData): CustomerView {
   const documents: CustomerView['documents'] = shown.flatMap((i): CustomerView['documents'] => {
     if (i.kind === 'contract') return contract && contract.id === i.ref_id ? [{ kind: 'contract', contract }] : []
     if (i.kind === 'change_order') { const co = changeOrders.find(x => x.id === i.ref_id); return co ? [{ kind: 'change_order', changeOrder: co }] : [] }
+    if (i.kind === 'photo') { const ph = photos.find(x => x.id === i.ref_id); return ph ? [{ kind: 'photo', photo: ph }] : [] }
+    if (i.kind === 'file') { const f = files.find(x => x.id === i.ref_id); return f ? [{ kind: 'file', file: f }] : [] }
     return []
   })
 
@@ -168,8 +193,13 @@ export function customerView(data: CustomerPageData): CustomerView {
     }
   }
 
-  const photos = new Set(updates.flatMap(u => u.photo_ids))
-  return { attention, proposals, contract, updates, changeOrders, estimates, proposalTab, documents, allowsPhoto: id => photos.has(id) }
+  const updatePhotos = new Set(updates.flatMap(u => u.photo_ids))
+  const shownMedia = new Set([...photos, ...files].map(m => m.id))
+  return {
+    attention, proposals, contract, updates, changeOrders, estimates, photos, files, proposalTab, documents,
+    allowsPhoto: id => updatePhotos.has(id),
+    allowsMedia: id => shownMedia.has(id),
+  }
 }
 
 /**

@@ -7,6 +7,10 @@ import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/
 import type { CustomerPageData, EstimateRef, ItemKind, PageItem, ProposalAssetRef } from './view'
 import { sortOrderChanges } from './builderRail'
 import { cleanPieces, estimateOfPieces, newPiece, piecesProblem, type Piece } from './proposalPieces'
+import {
+  deleteMedia, loadMedia, LOG_PHOTO_BUCKET, MEDIA_BUCKET, mediaRef, parseMediaAction, savePhoto, saveFolderFile,
+  type MediaAction, type MediaRow,
+} from './media'
 
 // The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
 // Office actions here are the only thing that changes what the Homeowner sees.
@@ -24,8 +28,7 @@ export interface CustomerPageRow {
   last_viewed_at: string | null
 }
 
-export const MEDIA_BUCKET = 'customer-page-media'
-const LOG_PHOTO_BUCKET = 'job-photos'
+export { MEDIA_BUCKET }
 
 export const customerPageUrl = (token: string) => absoluteUrl(`/c/${token}`) || `/c/${token}`
 
@@ -70,6 +73,7 @@ interface ItemRow {
   update_id: string | null
   change_order_id: string | null
   estimate_id: string | null
+  media_id: string | null
 }
 
 export interface UpdatePhotoRow {
@@ -94,6 +98,8 @@ export interface LoadedPage {
   photos: UpdatePhotoRow[]
   changeOrders: ChangeOrderRow[]
   estimates: EstimateRow[]
+  /** Photos and files the office picked for the page (issue #18). */
+  media: MediaRow[]
 }
 
 /** An Estimate on this Lead or its Job, with the lines the Client view needs. */
@@ -109,7 +115,7 @@ const ESTIMATE_ITEM_SELECT = `id, title, job_name, version, status, proposal_dis
 
 const estimateLabel = (e: EstimateRow) => e.title || e.job_name || `Estimate v${e.version}`
 
-const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id ?? i.estimate_id)!
+const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id ?? i.estimate_id ?? i.media_id)!
 
 function estimatesFor(admin: Admin, page: CustomerPageRow) {
   const owners = [page.lead_id && `lead_id.eq.${page.lead_id}`, page.job_id && `job_id.eq.${page.job_id}`].filter(Boolean)
@@ -133,8 +139,8 @@ async function loadProposalAssets(admin: Admin, pageIds: string[]): Promise<Prop
 
 /** Everything on the page and behind it: what the customer view and the office panel both need. */
 export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Promise<LoadedPage> {
-  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }, { data: estimateRows }] = await Promise.all([
-    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id, estimate_id')
+  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }, { data: estimateRows }, media] = await Promise.all([
+    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id, estimate_id, media_id')
       .eq('customer_page_id', page.id).order('sort_order'),
     // Proposal pages belong to a Lead, so a Job-only page (no Lead) has none.
     page.lead_id
@@ -155,6 +161,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
       : Promise.resolve({ data: [] as ChangeOrderRow[] }),
     // Estimates on the Lead, or on the Job it became.
     estimatesFor(admin, page),
+    loadMedia(admin, page.id),
   ])
   const estimates = (estimateRows ?? []) as unknown as EstimateRow[]
   const cos = (changeOrders ?? []) as unknown as ChangeOrderRow[]
@@ -194,11 +201,12 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     }])),
     change_orders: Object.fromEntries(cos.map(c => [c.id, { id: c.id, co_number: c.co_number, title: c.title, status: customerStatus(c) }])),
     estimates: Object.fromEntries(estimates.map(e => [e.id, { ...e, title: estimateLabel(e) }])),
+    media: Object.fromEntries(media.map(m => [m.id, mediaRef(m)])),
     chosen_proposal_page_id: page.chosen_proposal_page_id,
   }
   return {
     page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, proposalAssets, contracts,
-    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos, estimates,
+    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos, estimates, media,
   }
 }
 
@@ -241,6 +249,8 @@ export type OfficeAction =
   | { action: 'new_proposal'; name: string; pieces?: Piece[] }
   /** Saves a piece-built Proposal's name and pieces (add, edit, reorder, remove pieces). */
   | { action: 'save_proposal'; proposal_page_id: string; name?: string; pieces: Piece[] }
+  /** A photo or a file from the Job's folder (issue #18). */
+  | MediaAction
 
 export type PhotoInput = { source: 'upload'; storage_path: string } | { source: 'log_photo'; log_photo_id: string }
 
@@ -282,6 +292,8 @@ function cleanPhotos(input: unknown): PhotoInput[] {
 }
 
 export function parseAction(body: any): OfficeAction | null {
+  const media = parseMediaAction(body)
+  if (media !== undefined) return media
   const a = body?.action
   if (a === 'show' || a === 'hide' || a === 'remove') return typeof body.item_id === 'string' ? { action: a, item_id: body.item_id } : null
   if (a === 'add_proposal') return typeof body.proposal_page_id === 'string' ? { action: a, proposal_page_id: body.proposal_page_id } : null
@@ -400,6 +412,10 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       await withdrawContract(admin, loaded, item!)
       await admin.from('customer_page_items').delete().eq('id', item!.id)
       if (item!.kind === 'update') await admin.from('customer_page_updates').delete().eq('id', item!.update_id!)
+      if (item!.kind === 'photo' || item!.kind === 'file') {
+        const m = loaded.media.find(x => x.id === item!.media_id)
+        if (m) await deleteMedia(admin, m)
+      }
       if (item!.kind === 'proposal' && page.chosen_proposal_page_id === item!.proposal_page_id) {
         await admin.from('customer_pages').update({ chosen_proposal_page_id: null }).eq('id', page.id)
       }
@@ -464,6 +480,21 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       await admin.from('customer_page_updates').update({ body: a.body, updated_at: new Date().toISOString() }).eq('id', u.id)
       await savePhotos(admin, page, u.id, a.photos)
       return draft({ kind: 'update', body: a.body })
+    }
+    case 'add_photo':
+    case 'add_file': {
+      const mediaId = a.action === 'add_photo'
+        ? await savePhoto(admin, page, a.photo, a.caption, userId)
+        : await saveFolderFile(admin, page, a.item_id, a.caption, userId, loaded.media)
+      try {
+        // Picking it is deciding: shown when the office says so, else hidden until someone shows it.
+        await insertItem(admin, page.id, { kind: a.action === 'add_photo' ? 'photo' : 'file', media_id: mediaId, shown: a.shown })
+      } catch (e) {
+        const m = (await loadMedia(admin, page.id)).find(x => x.id === mediaId)
+        if (m) await deleteMedia(admin, m)
+        throw e
+      }
+      return a.shown ? draft({ kind: 'changed' }) : null
     }
     case 'reorder': {
       const changes = sortOrderChanges(loaded.items, a.item_ids)
@@ -688,6 +719,20 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
           : e.status === 'voided' ? 'This estimate is voided'
           : 'The customer sees each line’s cost code, description, quantity and unit, and one total. Never line prices.',
         chosen: false, preview: null,
+      }
+    }
+    if (i.kind === 'photo' || i.kind === 'file') {
+      const m = loaded.media.find(x => x.id === i.media_id)
+      const url = m ? `/api/customer-pages/${page.id}/media/${m.id}` : null
+      return {
+        id: i.id, kind: i.kind, shown: i.shown, ref_id: i.media_id,
+        label: m ? m.caption || m.file_name : i.kind === 'photo' ? 'Photo' : 'File',
+        detail: !m ? 'Missing'
+          : m.source === 'log_photo' ? `From the Daily Logs · ${m.file_name}`
+          : m.source === 'job_folder' ? `From the job folder · ${m.file_name}`
+          : 'Uploaded',
+        chosen: false, preview: url,
+        media: m && url ? { id: m.id, kind: m.kind, name: m.file_name, mime: m.mime_type, url } : null,
       }
     }
     const u = loaded.updates.find(x => x.id === i.update_id)

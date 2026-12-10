@@ -15,6 +15,8 @@ const TAB_FOR: Record<ItemKind, RailTabKey> = {
   estimate: 'proposal',
   contract: 'documents',
   change_order: 'documents',
+  photo: 'documents',
+  file: 'documents',
   update: 'updates',
 }
 

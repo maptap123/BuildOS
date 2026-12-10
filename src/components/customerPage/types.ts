@@ -7,7 +7,7 @@ import type { ProposalAssetRef } from '@/lib/customerPages/view'
 export interface UpdatePhoto { id?: string; source: 'upload' | 'log_photo'; storage_path: string | null; log_photo_id: string | null; url: string }
 export interface Item {
   id: string
-  kind: 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate'
+  kind: 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate' | 'photo' | 'file'
   shown: boolean
   ref_id: string
   label: string
@@ -17,6 +17,8 @@ export interface Item {
   update?: { id: string; body: string; photos: UpdatePhoto[] } | null
   /** A Proposal built from pieces (issue #19): what the builder edits. Null for old-style ones. */
   proposal?: { id: string; name: string; pieces: Piece[]; files: ProposalAssetRef[] } | null
+  /** A photo or file on the page (issue #18): the office's own link to it. */
+  media?: { id: string; kind: 'photo' | 'file'; name: string; mime: string | null; url: string } | null
 }
 export interface State {
   id: string

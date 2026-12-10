@@ -1,6 +1,6 @@
 'use client'
 
-import { ExternalLink, GripVertical, LayoutList, Megaphone, Plus } from 'lucide-react'
+import { ExternalLink, FileText, GripVertical, Image as ImageIcon, LayoutList, Megaphone, Plus } from 'lucide-react'
 import { notYetAdded, type Addable, type AddableRow, type Rail, type RailTabKey } from '@/lib/customerPages/builderRail'
 import type { Item } from '../types'
 import { CopyCustomerLinkButton } from '../CopyCustomerLinkButton'
@@ -16,7 +16,7 @@ const isItem = (s: Selection, id: string) => 'itemId' in s && s.itemId === id
  * The navy left rail: the Client's page tabs and their items (drag to reorder), the Hidden list,
  * what the Lead or Job has that isn't on the page yet, then Preview and Copy link.
  */
-export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd, onNewUpdate, onNewProposal, canEdit, busy, clientName, firstName, link, path, linkEnabled }: {
+export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd, onNewUpdate, onNewProposal, onAddMedia, canEdit, busy, clientName, firstName, link, path, linkEnabled }: {
   rail: Rail<Item>
   addable: Addable
   selection: Selection
@@ -26,6 +26,8 @@ export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd,
   onNewUpdate: () => void
   /** Null where Proposals can't be built (a Job made without a Lead). */
   onNewProposal: (() => void) | null
+  /** Photos from the Daily Logs or uploaded, or files from the Job's folder (issue #18). */
+  onAddMedia: (kind: 'photo' | 'file') => void
   canEdit: boolean
   busy: string | null
   clientName: string
@@ -110,6 +112,20 @@ export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd,
                 <LayoutList size={14} className="text-[#f2b900] shrink-0" /> Build a Proposal
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => onAddMedia('photo')}
+              className="text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 text-[#c9d1dd] hover:bg-[#1c3157]"
+            >
+              <ImageIcon size={14} className="text-[#f2b900] shrink-0" /> Add photos
+            </button>
+            <button
+              type="button"
+              onClick={() => onAddMedia('file')}
+              className="text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 text-[#c9d1dd] hover:bg-[#1c3157]"
+            >
+              <FileText size={14} className="text-[#f2b900] shrink-0" /> Add files from the job folder
+            </button>
             {toAdd.map(r => (
               <button
                 key={r.key}
