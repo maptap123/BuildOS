@@ -128,8 +128,15 @@ export async function listFolder(admin: Admin, page: Pick<CustomerPageRow, 'job_
   }
 }
 
-/** Copies one file from the Job's folder into the page's private storage and returns its id. */
-export async function saveFolderFile(admin: Admin, page: CustomerPageRow, itemId: string, caption: string | null, userId: string, existing: MediaRow[]): Promise<string> {
+/** Pictures a browser shows: a job-folder file of one of these goes on the page as a photo. */
+const PHOTO_MIME = /^image\/(jpeg|png|webp|gif)$/
+
+/**
+ * Copies one file from the Job's folder into the page's private storage. A picture (JPEG, PNG,
+ * WebP, GIF) goes on as a photo, so it shows as a picture and can be the Home photo; anything else
+ * as a file. Returns its id and kind.
+ */
+export async function saveFolderFile(admin: Admin, page: CustomerPageRow, itemId: string, caption: string | null, userId: string, existing: MediaRow[]): Promise<{ id: string; kind: 'photo' | 'file' }> {
   if (existing.some(m => m.source === 'job_folder' && m.source_item_id === itemId)) throw new ActionError('That file is already on the page.', 409)
   const root = await folderRoot(admin, page)
   if (!root) throw new ActionError('This job has no folder linked yet.', 404)
@@ -142,19 +149,20 @@ export async function saveFolderFile(admin: Admin, page: CustomerPageRow, itemId
   if (!res.ok) throw new ActionError(`Couldn’t download ${meta.name} (${res.status}).`, 502)
   const bytes = new Uint8Array(await res.arrayBuffer())
   const mime = meta.file?.mimeType ?? null
+  const kind = mime && PHOTO_MIME.test(mime) ? 'photo' as const : 'file' as const
   const safe = meta.name.replace(/[^\w.\- ]+/g, '_').replace(/ /g, '_').slice(-120)
   const path = `${page.id}/files/${randomUUID()}-${safe}`
   const { error: upErr } = await admin.storage.from(MEDIA_BUCKET).upload(path, bytes, { contentType: mime ?? 'application/octet-stream' })
   if (upErr) throw new ActionError(`Couldn’t store ${meta.name}: ${upErr.message}`, 500)
   const { data, error } = await admin.from('customer_page_media').insert({
-    customer_page_id: page.id, kind: 'file', source: 'job_folder', storage_path: path, file_name: meta.name,
+    customer_page_id: page.id, kind, source: 'job_folder', storage_path: path, file_name: meta.name,
     mime_type: mime, size_bytes: bytes.byteLength, source_item_id: itemId, caption, created_by: userId,
   }).select('id').single()
   if (error) {
     await admin.storage.from(MEDIA_BUCKET).remove([path])
     throw new ActionError(error.message, 500)
   }
-  return data.id
+  return { id: data.id, kind }
 }
 
 /** Takes a photo or file off the page for good: its row, its item (by cascade) and any copy we stored. */

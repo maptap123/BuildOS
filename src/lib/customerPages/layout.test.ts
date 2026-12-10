@@ -34,7 +34,7 @@ test('the photo hero is the Proposal’s first web image; inline images and none
 })
 
 function view(over: Partial<CustomerView> = {}): CustomerView {
-  return { hiddenTabs: [], attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], estimateTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
+  return { hiddenTabs: [], homePhoto: null, attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], estimateTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
 }
 const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true, pieces: null }
 const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false, pieces: null }

@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, GripVertical, LayoutList, Link2, Link2Off, Loader2, Megaphone, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, GripVertical, Home, LayoutList, Link2, Link2Off, Loader2, Megaphone, Pencil, RefreshCw, Trash2 } from 'lucide-react'
 import { ProposalEditor } from './ProposalEditor'
 import { builderRail, tabFor, type RailTab } from '@/lib/customerPages/builderRail'
 import type { Item, State } from '../types'
@@ -230,6 +230,17 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
               <ExternalLink size={13} /> Open
             </a>
           )}
+          {canEdit && item.media?.kind === 'photo' && (
+            state.home_media_id === item.media.id ? (
+              <button type="button" disabled={busy} onClick={() => page.act('home-photo', { action: 'set_home_photo', media_id: null })} className={`${pill} border-[#f2b900]`}>
+                <Home size={13} /> Home photo · use automatic instead
+              </button>
+            ) : (
+              <button type="button" disabled={busy} onClick={() => page.act('home-photo', { action: 'set_home_photo', media_id: item.media!.id })} className={pill}>
+                <Home size={13} /> Use as Home photo
+              </button>
+            )
+          )}
           {canEdit && item.kind === 'update' && item.update && (
             <button type="button" onClick={() => onEditUpdate(item)} className={pill}>
               <Pencil size={13} /> Edit update
@@ -255,8 +266,27 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
 }
 
 function HomePane({ page, state, canEdit }: { page: CustomerPageHandle; state: State; canEdit: boolean }) {
+  const home = state.home_media_id ? state.items.find(i => i.media?.id === state.home_media_id) : null
   return (
     <>
+      <div className={`${card} flex flex-col gap-2`}>
+        <span className="text-xs text-[#465462]">Home photo</span>
+        {home?.media ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={home.media.url} alt={home.label} className="max-h-48 w-auto self-start rounded-lg object-cover" />
+            {canEdit && (
+              <button type="button" disabled={page.busy !== null} onClick={() => page.act('home-photo', { action: 'set_home_photo', media_id: null })} className="self-start text-xs text-[#465462] hover:text-[#091b37]">
+                Use automatic instead
+              </button>
+            )}
+          </>
+        ) : (
+          <p className="text-sm text-[#465462]">
+            Automatic: the first picture in the first shown Proposal, else plain navy. To pick one, add a photo (Add photos, or a picture from the job folder), open it and press “Use as Home photo”. It shows on Home even if the photo itself stays hidden.
+          </p>
+        )}
+      </div>
       <div className={`${card} flex flex-col gap-2`}>
         <span className="text-xs text-[#465462]">The link</span>
         {state.link_enabled

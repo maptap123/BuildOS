@@ -130,6 +130,8 @@ export interface CustomerPageData {
   chosen_proposal_page_id: string | null
   /** Tabs the office turned off: they and everything on them are out of the Client's sight. */
   hidden_tabs?: readonly string[]
+  /** The photo the office picked for Home (one of the page's photos); null = automatic. */
+  home_media_id?: string | null
 }
 
 export interface AttentionItem { kind: 'sign_contract' | 'sign_change_order'; text: string; ref_id?: string }
@@ -137,6 +139,8 @@ export interface AttentionItem { kind: 'sign_contract' | 'sign_change_order'; te
 export interface CustomerView {
   /** Tabs the office turned off. */
   hiddenTabs: PageTab[]
+  /** The Home photo the office picked, if any: served even when it isn't shown on Documents. */
+  homePhoto: MediaRef | null
   attention: AttentionItem[]
   proposals: ProposalView[]
   contract: ContractRef | null
@@ -226,9 +230,11 @@ export function customerView(data: CustomerPageData): CustomerView {
   }
 
   const updatePhotos = new Set(updates.flatMap(u => u.photo_ids))
-  const shownMedia = new Set([...photos, ...files].map(m => m.id))
+  const picked = data.home_media_id ? data.media?.[data.home_media_id] : undefined
+  const homePhoto = picked?.kind === 'photo' ? picked : null
+  const shownMedia = new Set([...photos, ...files, ...(homePhoto ? [homePhoto] : [])].map(m => m.id))
   return {
-    hiddenTabs, attention, proposals, contract, updates, changeOrders, estimates, photos, files, estimateTab, documents,
+    hiddenTabs, homePhoto, attention, proposals, contract, updates, changeOrders, estimates, photos, files, estimateTab, documents,
     allowsPhoto: id => updatePhotos.has(id),
     allowsMedia: id => shownMedia.has(id),
   }

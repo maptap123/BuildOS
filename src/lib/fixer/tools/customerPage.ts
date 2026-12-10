@@ -90,12 +90,24 @@ function changeAction(params: Record<string, unknown>): OfficeAction | ToolResul
   if (a === 'choose_proposal') {
     return { action: 'choose', proposal_page_id: typeof params.proposal_page_id === 'string' && params.proposal_page_id ? params.proposal_page_id : null }
   }
+  if (a === 'add_job_file') {
+    const id = typeof params.drive_item_id === 'string' ? params.drive_item_id.trim() : ''
+    if (!/^[A-Za-z0-9_\-=.$!]+$/.test(id)) return fail('drive_item_id required: a file id from list_job_folder', 400)
+    const caption = typeof params.caption === 'string' && params.caption.trim() ? params.caption.trim().slice(0, 200) : null
+    return { action: 'add_file', drive_item_id: id, caption, shown: false }
+  }
+  if (a === 'set_home_photo') {
+    return typeof params.media_id === 'string' && params.media_id
+      ? { action: 'set_home_photo', media_id: params.media_id }
+      : fail('media_id required: the media.id of a photo item from get_customer_page', 400)
+  }
+  if (a === 'clear_home_photo') return { action: 'set_home_photo', media_id: null }
   if (a === 'tab_on' || a === 'tab_off') {
     return PAGE_TABS.includes(params.tab as PageTab)
       ? { action: 'set_tab', tab: params.tab as PageTab, visible: a === 'tab_on' }
       : fail('tab must be proposal, estimate, documents or updates (Home can\'t be turned off)', 400)
   }
-  return fail('action must be show, hide, remove, add, choose_proposal, tab_on or tab_off', 400)
+  return fail('action must be show, hide, remove, add, add_job_file, choose_proposal, set_home_photo, clear_home_photo, tab_on or tab_off', 400)
 }
 
 export const CUSTOMER_PAGE_TOOLS: FixerTool[] = [
@@ -104,6 +116,8 @@ export const CUSTOMER_PAGE_TOOLS: FixerTool[] = [
     description: 'Change what a Client sees on their Customer Page, ONLY when an Office-team member explicitly asks in their latest message (never on your own, never for a suggestion or a question). Same rules as the office builder. '
       + 'Call get_customer_page first for item ids and the addable list. action: show (the Client sees it; showing a Contract or Change Order offers it for signing), hide, remove (takes it off the page), '
       + 'add (kind + ref_id from addable; it is added HIDDEN, so to show it call again with show), choose_proposal (mark the Proposal the Client chose; omit proposal_page_id to clear), '
+      + 'add_job_file with drive_item_id (a file id from list_job_folder for this Lead or Job) and an optional caption: copies the file onto the page HIDDEN, on the Documents tab (a JPEG/PNG/WebP/GIF goes on as a photo, anything else as a file); show it with show only if asked. '
+      + 'set_home_photo with media_id (the media.id of a photo item from get_customer_page): that photo becomes the background of the Client\'s Home screen, even if the photo itself stays hidden; clear_home_photo goes back to automatic. A PDF can\'t be the Home photo. '
       + 'tab_off / tab_on with tab (turn one of the Client\'s tabs off, so they see neither it nor anything on it, or back on; Home always stays). '
       + 'The Contract, Change Orders and Estimates need someone who can edit estimates. Quote the request in instruction_quote. '
       + 'An email_draft may come back: it is NOT sent; tell the person they can email the Client from the Customer Page tab. Report only what the result says changed.',
@@ -111,7 +125,10 @@ export const CUSTOMER_PAGE_TOOLS: FixerTool[] = [
       type: 'object',
       properties: {
         ...PAGE,
-        action:  { type: 'string', enum: ['show', 'hide', 'remove', 'add', 'choose_proposal', 'tab_on', 'tab_off'] },
+        action:  { type: 'string', enum: ['show', 'hide', 'remove', 'add', 'add_job_file', 'choose_proposal', 'set_home_photo', 'clear_home_photo', 'tab_on', 'tab_off'] },
+        drive_item_id: { type: 'string', description: 'For add_job_file: the file id from list_job_folder' },
+        caption: { type: 'string', description: 'For add_job_file: optional caption the Client sees' },
+        media_id: { type: 'string', description: 'For set_home_photo: the media.id of a photo item from get_customer_page' },
         tab:     { type: 'string', enum: [...PAGE_TABS], description: 'For tab_on, tab_off' },
         item_id: { type: 'string', description: 'For show, hide, remove: the item id from get_customer_page' },
         kind:    { type: 'string', enum: Object.keys(ADD_KINDS), description: 'For add' },

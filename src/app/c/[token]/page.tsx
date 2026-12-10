@@ -262,9 +262,9 @@ export default async function CustomerPage({ params, searchParams }: {
   const title = lead?.title ?? 'Your project'
   const firstName = lead?.client_name?.trim().split(/\s+/)[0]
 
-  // Home's photo: the first shown Proposal's first image, else plain navy.
-  let hero: string | null = null
-  if (tab === 'home' && view.proposals.length) {
+  // Home's photo: the one the office picked, else the first shown Proposal's first image, else plain navy.
+  let hero: string | null = view.homePhoto ? `/api/public/customer-pages/${token}/media/${view.homePhoto.id}` : null
+  if (!hero && tab === 'home' && view.proposals.length) {
     const first = view.proposals[0]
     if (first.pieces) hero = heroFromPieces(first.pieces)
     else {

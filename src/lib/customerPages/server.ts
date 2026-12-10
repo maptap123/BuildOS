@@ -26,6 +26,8 @@ export interface CustomerPageRow {
   chosen_proposal_page_id: string | null
   /** Tabs the office turned off (view.ts PageTab). */
   hidden_tabs?: string[] | null
+  /** The photo the office picked for the Home screen; null = automatic. */
+  home_media_id?: string | null
   view_count: number
   last_viewed_at: string | null
 }
@@ -207,6 +209,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     media: Object.fromEntries(media.map(m => [m.id, mediaRef(m)])),
     chosen_proposal_page_id: page.chosen_proposal_page_id,
     hidden_tabs: page.hidden_tabs ?? [],
+    home_media_id: page.home_media_id ?? null,
   }
   return {
     page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, proposalAssets, contracts,
@@ -247,6 +250,8 @@ export type OfficeAction =
   | { action: 'choose'; proposal_page_id: string | null }
   /** Turn one of the Client's tabs off (and everything on it out of sight) or back on. */
   | { action: 'set_tab'; tab: PageTab; visible: boolean }
+  /** The Home screen's photo: one of the page's photos, or null for automatic. */
+  | { action: 'set_home_photo'; media_id: string | null }
   | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[]; hidden?: boolean }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
   /** Drag to reorder: every item on the page, in its new order (issue #16). */
@@ -310,6 +315,9 @@ export function parseAction(body: any): OfficeAction | null {
   if (a === 'add_change_order') return typeof body.change_order_id === 'string' ? { action: a, change_order_id: body.change_order_id } : null
   if (a === 'add_estimate') return typeof body.estimate_id === 'string' ? { action: a, estimate_id: body.estimate_id } : null
   if (a === 'choose') return { action: a, proposal_page_id: typeof body.proposal_page_id === 'string' ? body.proposal_page_id : null }
+  if (a === 'set_home_photo') {
+    return body.media_id === null || typeof body.media_id === 'string' ? { action: a, media_id: body.media_id || null } : null
+  }
   if (a === 'set_tab') {
     return PAGE_TABS.includes(body.tab) && typeof body.visible === 'boolean' ? { action: a, tab: body.tab, visible: body.visible } : null
   }
@@ -461,6 +469,15 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       await insertItem(admin, page.id, { kind: 'estimate', estimate_id: e.id, shown: false })
       return null
     }
+    case 'set_home_photo': {
+      if (a.media_id && !loaded.media.some(m => m.id === a.media_id && m.kind === 'photo')) {
+        throw new ActionError('Pick a photo that is on this page.', 404)
+      }
+      const { error } = await admin.from('customer_pages')
+        .update({ home_media_id: a.media_id, updated_at: new Date().toISOString() }).eq('id', page.id)
+      if (error) throw new ActionError(error.message, 500)
+      return null
+    }
     case 'set_tab': {
       const hidden = new Set(page.hidden_tabs ?? [])
       if (a.visible) hidden.delete(a.tab)
@@ -504,12 +521,12 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
     }
     case 'add_photo':
     case 'add_file': {
-      const mediaId = a.action === 'add_photo'
-        ? await savePhoto(admin, page, a.photo, a.caption, userId)
+      const { id: mediaId, kind } = a.action === 'add_photo'
+        ? { id: await savePhoto(admin, page, a.photo, a.caption, userId), kind: 'photo' as const }
         : await saveFolderFile(admin, page, a.drive_item_id, a.caption, userId, loaded.media)
       try {
         // Picking it is deciding: shown when the office says so, else hidden until someone shows it.
-        await insertItem(admin, page.id, { kind: a.action === 'add_photo' ? 'photo' : 'file', media_id: mediaId, shown: a.shown })
+        await insertItem(admin, page.id, { kind, media_id: mediaId, shown: a.shown })
       } catch (e) {
         const m = (await loadMedia(admin, page.id)).find(x => x.id === mediaId)
         if (m) await deleteMedia(admin, m)
@@ -780,6 +797,7 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
     path: `/c/${page.public_token}`,
     link_enabled: page.link_enabled,
     hidden_tabs: page.hidden_tabs ?? [],
+    home_media_id: page.home_media_id ?? null,
     view_count: page.view_count,
     last_viewed_at: page.last_viewed_at,
     customer: who,

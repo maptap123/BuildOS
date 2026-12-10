@@ -28,6 +28,8 @@ export interface State {
   link_enabled: boolean
   /** Tabs the office turned off: the Client doesn't see them or anything on them. */
   hidden_tabs: PageTab[]
+  /** The photo picked for the Client's Home screen (a media id); null = automatic. */
+  home_media_id: string | null
   view_count: number
   last_viewed_at: string | null
   customer: { email: string; name: string }

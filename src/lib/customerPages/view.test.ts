@@ -357,3 +357,20 @@ test('turning the Estimate tab off hides the Contract\u2019s Estimate too, but n
   assert.deepEqual(v.estimates, [])
   assert.equal(v.contract?.id, 'c1')
 })
+
+test('the Home photo the office picked is served even while the photo itself stays hidden', () => {
+  const p = page()
+  p.media = { m1: { id: 'm1', kind: 'photo', name: 'house.jpg', mime: 'image/jpeg', caption: null }, f1: { id: 'f1', kind: 'file', name: 'Layout.pdf', mime: 'application/pdf', caption: null } }
+  p.items.push({ id: 'i7', kind: 'photo', shown: false, sort_order: 6, ref_id: 'm1' })
+  assert.equal(customerView(p).homePhoto, null)
+  assert.equal(customerView(p).allowsMedia('m1'), false)
+  p.home_media_id = 'm1'
+  const v = customerView(p)
+  assert.equal(v.homePhoto?.id, 'm1')
+  assert.equal(v.allowsMedia('m1'), true)
+  assert.deepEqual(v.photos, [])
+  // A file can't be the Home photo.
+  p.home_media_id = 'f1'
+  assert.equal(customerView(p).homePhoto, null)
+  assert.equal(customerView(p).allowsMedia('f1'), false)
+})
