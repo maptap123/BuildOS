@@ -473,7 +473,7 @@ export function EstimateLineRow({ line, canEdit, canDelete, onChange, onDelete }
             <input
               type="number"
               min="0"
-              step="any"
+              step="1"
               value={line.quantity}
               onChange={e => onChange(line.id, 'quantity', e.target.value)}
               className="w-full text-sm text-right text-navy-700 bg-transparent border-0 border-b border-transparent focus:border-gold-400 focus:outline-none py-0.5 tabular-nums"
@@ -679,7 +679,7 @@ export function EstimateLineCard({ line, canEdit, canDelete, onChange, onDelete 
             <input
               type="number"
               min="0"
-              step="any"
+              step="1"
               value={line.quantity}
               onChange={e => onChange(line.id, 'quantity', e.target.value)}
               className="w-full text-sm text-navy-700 bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 mt-0.5 focus:outline-none focus:border-gold-400 tabular-nums"

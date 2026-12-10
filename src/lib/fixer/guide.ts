@@ -222,6 +222,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
     },
   ],
   whatsNew: [
+    { date: '2026-12-10', text: 'Estimate quantities are always whole numbers. Any decimal (541.33 SF, 18.28 SQ) is rounded UP when it is saved, by anyone, Fixer included.' },
     { date: '2026-12-10', text: 'Pick the Home photo on a Customer Page (open a photo in the builder, Use as Home photo), and Fixer can now add job-folder files to a Customer Page from chat and set the Home photo (change_customer_page add_job_file, set_home_photo).' },
     { date: '2026-12-10', text: 'Turn a Client\'s Customer Page tab off by hand (Proposal, Estimate, Documents or Updates): a switch on each tab in the builder, or ask Fixer (change_customer_page tab_off / tab_on).' },
     { date: '2026-12-10', text: 'The Client\'s Customer Page has an Estimate tab (shown Estimates and the Contract\'s Estimate, no line prices) instead of the "See the full estimate" link, and a real computer layout with the tabs across the top.' },

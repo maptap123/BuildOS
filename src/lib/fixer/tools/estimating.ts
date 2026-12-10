@@ -114,7 +114,7 @@ export const ESTIMATING_TOOLS: FixerTool[] = [
               description: { type: 'string', description: 'Ignored when line_id or cost_code resolves; the stored name is used instead. Only send it for a line you cannot cite, as a suggestion for the estimator.' },
               cost_code:   { type: 'string', description: "JDC's own code, e.g. \"14.1320.010\". Names the line from the cost book when you have no line_id. Omit when you have neither." },
               uom:         { type: 'string', description: 'EA, SF, LF, HR, LS, … (default EA)' },
-              quantity:    { type: 'number' },
+              quantity:    { type: 'number', description: 'Whole number. Round takeoffs UP (541.33 SF becomes 542); BuildOS rounds up anyway.' },
               labor_cost:  { type: 'number', description: 'Per-unit labor. Send the split the source line gave you; unit_cost is computed from these three and cannot be set directly.' },
               material_cost: { type: 'number', description: 'Per-unit material.' },
               sub_cost:    { type: 'number', description: 'Per-unit subcontract.' },
@@ -200,7 +200,7 @@ export const ESTIMATING_TOOLS: FixerTool[] = [
         patch: {
           type: 'object', additionalProperties: false,
           properties: {
-            quantity: { type: 'number', minimum: 0, maximum: 99999999.9999 },
+            quantity: { type: 'number', minimum: 0, maximum: 99999999.9999, description: 'Whole number; BuildOS rounds up.' },
             markup_pct: { type: 'number', minimum: 0, maximum: 9999.99 },
             notes: { type: ['string', 'null'], maxLength: 10000 },
             allowance: { type: ['string', 'null'], maxLength: 10000 },
