@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto'
 import { createClient } from '@/lib/supabase/server'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { canUseBackground, UUID } from '@/lib/fixer/background'
+import type { BackgroundRequest } from '@/lib/fixer/tools/types'
 
 /**
  * Who is calling /api/agent. Three ways in:
@@ -22,16 +23,9 @@ export async function authenticateAgentRequest(
 
   if (bearerToken?.startsWith('fixer.')) {
     const [, id, lease] = bearerToken.split('.')
-    if (!UUID.test(id ?? '') || !UUID.test(lease ?? '')) {
-      return { response: NextResponse.json({ error: 'Invalid request credential' }, { status: 401 }) }
-    }
-    const { data: job } = await admin.from('fixer_requests').select('id,user_id,estimate_id,lease_token,kind,proposal_page_id')
-      .eq('id', id).eq('lease_token', lease).eq('status', 'running')
-      .gt('lease_until', new Date().toISOString()).gt('deadline', new Date().toISOString()).maybeSingle()
-    if (!job || !await canUseBackground(admin, job.user_id)) {
-      return { response: NextResponse.json({ error: 'Request expired or access revoked' }, { status: 403 }) }
-    }
-    return { user: { id: job.user_id }, background: job }
+    const job = await leasedRequest(admin, id, lease)
+    if ('response' in job) return job
+    return { user: { id: job.request.user_id }, background: job.request }
   }
 
   if (configuredKey && bearerToken && safeTokenEqual(bearerToken, configuredKey)) {
@@ -70,6 +64,39 @@ export async function authenticateAgentRequest(
   }
   // Browser research must use the request-scoped employee queue, never broad tools.
   return { response: NextResponse.json({ error: 'Use a scoped Fixer request; direct browser tool access is disabled' }, { status: 403 }) }
+}
+
+/** A running fixer_requests row held by this lease, or why not. */
+async function leasedRequest(admin: ReturnType<typeof createAdminClient>, id: string | undefined, lease: string | undefined)
+  : Promise<{ response: NextResponse } | { request: BackgroundRequest }> {
+  if (!UUID.test(id ?? '') || !UUID.test(lease ?? '')) {
+    return { response: NextResponse.json({ error: 'Invalid request credential' }, { status: 401 }) }
+  }
+  const { data: job } = await admin.from('fixer_requests').select('id,user_id,estimate_id,lease_token,kind,proposal_page_id')
+    .eq('id', id!).eq('lease_token', lease!).eq('status', 'running')
+    .gt('lease_until', new Date().toISOString()).gt('deadline', new Date().toISOString()).maybeSingle()
+  if (!job || !await canUseBackground(admin, job.user_id)) {
+    return { response: NextResponse.json({ error: 'Request expired or access revoked' }, { status: 403 }) }
+  }
+  return { request: job }
+}
+
+/**
+ * Draft with Fixer runs on the full Fixer (the gateway, with all its skills), which calls in with
+ * the shared service key. The draft's own tools need to know which draft: the prompt hands Fixer
+ * `draft_request: "<request id>.<lease>"`, valid only while that draft is running. A call that
+ * carries it acts as the person who asked, scoped to that one draft (requestScope.ts).
+ */
+export async function draftRequestFromParam(admin: ReturnType<typeof createAdminClient>, value: unknown)
+  : Promise<{ response: NextResponse } | { user: { id: string }; background: BackgroundRequest }> {
+  if (typeof value !== 'string') return { response: NextResponse.json({ error: 'draft_request must be the value from the draft prompt' }, { status: 400 }) }
+  const [id, lease] = value.trim().split('.')
+  const job = await leasedRequest(admin, id, lease)
+  if ('response' in job) return job
+  if (job.request.kind !== 'proposal_draft') {
+    return { response: NextResponse.json({ error: 'That is not a Draft with Fixer request' }, { status: 403 }) }
+  }
+  return { user: { id: job.request.user_id }, background: job.request }
 }
 
 function safeTokenEqual(value: string, expected: string) {

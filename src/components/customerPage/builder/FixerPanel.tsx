@@ -8,7 +8,7 @@ import { uploadFiles } from './ProposalEditor'
 
 // Draft with Fixer (issue #21): the builder's right side. The office drops in photos, renders
 // and plans, picks an Estimate and writes a few sentences. BuildOS makes a hidden Proposal,
-// uploads the files to it and queues Fixer (the background worker, on GPT); Fixer lays out the
+// uploads the files to it and queues Fixer (the worker hands it to the full Fixer, which can also use the job folder); Fixer lays out the
 // pieces and the office edits the draft in the Proposal editor. Fixer never changes the Estimate.
 
 type Request = { id: string; status: 'queued' | 'running' | 'completed' | 'failed'; progress: string; result: string | null; error: string | null }
@@ -124,7 +124,7 @@ export function FixerPanel({ page, state, canEdit, onOpen }: {
       )}
 
       <p className="text-xs text-[#465462] leading-relaxed">
-        Fixer lays out a draft Proposal from your files, an Estimate and your words. It stays hidden until you show it, and Fixer never changes the Estimate or its lines.
+        Fixer lays out a draft Proposal from your files, the job folder, an Estimate and your words. It stays hidden until you show it, and Fixer never changes the Estimate or its lines.
       </p>
 
       <div
@@ -161,7 +161,7 @@ export function FixerPanel({ page, state, canEdit, onOpen }: {
           onChange={e => setMessage(e.target.value)}
           rows={3}
           maxLength={4000}
-          placeholder="e.g. Option 1 for the primary bath: curbless shower, two vanities. Use the shower render first."
+          placeholder="e.g. Option 1 for the primary bath: curbless shower, two vanities. Use the shower render first, and the plans from Dec 7th in the job folder."
           className={`${input} mt-1 font-normal`}
         />
       </label>

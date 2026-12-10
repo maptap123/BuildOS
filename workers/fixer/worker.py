@@ -66,7 +66,7 @@ JOB_TEXT = {
     },
     'proposal_draft': {
         'progress': 'Fixer is reading your notes and files',
-        'failed': 'Fixer could not finish this draft. Check the draft Proposal in the Hidden list, then try again. The worker may need its Hermes configuration checked.',
+        'failed': 'Fixer could not finish this draft. Check the draft Proposal in the Hidden list, then try again.',
         'stopped': 'Fixer stopped before finishing the draft. Check the draft Proposal in the Hidden list before trying again.',
         'restarted': 'The Fixer worker restarted before finishing the draft. Check the draft Proposal in the Hidden list before trying again.',
     },
@@ -75,6 +75,55 @@ JOB_TEXT = {
 
 def job_text(job, key):
     return JOB_TEXT.get(job.get('kind') or 'estimate', JOB_TEXT['estimate'])[key]
+
+
+def run_gateway(job, channel):
+    """Draft with Fixer: one chat turn to the full Fixer (the Hermes gateway, every skill and
+    BuildOS tool it has). The prompt carries draft_request, which scopes its draft tools."""
+    try:
+        origin = os.environ['HERMES_API_URL'].rstrip('/')
+        if not origin.startswith('https://'):
+            raise RuntimeError('HERMES_API_URL must use HTTPS')
+        channel.send({'progress': 'Fixer is reading your notes and files'})
+        req = urllib.request.Request(origin + '/v1/chat/completions', json.dumps({
+            'model': 'hermes-agent', 'stream': False,
+            'messages': [{'role': 'user', 'content': job['prompt']}],
+        }).encode(), {'Authorization': 'Bearer ' + os.environ['HERMES_API_KEY'], 'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=26 * 60) as response:
+            body = json.load(response)
+        answer = ((body.get('choices') or [{}])[0].get('message') or {}).get('content', '').strip()
+        if not answer or len(answer) > 200000:
+            raise RuntimeError('Fixer returned no answer')
+        channel.send({'action': 'complete', 'text': answer})
+    except Exception as exc:
+        # The class only: never prompts, credentials or response bodies.
+        print('Draft with Fixer failed: %s' % type(exc).__name__, flush=True)
+        channel.send({'action': 'fail', 'text': job_text(job, 'failed')})
+    finally:
+        channel.close()
+
+
+def resolve_model(load_config, resolve_runtime_provider):
+    """The configured model, or the first fallback this Hermes can run. The main Fixer may use a
+    provider that lives in a gateway plugin this worker doesn't load."""
+    config = load_config()
+    model_config = config.get('model', {})
+    choices = [(model_config.get('default'), model_config.get('provider')) if isinstance(model_config, dict) else (model_config, None)]
+    choices += [(f.get('model'), f.get('provider')) for f in config.get('fallback_providers') or [] if isinstance(f, dict)]
+    for model, provider in choices:
+        if not model:
+            continue
+        try:
+            kwargs = {'target_model': model}
+            if provider:
+                kwargs['requested'] = provider
+            try:
+                return model, resolve_runtime_provider(**kwargs)
+            except TypeError:
+                return model, resolve_runtime_provider(target_model=model)
+        except Exception as exc:
+            print('Model %s unavailable here (%s); trying the next' % (model, type(exc).__name__), flush=True)
+    raise RuntimeError('No configured Hermes model is usable in the worker')
 
 
 def run_hermes(job, channel):
@@ -113,12 +162,7 @@ def run_hermes(job, channel):
         for schema in job['tools']:
             registry.register(name=schema['name'], toolset='buildos_estimate',
                               schema=schema, handler=handler(schema['name']), override=True)
-        config = load_config()
-        model_config = config.get('model', {})
-        model = model_config.get('default') if isinstance(model_config, dict) else model_config
-        if not model:
-            raise RuntimeError('Hermes default model must be configured')
-        runtime = resolve_runtime_provider(target_model=model)
+        model, runtime = resolve_model(load_config, resolve_runtime_provider)
         agent = AIAgent(model=model, **{k: runtime[k] for k in
             ('provider', 'api_key', 'base_url', 'api_mode') if k in runtime},
             enabled_toolsets=['buildos_estimate'], max_iterations=60,
@@ -141,7 +185,8 @@ def run_hermes(job, channel):
         if not result.get('completed') or not answer or len(answer) > 200000:
             raise RuntimeError('Hermes did not finish')
         channel.send({'action': 'complete', 'text': answer})
-    except Exception:
+    except Exception as exc:
+        print('Fixer request failed: %s' % type(exc).__name__, flush=True)
         channel.send({'action': 'fail', 'text': job_text(job, 'failed')})
     finally:
         channel.close()
@@ -151,7 +196,8 @@ def execute(job, journal):
     state = {'job': job}
     save(journal, state)
     parent, child = multiprocessing.Pipe(duplex=False)
-    process = multiprocessing.get_context('spawn').Process(target=run_hermes, args=(job, child))
+    target = run_gateway if job.get('prompt') else run_hermes
+    process = multiprocessing.get_context('spawn').Process(target=target, args=(job, child))
     process.start()
     child.close()
     heartbeat = 0

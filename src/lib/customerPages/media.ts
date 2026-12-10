@@ -93,7 +93,7 @@ export async function savePhoto(admin: Admin, page: CustomerPageRow, photo: Phot
 }
 
 /** The Job's folder (or, before there is a Job, the Lead's), as "driveId!itemId". Null when none is linked. */
-export async function folderRoot(admin: Admin, page: CustomerPageRow): Promise<string | null> {
+export async function folderRoot(admin: Admin, page: Pick<CustomerPageRow, 'job_id' | 'lead_id'>): Promise<string | null> {
   const candidates: { sharepoint_drive_item_id: string | null; sharepoint_folder_url: string | null }[] = []
   if (page.job_id) {
     const { data } = await admin.from('jobs').select('sharepoint_drive_item_id, sharepoint_folder_url').eq('id', page.job_id).maybeSingle()
@@ -114,7 +114,7 @@ export async function folderRoot(admin: Admin, page: CustomerPageRow): Promise<s
 }
 
 /** The folder's files and subfolders, for the office to pick from. */
-export async function listFolder(admin: Admin, page: CustomerPageRow, folderId: string | null) {
+export async function listFolder(admin: Admin, page: Pick<CustomerPageRow, 'job_id' | 'lead_id'>, folderId: string | null) {
   const root = await folderRoot(admin, page)
   if (!root) return { linked: false as const, files: [], folderId: null }
   const listed = await listFolderWithinRoot(root, folderId)

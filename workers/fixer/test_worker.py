@@ -153,5 +153,36 @@ class WorkerRecoveryTests(unittest.TestCase):
         post.assert_not_called()
 
 
+class ModelAndGatewayTests(unittest.TestCase):
+    def test_falls_back_when_the_main_provider_is_a_gateway_plugin(self):
+        config = {'model': {'provider': 'plugin-only', 'default': 'claude-x'},
+                  'fallback_providers': [{'provider': 'openai-codex', 'model': 'gpt-x'}]}
+        def resolve(target_model, requested=None):
+            if requested == 'plugin-only':
+                raise RuntimeError('Unknown provider')
+            return {'provider': requested}
+        model, runtime = worker.resolve_model(lambda: config, resolve)
+        self.assertEqual((model, runtime['provider']), ('gpt-x', 'openai-codex'))
+
+    def test_draft_goes_to_the_full_fixer_as_one_chat_turn(self):
+        sent = []
+        channel = types.SimpleNamespace(send=sent.append, close=lambda: None)
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return json.dumps({'choices': [{'message': {'content': 'Laid out Option 1.'}}]}).encode()
+        captured = {}
+        def urlopen(req, timeout):
+            captured['url'] = req.full_url
+            captured['body'] = json.loads(req.data)
+            return Response()
+        env = {'HERMES_API_URL': 'https://fixer.example', 'HERMES_API_KEY': 'k'}
+        with patch.dict(os.environ, env), patch.object(worker.urllib.request, 'urlopen', urlopen):
+            worker.run_gateway({'id': 'r', 'kind': 'proposal_draft', 'prompt': 'draft it'}, channel)
+        self.assertEqual(captured['url'], 'https://fixer.example/v1/chat/completions')
+        self.assertEqual(captured['body']['messages'], [{'role': 'user', 'content': 'draft it'}])
+        self.assertEqual(sent[-1], {'action': 'complete', 'text': 'Laid out Option 1.'})
+
+
 if __name__ == '__main__':
     unittest.main()

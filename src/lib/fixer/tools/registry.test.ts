@@ -26,8 +26,9 @@ test('the background worker gets exactly the old BACKGROUND_TOOLS set', () => {
   assert.deepEqual(toolSchemas('background').map(t => t.name), expected)
 })
 
-test('a Draft with Fixer request gets only draft_proposal: no Estimate tools', () => {
-  assert.deepEqual(toolNames('proposal_draft'), ['draft_proposal'])
+test('a Draft with Fixer request gets only its draft tools: no Estimate tools', () => {
+  assert.deepEqual(toolNames('proposal_draft'), ['list_job_folder', 'add_job_file_to_draft', 'draft_proposal'])
+  assert.ok(!getTool('add_job_file_to_draft')!.scopes.includes('agent'))
   assert.ok(!getTool('draft_proposal')!.scopes.includes('agent'))
 })
 
