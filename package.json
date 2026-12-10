@@ -14,6 +14,7 @@
     "test:fixer:browser": "tsx scripts/test-fixer-browser.ts",
     "test:fixer:fixture": "tsx scripts/fixer-browser-fixture.ts",
     "test:fixer:line-edits": "tsx scripts/test-fixer-line-edits.ts",
+    "test:fixer:drafts": "tsx scripts/test-fixer-proposal-drafts.ts",
     "test:contact-links": "tsx scripts/verify-contact-links.ts",
     "test": "vitest run",
     "test:watch": "vitest"

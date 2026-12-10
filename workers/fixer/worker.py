@@ -75,7 +75,8 @@ def run_hermes(job, channel):
                     'find_comparable_estimates': 'Searching comparable JDC estimates',
                     'find_line_pricing': 'Checking historical line pricing',
                     'add_estimate_lines': 'Saving proposed lines for review',
-                }[name]})
+                    'draft_proposal': 'Laying out the draft Proposal',
+                }.get(name, 'Fixer is working')})
                 # Identical write retries are deduplicated by the database.
                 for attempt in range(3):
                     try:
@@ -108,7 +109,8 @@ def run_hermes(job, channel):
             raise RuntimeError('Hermes tool isolation check failed')
         result = agent.run_conversation(job['message'],
             conversation_history=job['history'],
-            system_message='You are Fixer, JDC’s existing Hermes-backed estimating assistant. '
+            # A Draft with Fixer request (issue #21) brings its own prompt; estimate requests use this one.
+            system_message=job.get('system_message') or 'You are Fixer, JDC’s existing Hermes-backed estimating assistant. '
             'Use JDC historical pricing and catalog provenance. Never invent line names or claim '
             'lines were applied: all writes are proposals for a person to review. Preserve labor, '
             'material and subcontract cost breakdowns. Answer questions without unnecessary writes. '

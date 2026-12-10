@@ -2130,10 +2130,12 @@ export type Database = {
           estimate_id: string
           finished_at: string | null
           id: string
+          kind: string
           lease_token: string | null
           lease_until: string | null
           message: string
           progress: string
+          proposal_page_id: string | null
           result: string | null
           started_at: string | null
           status: string
@@ -2147,10 +2149,12 @@ export type Database = {
           estimate_id: string
           finished_at?: string | null
           id: string
+          kind?: string
           lease_token?: string | null
           lease_until?: string | null
           message: string
           progress?: string
+          proposal_page_id?: string | null
           result?: string | null
           started_at?: string | null
           status?: string
@@ -2163,10 +2167,12 @@ export type Database = {
           estimate_id?: string
           finished_at?: string | null
           id?: string
+          kind?: string
           lease_token?: string | null
           lease_until?: string | null
           message?: string
           progress?: string
+          proposal_page_id?: string | null
           result?: string | null
           started_at?: string | null
           status?: string
@@ -6435,6 +6441,16 @@ export type Database = {
       }
       enqueue_fixer_privacy_request: {
         Args: { p_id: string; p_message: string; p_user: string }
+        Returns: Json
+      }
+      enqueue_fixer_draft: {
+        Args: {
+          p_estimate: string
+          p_id: string
+          p_message: string
+          p_page: string
+          p_user: string
+        }
         Returns: Json
       }
       enqueue_fixer_request: {

@@ -3,7 +3,8 @@
  * ===============================
  * Every tool Fixer can call is defined once here: its name, the schema the model sees,
  * which callers may use it, and what it does. /api/agent dispatches through getTool, and
- * the estimate worker is handed toolSchemas('background'). Adding a tool means adding it
+ * the estimate worker is handed toolSchemas('background') (or toolSchemas('proposal_draft') on a
+ * Draft with Fixer request). Adding a tool means adding it
  * to one of the area files below — nothing else.
  */
 import type { FixerTool, ToolScope } from './types'
@@ -23,6 +24,7 @@ import { GUIDE_TOOLS } from './guide'
 import { LEAD_TOOLS } from './leads'
 import { CUSTOMER_PAGE_TOOLS } from './customerPage'
 import { RECORD_TOOLS } from './records'
+import { PROPOSAL_DRAFT_TOOLS } from './proposalDraft'
 
 export type { FixerTool, ToolContext, ToolResult, ToolScope, BackgroundRequest } from './types'
 
@@ -42,6 +44,7 @@ export const FIXER_TOOLS: readonly FixerTool[] = [
   ...LEAD_TOOLS,
   ...CUSTOMER_PAGE_TOOLS,
   ...RECORD_TOOLS,
+  ...PROPOSAL_DRAFT_TOOLS,
   ...GUIDE_TOOLS,
 ]
 

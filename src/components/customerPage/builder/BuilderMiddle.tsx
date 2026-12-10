@@ -178,7 +178,8 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
         {hint && <p className="text-xs text-[#465462]">{hint}</p>}
       </div>
 
-      {item.proposal && <ProposalEditor key={item.proposal.id} page={page} state={state} item={item} firstName={firstName} canEdit={canEdit} />}
+      {/* Keyed on its pieces too, so a draft Fixer just laid out (#21) opens fresh. */}
+      {item.proposal && <ProposalEditor key={`${item.proposal.id}:${item.proposal.pieces.map(p => p.id).join(',')}`} page={page} state={state} item={item} firstName={firstName} canEdit={canEdit} />}
 
       <div className={`${card} flex flex-col gap-2`}>
         <span className="text-xs text-[#465462]">{KIND_LABEL[item.kind]}</span>

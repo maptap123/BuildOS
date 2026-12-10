@@ -2,11 +2,12 @@ import { timingSafeEqual } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { canUseBackground, UUID } from '@/lib/fixer/background'
 import { toolSchemas } from '@/lib/fixer/tools'
+import { proposalDraftJob } from '@/lib/fixer/proposalDraftJob'
 
 export const maxDuration = 30
 
 /** Shape of the jsonb claim_fixer_request returns (a fixer_requests row). */
-type ClaimedRequest = { id: string; user_id: string; estimate_id: string; lease_token: string; created_at: string; [key: string]: unknown }
+type ClaimedRequest = { id: string; user_id: string; estimate_id: string; lease_token: string; created_at: string; kind?: string; proposal_page_id?: string | null; [key: string]: unknown }
 
 export async function POST(request: Request) {
   const key = process.env.FIXER_WORKER_KEY
@@ -25,6 +26,15 @@ export async function POST(request: Request) {
     if (!await canUseBackground(admin, job.user_id)) {
       await admin.rpc('update_fixer_request', { p_id: job.id, p_lease: job.lease_token, p_action: 'fail', p_text: 'Access changed. Ask an administrator to restore AI and budget access.' })
       return Response.json({ job: null })
+    }
+    // Draft with Fixer (issue #21): its own context, prompt and single tool; never the Estimate tools.
+    if (job.kind === 'proposal_draft') {
+      const draft = await proposalDraftJob(admin, job)
+      if ('problem' in draft) {
+        await admin.rpc('update_fixer_request', { p_id: job.id, p_lease: job.lease_token, p_action: 'fail', p_text: draft.problem })
+        return Response.json({ job: null })
+      }
+      return Response.json({ job: draft.job }, { headers: { 'Cache-Control': 'no-store' } })
     }
     const [{ data: history, error: historyError }, { data: estimate, error: estimateError }, { data: lines, error: linesError }] = await Promise.all([
       admin.from('fixer_requests').select('message,result').eq('user_id', job.user_id).eq('estimate_id', job.estimate_id)

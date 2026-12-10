@@ -88,6 +88,37 @@ class WorkerRecoveryTests(unittest.TestCase):
         self.assertNotIn('model-secret', json.dumps(conversations))
         self.assertEqual(events[-1]['action'], 'complete')
 
+    def test_draft_request_uses_its_own_prompt_and_only_draft_tool(self):
+        events, handlers, conversations = [], {}, []
+        class Channel:
+            def send(self, value): events.append(value)
+            def close(self): pass
+        class Registry:
+            def register(self, **kwargs): handlers[kwargs['name']] = kwargs['handler']
+        class Agent:
+            def __init__(self, **kwargs):
+                self.tools = [{'function': {'name': name}} for name in handlers]
+            def run_conversation(self, message, **kwargs):
+                conversations.append((message, kwargs))
+                handlers['draft_proposal']({'pieces': [{'type': 'intro'}]})
+                return {'completed': True, 'final_response': 'Draft laid out'}
+        modules = {
+            'hermes_cli.config': types.SimpleNamespace(load_config=lambda: {'model': {'default': 'existing-model'}}),
+            'hermes_cli.runtime_provider': types.SimpleNamespace(resolve_runtime_provider=lambda **_: {'provider': 'existing-provider'}),
+            'run_agent': types.SimpleNamespace(AIAgent=Agent),
+            'tools.registry': types.SimpleNamespace(registry=Registry()),
+        }
+        job = {'id': 'request-d', 'lease_token': 'lease-d', 'estimate_id': 'estimate-a', 'kind': 'proposal_draft',
+               'message': 'Primary bath, curbless shower', 'history': [], 'estimate': {'files': []},
+               'system_message': 'Draft a Proposal', 'tools': [{'name': 'draft_proposal'}]}
+        with patch.dict(os.environ, {'HERMES_SOURCE': '/mock/hermes'}), patch.dict('sys.modules', modules), patch.object(worker, 'post', return_value={'ok': True}) as post:
+            worker.run_hermes(job, Channel())
+        self.assertEqual(conversations[0][1]['system_message'], 'Draft a Proposal')
+        self.assertEqual(post.call_args.args[1]['tool'], 'draft_proposal')
+        self.assertNotIn('estimate_id', post.call_args.args[1]['params'])
+        self.assertIn({'progress': 'Laying out the draft Proposal'}, events)
+        self.assertEqual(events[-1]['action'], 'complete')
+
     def test_unexpected_runtime_tool_fails_closed(self):
         events, _, conversations, post = self.run_fake_engine(unexpected_tool=True)
         self.assertEqual(events[-1]['action'], 'fail')

@@ -26,6 +26,11 @@ test('the background worker gets exactly the old BACKGROUND_TOOLS set', () => {
   assert.deepEqual(toolSchemas('background').map(t => t.name), expected)
 })
 
+test('a Draft with Fixer request gets only draft_proposal: no Estimate tools', () => {
+  assert.deepEqual(toolNames('proposal_draft'), ['draft_proposal'])
+  assert.ok(!getTool('draft_proposal')!.scopes.includes('agent'))
+})
+
 test('navigate_to is registered for the agent', () => {
   assert.ok(getTool('navigate_to')?.scopes.includes('agent'))
 })

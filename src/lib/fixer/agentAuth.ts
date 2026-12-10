@@ -6,8 +6,8 @@ import { canUseBackground, UUID } from '@/lib/fixer/background'
 
 /**
  * Who is calling /api/agent. Three ways in:
- * - `Bearer fixer.<request id>.<lease>`: the Estimate Builder's background worker, holding
- *   a live lease on one fixer_requests row (returned as `background`).
+ * - `Bearer fixer.<request id>.<lease>`: the background worker, holding a live lease on one
+ *   fixer_requests row (an Estimate Builder request, or Draft with Fixer: returned as `background`).
  * - `Bearer <HERMES_JDC_API_KEY>`: the gateway's shared service key (SMS, floating panel),
  *   acting as HERMES_JDC_USER_ID.
  * - A browser session: always refused; browser research goes through the scoped queue.
@@ -25,7 +25,7 @@ export async function authenticateAgentRequest(
     if (!UUID.test(id ?? '') || !UUID.test(lease ?? '')) {
       return { response: NextResponse.json({ error: 'Invalid request credential' }, { status: 401 }) }
     }
-    const { data: job } = await admin.from('fixer_requests').select('id,user_id,estimate_id,lease_token')
+    const { data: job } = await admin.from('fixer_requests').select('id,user_id,estimate_id,lease_token,kind,proposal_page_id')
       .eq('id', id).eq('lease_token', lease).eq('status', 'running')
       .gt('lease_until', new Date().toISOString()).gt('deadline', new Date().toISOString()).maybeSingle()
     if (!job || !await canUseBackground(admin, job.user_id)) {

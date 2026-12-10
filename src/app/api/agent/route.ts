@@ -4,14 +4,12 @@ import { loadAccess } from '@/lib/access/server'
 import { isJobTrashed } from '@/lib/jobs/trash'
 import { authenticateAgentRequest } from '@/lib/fixer/agentAuth'
 import { getTool, unknownToolBody } from '@/lib/fixer/tools'
+import { backgroundRefusal } from '@/lib/fixer/requestScope'
 
 // The gateway calls back into this route for every tool an estimating turn needs, and
 // all of those round-trips run inside the caller's own window. Left unset it ran on the
 // platform default, which is shorter than a single comp lookup.
 export const maxDuration = 60
-
-/** Background tools that act on one estimate: only the estimate the request was made on. */
-const ESTIMATE_BOUND_TOOLS = ['add_estimate_lines', 'read_estimate_lines', 'change_estimate_line']
 
 /**
  * POST /api/agent
@@ -42,9 +40,9 @@ export async function POST(request: Request) {
   const { tool, params = {} } = body
 
   const background = 'background' in authResult ? authResult.background : undefined
-  if (background && (!getTool(tool)?.scopes.includes('background') || (ESTIMATE_BOUND_TOOLS.includes(tool) && params.estimate_id !== background.estimate_id))) {
-    return NextResponse.json({ error: 'This request can only research pricing and propose lines for its own estimate' }, { status: 403 })
-  }
+  // A leased request may use only its own kind's tools (src/lib/fixer/requestScope.ts).
+  const refusal = background ? backgroundRefusal(background, tool, params) : null
+  if (refusal) return NextResponse.json({ error: refusal }, { status: 403 })
 
   if (!tool || typeof tool !== 'string') {
     return NextResponse.json({ error: 'tool name required' }, { status: 400 })

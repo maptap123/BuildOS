@@ -22,7 +22,7 @@ async function readError(res: Response, fallback: string) {
 }
 
 /** Uploads files to a Proposal: signed upload to the public proposal-assets bucket, then registered. */
-async function uploadFiles(proposalId: string, files: File[]): Promise<ProposalAssetRef[]> {
+export async function uploadFiles(proposalId: string, files: File[]): Promise<ProposalAssetRef[]> {
   const supabase = createClient()
   const saved: ProposalAssetRef[] = []
   for (const file of files) {

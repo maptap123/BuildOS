@@ -15,7 +15,7 @@ import { MediaPicker } from './MediaPicker'
 /**
  * The Customer Page builder on a computer (issue #16, look C from #11): navy rail with the
  * Client's tabs, the Hidden list and what's not on the page yet | the selected item | a live
- * phone-sized preview of the real Client page, and Fixer (placeholder until #21).
+ * phone-sized preview of the real Client page, and Draft with Fixer (#21).
  */
 export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandle; state: State; canEdit: boolean }) {
   const [selection, setSelection] = useState<Selection>({ tab: 'home' })
@@ -84,7 +84,7 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
       />
       <div className="col-span-2 lg:col-span-1 bg-white border-t lg:border-t-0 lg:border-l border-[#dde2ea] flex flex-col">
         <BuilderPreview path={state.path} version={page.version} firstName={firstName} linkEnabled={state.link_enabled} />
-        <FixerPanel />
+        <FixerPanel page={page} state={state} canEdit={canEdit} onOpen={itemId => setSelection({ itemId })} />
       </div>
 
       {editing && (
