@@ -1,20 +1,31 @@
 'use client'
 
-import { ExternalLink } from 'lucide-react'
-import type { Rail, RailTabKey } from '@/lib/customerPages/builderRail'
+import { ExternalLink, GripVertical, Megaphone, Plus } from 'lucide-react'
+import { notYetAdded, type Addable, type AddableRow, type Rail, type RailTabKey } from '@/lib/customerPages/builderRail'
 import type { Item } from '../types'
 import { CopyCustomerLinkButton } from '../CopyCustomerLinkButton'
+import { SortableList } from './SortableList'
 
-export type Selection = { tab: RailTabKey } | { itemId: string }
+/** What the middle shows: a tab, an item on the page, or one just added (found by what it puts on the page). */
+export type Selection = { tab: RailTabKey } | { itemId: string } | { refId: string }
 
 const isTab = (s: Selection, key: RailTabKey) => 'tab' in s && s.tab === key
 const isItem = (s: Selection, id: string) => 'itemId' in s && s.itemId === id
 
-/** The navy left rail: the Client's page tabs and their items, the Hidden list, Preview and Copy link. */
-export function BuilderRail({ rail, selection, onSelect, clientName, firstName, link, path, linkEnabled }: {
+/**
+ * The navy left rail: the Client's page tabs and their items (drag to reorder), the Hidden list,
+ * what the Lead or Job has that isn't on the page yet, then Preview and Copy link.
+ */
+export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd, onNewUpdate, canEdit, busy, clientName, firstName, link, path, linkEnabled }: {
   rail: Rail<Item>
+  addable: Addable
   selection: Selection
   onSelect: (s: Selection) => void
+  onMove: (id: string, toIndex: number) => void
+  onAdd: (row: AddableRow) => void
+  onNewUpdate: () => void
+  canEdit: boolean
+  busy: string | null
   clientName: string
   firstName: string
   link: string
@@ -22,6 +33,7 @@ export function BuilderRail({ rail, selection, onSelect, clientName, firstName, 
   linkEnabled: boolean
 }) {
   const row = 'w-full text-left px-3 py-2.5 rounded-lg text-sm flex justify-between gap-2 transition-colors'
+  const toAdd = notYetAdded(addable)
   return (
     <aside className="bg-[#091b37] text-white px-4 py-5 flex flex-col gap-3 min-h-[640px]" data-testid="builder-rail">
       <div className="flex flex-col">
@@ -42,17 +54,19 @@ export function BuilderRail({ rail, selection, onSelect, clientName, firstName, 
               <span>{t.label}</span>
               {t.key !== 'home' && <span className={isTab(selection, t.key) ? '' : 'text-[#b9c3d3]'}>{t.items.length}</span>}
             </button>
-            {t.items.map(i => (
-              <button
-                key={i.id}
-                type="button"
-                onClick={() => onSelect({ itemId: i.id })}
-                aria-current={isItem(selection, i.id) ? 'true' : undefined}
-                className={`ml-3 text-left px-3 py-1.5 rounded-md text-[13px] truncate ${isItem(selection, i.id) ? 'bg-[#f2b900] text-[#091b37] font-bold' : 'text-[#c9d1dd] hover:bg-[#1c3157]'}`}
-              >
-                {i.label}
-              </button>
-            ))}
+            <SortableList items={t.items} enabled={canEdit && t.key !== 'updates' && !busy} onMove={onMove} className="flex flex-col gap-1">
+              {(i, _n, d) => (
+                <button
+                  type="button"
+                  onClick={() => onSelect({ itemId: i.id })}
+                  aria-current={isItem(selection, i.id) ? 'true' : undefined}
+                  className={`ml-3 w-[calc(100%-0.75rem)] text-left px-2 py-1.5 rounded-md text-[13px] flex items-center gap-1.5 ${d.over ? 'ring-2 ring-[#f2b900]' : ''} ${d.dragging ? 'opacity-50' : ''} ${isItem(selection, i.id) ? 'bg-[#f2b900] text-[#091b37] font-bold' : 'text-[#c9d1dd] hover:bg-[#1c3157]'}`}
+                >
+                  {canEdit && t.key !== 'updates' && <GripVertical size={12} className="shrink-0 opacity-60" aria-hidden />}
+                  <span className="truncate">{i.label}</span>
+                </button>
+              )}
+            </SortableList>
           </div>
         ))}
       </nav>
@@ -72,6 +86,39 @@ export function BuilderRail({ rail, selection, onSelect, clientName, firstName, 
           </button>
         ))}
       </div>
+
+      {canEdit && (
+        <>
+          <p className="mt-2 text-xs uppercase tracking-[1.5px] text-[#b9c3d3]">Not on the page yet</p>
+          <div className="flex flex-col gap-1.5" data-testid="builder-addable">
+            <button
+              type="button"
+              onClick={onNewUpdate}
+              className="text-left px-3 py-2 rounded-lg text-sm flex items-center gap-2 text-[#c9d1dd] hover:bg-[#1c3157]"
+            >
+              <Megaphone size={14} className="text-[#f2b900] shrink-0" /> Write an Update
+            </button>
+            {toAdd.map(r => (
+              <button
+                key={r.key}
+                type="button"
+                disabled={!r.ready || busy !== null}
+                onClick={() => onAdd(r)}
+                title={r.ready ? `Add it to the page, hidden from ${firstName}` : undefined}
+                className="text-left px-3 py-2 rounded-lg text-sm flex items-start gap-2 text-[#c9d1dd] hover:bg-[#1c3157] disabled:opacity-50 disabled:hover:bg-transparent"
+              >
+                <Plus size={14} className="text-[#f2b900] shrink-0 mt-0.5" />
+                <span className="min-w-0">
+                  <span className="block truncate">{r.label}</span>
+                  {r.note && <span className="block text-[11px] text-[#8a97ab]">{r.note}</span>}
+                </span>
+              </button>
+            ))}
+            {toAdd.length === 0 && <p className="text-[13px] text-[#8a97ab]">Everything else is already on the page.</p>}
+            <p className="text-[11px] text-[#8a97ab] leading-snug">Added things start hidden. Nothing shows to {firstName} until you show it.</p>
+          </div>
+        </>
+      )}
 
       <div className="mt-auto pt-4 flex flex-col gap-2">
         <a

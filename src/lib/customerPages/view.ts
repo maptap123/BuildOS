@@ -91,6 +91,10 @@ export interface CustomerView {
   updates: UpdateRef[]
   changeOrders: ChangeOrderRef[]
   estimates: EstimateView[]
+  /** The Proposal tab, in the office's order (drag to reorder): Proposals and Estimates together. */
+  proposalTab: ({ kind: 'proposal'; proposal: ProposalRef & { chosen: boolean } } | { kind: 'estimate'; estimate: EstimateView })[]
+  /** The Documents tab, in the office's order: the Contract and Change Orders together. */
+  documents: ({ kind: 'contract'; contract: ContractRef } | { kind: 'change_order'; changeOrder: ChangeOrderRef })[]
   allowsPhoto: (photoId: string) => boolean
 }
 
@@ -121,6 +125,18 @@ export function customerView(data: CustomerPageData): CustomerView {
     .filter(i => i.kind === 'estimate' && data.estimates?.[i.ref_id])
     .map(i => estimateView(data.estimates![i.ref_id]))
 
+  // The tabs keep the office's order across kinds; the lists above already keep it within one kind.
+  const proposalTab: CustomerView['proposalTab'] = shown.flatMap((i): CustomerView['proposalTab'] => {
+    if (i.kind === 'proposal') { const p = proposals.find(x => x.id === i.ref_id); return p ? [{ kind: 'proposal', proposal: p }] : [] }
+    if (i.kind === 'estimate') { const e = estimates.find(x => x.id === i.ref_id); return e ? [{ kind: 'estimate', estimate: e }] : [] }
+    return []
+  })
+  const documents: CustomerView['documents'] = shown.flatMap((i): CustomerView['documents'] => {
+    if (i.kind === 'contract') return contract && contract.id === i.ref_id ? [{ kind: 'contract', contract }] : []
+    if (i.kind === 'change_order') { const co = changeOrders.find(x => x.id === i.ref_id); return co ? [{ kind: 'change_order', changeOrder: co }] : [] }
+    return []
+  })
+
   const attention: AttentionItem[] = []
   if (contract && contract.status === 'draft') attention.push({ kind: 'sign_contract', text: 'Sign your contract' })
   for (const co of changeOrders) {
@@ -130,7 +146,7 @@ export function customerView(data: CustomerPageData): CustomerView {
   }
 
   const photos = new Set(updates.flatMap(u => u.photo_ids))
-  return { attention, proposals, contract, updates, changeOrders, estimates, allowsPhoto: id => photos.has(id) }
+  return { attention, proposals, contract, updates, changeOrders, estimates, proposalTab, documents, allowsPhoto: id => photos.has(id) }
 }
 
 /** The Customer Page's one way to show an Estimate. Builds the output field by field so no price can leak through. */

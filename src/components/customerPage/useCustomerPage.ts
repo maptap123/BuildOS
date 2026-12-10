@@ -16,6 +16,8 @@ export function useCustomerPage(owner: CustomerPageOwner) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [email, setEmail] = useState<EmailDraft | null>(null)
+  // Goes up after every change, so the builder's live preview reloads.
+  const [version, setVersion] = useState(0)
 
   const load = useCallback(async () => {
     const res = await fetch(source)
@@ -39,6 +41,7 @@ export function useCustomerPage(owner: CustomerPageOwner) {
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error ?? 'That change could not be made')
       setState(j.state)
+      setVersion(v => v + 1)
       if (j.email) setEmail(j.email)
       return true
     } catch (e) {
@@ -49,7 +52,7 @@ export function useCustomerPage(owner: CustomerPageOwner) {
     }
   }
 
-  return { state, error, setError, busy, email, setEmail, load, act }
+  return { state, error, setError, busy, email, setEmail, load, act, version }
 }
 
 export type CustomerPageHandle = ReturnType<typeof useCustomerPage>

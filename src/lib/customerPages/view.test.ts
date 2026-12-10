@@ -182,3 +182,28 @@ test('a hidden estimate does not appear', () => {
   p.items[p.items.length - 1].shown = false
   assert.deepEqual(customerView(p).estimates, [])
 })
+
+// ─── The office's order (issue #16) ────────────────────────────────────────────
+
+test('the Proposal tab lists Proposals and Estimates in the order the office dragged them into', () => {
+  const p = withEstimate()
+  p.items.find(i => i.id === 'i9')!.sort_order = -1
+  const v = customerView(p)
+  assert.deepEqual(v.proposalTab.map(x => x.kind === 'proposal' ? x.proposal.name : x.estimate.title), ['Kitchen remodel', 'Option 1'])
+})
+
+test('the Documents tab lists the Contract and Change Orders in the office order', () => {
+  const p = withChangeOrders()
+  p.items.find(i => i.id === 'i3')!.shown = true
+  p.items.find(i => i.id === 'i3')!.sort_order = 10
+  const v = customerView(p)
+  assert.deepEqual(v.documents.map(d => d.kind === 'contract' ? 'contract' : d.changeOrder.co_number), ['CO-001', 'contract'])
+})
+
+test('nothing hidden or not offered is in a tab', () => {
+  const p = withChangeOrders()
+  p.change_orders.co1.status = 'not_offered'
+  const v = customerView(p)
+  assert.deepEqual(v.documents, [])
+  assert.deepEqual(v.proposalTab.map(x => x.kind), ['proposal'])
+})

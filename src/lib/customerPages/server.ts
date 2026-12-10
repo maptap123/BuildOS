@@ -5,6 +5,7 @@ import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/l
 import { customerEmailEnabled } from '@/lib/email/customerMail'
 import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/changeOrders/server'
 import type { CustomerPageData, EstimateRef, ItemKind, PageItem } from './view'
+import { sortOrderChanges } from './builderRail'
 
 // The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
 // Office actions here are the only thing that changes what the Homeowner sees.
@@ -210,6 +211,8 @@ export type OfficeAction =
   | { action: 'choose'; proposal_page_id: string | null }
   | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[] }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
+  /** Drag to reorder: every item on the page, in its new order (issue #16). */
+  | { action: 'reorder'; item_ids: string[] }
 
 export type PhotoInput = { source: 'upload'; storage_path: string } | { source: 'log_photo'; log_photo_id: string }
 
@@ -261,6 +264,11 @@ export function parseAction(body: any): OfficeAction | null {
     }
   }
   if (a === 'link_disable' || a === 'link_enable' || a === 'link_replace') return { action: a }
+  if (a === 'reorder') {
+    return Array.isArray(body.item_ids) && body.item_ids.every((x: unknown) => typeof x === 'string')
+      ? { action: a, item_ids: body.item_ids }
+      : null
+  }
   return null
 }
 
@@ -410,6 +418,18 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       await admin.from('customer_page_updates').update({ body: a.body, updated_at: new Date().toISOString() }).eq('id', u.id)
       await savePhotos(admin, page, u.id, a.photos)
       return draft({ kind: 'update', body: a.body })
+    }
+    case 'reorder': {
+      const changes = sortOrderChanges(loaded.items, a.item_ids)
+      if (!changes) throw new ActionError('The page changed while you were moving things. Try again.', 409)
+      const now = new Date().toISOString()
+      for (const c of changes) {
+        const { error } = await admin.from('customer_page_items').update({ sort_order: c.sort_order, updated_at: now })
+          .eq('id', c.id).eq('customer_page_id', page.id)
+        if (error) throw new ActionError(error.message, 500)
+      }
+      // A new order is not worth an email.
+      return null
     }
     case 'link_disable':
       await admin.from('customer_pages').update({ link_enabled: false }).eq('id', page.id)

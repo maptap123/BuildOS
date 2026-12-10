@@ -81,6 +81,39 @@ function EstimateCard({ estimate }: { estimate: EstimateView }) {
   )
 }
 
+/** One Proposal page, framed (old-style Proposals like Rosie's keep working inside it). */
+function ProposalCard({ proposal: pr }: { proposal: { id: string; name: string; public_token: string; chosen: boolean } }) {
+  return (
+    <article className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
+        <div className="flex items-center gap-2 min-w-0">
+          <FileText size={18} className="text-[#0f2a4a] shrink-0" />
+          <h3 className="font-semibold text-gray-800 truncate">{pr.name}</h3>
+          {pr.chosen && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">
+              <CheckCircle2 size={12} /> Your choice
+            </span>
+          )}
+        </div>
+        <a
+          href={`/p/${pr.public_token}?embed=1`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-sm font-medium text-[#0f2a4a] hover:underline shrink-0"
+        >
+          Full screen <ExternalLink size={14} />
+        </a>
+      </div>
+      <iframe
+        src={`/p/${pr.public_token}?embed=1`}
+        title={pr.name}
+        className="block w-full h-[75vh] border-0"
+        loading="lazy"
+      />
+    </article>
+  )
+}
+
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
@@ -173,55 +206,23 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
             </div>
           )}
 
-          {view.proposals.length > 0 && (
+          {view.proposalTab.length > 0 && (
             <section className="space-y-4">
               <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-                {view.proposals.length > 1 ? 'Your proposal options' : 'Your proposal'}
+                {view.proposals.length > 1 ? 'Your proposal options' : view.proposals.length ? 'Your proposal' : view.estimates.length > 1 ? 'Your estimates' : 'Your estimate'}
               </h2>
-              {view.proposals.map(pr => (
-                <article key={pr.id} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-                  <div className="flex items-center justify-between gap-3 px-5 py-3 border-b border-gray-100">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText size={18} className="text-[#0f2a4a] shrink-0" />
-                      <h3 className="font-semibold text-gray-800 truncate">{pr.name}</h3>
-                      {pr.chosen && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-700">
-                          <CheckCircle2 size={12} /> Your choice
-                        </span>
-                      )}
-                    </div>
-                    <a
-                      href={`/p/${pr.public_token}?embed=1`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sm font-medium text-[#0f2a4a] hover:underline shrink-0"
-                    >
-                      Full screen <ExternalLink size={14} />
-                    </a>
-                  </div>
-                  <iframe
-                    src={`/p/${pr.public_token}?embed=1`}
-                    title={pr.name}
-                    className="block w-full h-[75vh] border-0"
-                    loading="lazy"
-                  />
-                </article>
-              ))}
-              <p className="text-xs text-gray-500 text-center">Questions? Tap any part of a proposal to leave a comment for us.</p>
+              {/* In the order the office put them in (issue #16). */}
+              {view.proposalTab.map(x => x.kind === 'estimate'
+                ? <EstimateCard key={x.estimate.id} estimate={x.estimate} />
+                : <ProposalCard key={x.proposal.id} proposal={x.proposal} />)}
+              {view.proposals.length > 0 && (
+                <p className="text-xs text-gray-500 text-center">Questions? Tap any part of a proposal to leave a comment for us.</p>
+              )}
             </section>
           )}
 
-          {view.estimates.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-                {view.estimates.length > 1 ? 'Your estimates' : 'Your estimate'}
-              </h2>
-              {view.estimates.map(e => <EstimateCard key={e.id} estimate={e} />)}
-            </section>
-          )}
-
-          {contractRow && view.contract && (
-            <section id="contract" className="space-y-2 scroll-mt-4">
+          {view.documents.map(d => d.kind === 'contract' ? (contractRow && (
+            <section key="contract" id="contract" className="space-y-2 scroll-mt-4">
               {contractRow.estimate?.public_token && (
                 <p className="text-sm text-gray-500 text-right">
                   <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#0f2a4a] hover:underline">
@@ -243,24 +244,20 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
                 pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
               />
             </section>
-          )}
-
-          {changeOrders.length > 0 && (
-            <section className="space-y-4">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
-                {changeOrders.length > 1 ? 'Change orders' : 'Change order'}
-              </h2>
-              {changeOrders.map(({ coId, ...co }) => (
-                <ChangeOrderSection
-                  key={coId}
-                  id={`co-${coId}`}
-                  {...co}
-                  signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
-                  pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
-                />
-              ))}
-            </section>
-          )}
+          )) : (() => {
+            const co = changeOrders.find(c => c.coId === d.changeOrder.id)
+            if (!co) return null
+            const { coId, ...rest } = co
+            return (
+              <ChangeOrderSection
+                key={coId}
+                id={`co-${coId}`}
+                {...rest}
+                signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
+                pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
+              />
+            )
+          })())}
 
           {view.updates.length > 0 && (
             <section className="space-y-4">
