@@ -30,6 +30,7 @@ import { EstimateTotals } from './EstimateTotals'
 import { EstimateFixerPanel } from './EstimateFixerPanel'
 import { DeleteEstimateButton } from './DeleteEstimateButton'
 import { ContractPanel } from './ContractPanel'
+import { AddToCustomerPageButton } from './AddToCustomerPageButton'
 import { comparePhases, divisionPhase, UNASSIGNED_PHASE } from '@/lib/estimates/divisions'
 import type { Lead, Estimate, EstimateLine, CostCatalogItem, EstimateStatus } from '@/types'
 import {
@@ -811,6 +812,13 @@ export function EstimateBuilderClient({
                     <ExternalLink size={14} />
                     Client Link
                   </button>
+                )}
+                {permissions.can_edit && lines.length > 0 && (
+                  <AddToCustomerPageButton
+                    leadId={lead.id}
+                    estimateId={activeEstimate.id}
+                    refreshKey={`${activeEstimate.status}:${activeEstimate.updated_at}`}
+                  />
                 )}
                 {permissions.can_edit && lines.length > 0 && (
                   <button
