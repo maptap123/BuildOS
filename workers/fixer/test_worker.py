@@ -170,7 +170,11 @@ class ModelAndGatewayTests(unittest.TestCase):
         class Response:
             def __enter__(self): return self
             def __exit__(self, *a): return False
-            def read(self): return json.dumps({'choices': [{'message': {'content': 'Laid out Option 1.'}}]}).encode()
+            def __iter__(self):
+                return iter([b': keepalive\n', b'\n',
+                             b'data: ' + json.dumps({'choices': [{'delta': {'content': 'Laid out '}}]}).encode() + b'\n',
+                             b'data: ' + json.dumps({'choices': [{'delta': {'content': 'Option 1.'}}]}).encode() + b'\n',
+                             b'data: [DONE]\n'])
         captured = {}
         def urlopen(req, timeout):
             captured['url'] = req.full_url

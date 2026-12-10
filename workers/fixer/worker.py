@@ -86,23 +86,44 @@ def run_gateway(job, channel):
             raise RuntimeError('HERMES_API_URL must use HTTPS')
         channel.send({'progress': 'Fixer is reading your notes and files'})
         req = urllib.request.Request(origin + '/v1/chat/completions', json.dumps({
-            'model': 'hermes-agent', 'stream': False,
+            # Streamed: the gateway writes SSE keepalives while Fixer works, and the tunnel
+            # (Cloudflare) drops a request that is silent for 100 seconds.
+            'model': 'hermes-agent', 'stream': True,
             'messages': [{'role': 'user', 'content': job['prompt']}],
         }).encode(), {'Authorization': 'Bearer ' + os.environ['HERMES_API_KEY'], 'Content-Type': 'application/json',
                       # The tunnel's firewall refuses Python's default User-Agent (Cloudflare 1010).
                       'User-Agent': 'BuildOS-Fixer-Worker/1.0'})
         with urllib.request.urlopen(req, timeout=26 * 60) as response:
-            body = json.load(response)
-        answer = ((body.get('choices') or [{}])[0].get('message') or {}).get('content', '').strip()
+            answer = read_stream(response).strip()
         if not answer or len(answer) > 200000:
             raise RuntimeError('Fixer returned no answer')
         channel.send({'action': 'complete', 'text': answer})
     except Exception as exc:
         # The class only: never prompts, credentials or response bodies.
-        print('Draft with Fixer failed: %s' % type(exc).__name__, flush=True)
+        print('Draft with Fixer failed: %s %s' % (type(exc).__name__, getattr(exc, 'code', '')), flush=True)
         channel.send({'action': 'fail', 'text': job_text(job, 'failed')})
     finally:
         channel.close()
+
+
+def read_stream(response):
+    """The reply text from an OpenAI-style SSE stream (keepalive comments skipped)."""
+    parts = []
+    for raw in response:
+        line = raw.decode('utf-8', 'replace').strip()
+        if not line.startswith('data:'):
+            continue
+        data = line[5:].strip()
+        if data == '[DONE]':
+            break
+        try:
+            choice = (json.loads(data).get('choices') or [{}])[0]
+        except ValueError:
+            continue
+        piece = (choice.get('delta') or {}).get('content') or (choice.get('message') or {}).get('content')
+        if piece:
+            parts.append(piece)
+    return ''.join(parts)
 
 
 def resolve_model(load_config, resolve_runtime_provider):
