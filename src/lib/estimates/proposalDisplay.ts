@@ -66,16 +66,19 @@ export function splitTerms(termsText: string | null | undefined): string[] {
 }
 
 export const DEFAULT_PROPOSAL_DISPLAY: ProposalDisplay = {
+  // JDC's customer view (August, 2026-12-10): numbered lines with cost code, qty and
+  // unit under their phase headers, and ONE grand total. No per-line or per-phase
+  // prices unless the estimator turns them on for that proposal.
   mode: 'itemized',
   showItemTitle: true,
-  showCostCode: false,
+  showCostCode: true,
   showDescription: true,
   showQtyUnit: true,
-  showUnitPrice: true,
-  showLineTotal: true,
-  showLineNumbers: false,
+  showUnitPrice: false,
+  showLineTotal: false,
+  showLineNumbers: true,
   showPhases: true,
-  showPhaseSubtotals: true,
+  showPhaseSubtotals: false,
   showLetterhead: true,
   showStatusBadge: true,
   showClientInfo: true,
@@ -116,7 +119,6 @@ interface EstimateDisplaySource {
 export function resolveProposalDisplay(estimate: EstimateDisplaySource): ProposalDisplay {
   const stored = estimate.proposal_display ?? {}
   const legacyItemized = estimate.show_line_details !== false
-  const legacyBreakdown = estimate.show_cost_breakdown === true
 
   const pick = <K extends keyof ProposalDisplay>(key: K, fallback: ProposalDisplay[K]): ProposalDisplay[K] =>
     stored[key] === undefined || stored[key] === null ? fallback : (stored[key] as ProposalDisplay[K])
@@ -133,19 +135,21 @@ export function resolveProposalDisplay(estimate: EstimateDisplaySource): Proposa
     // Keys with a legacy fallback have to be resolved explicitly — the spread above
     // only covers the ones whose default is already correct.
     mode: pick('mode', legacyItemized ? 'itemized' : 'total_only'),
+    // Unset keys take JDC's default: no per-line or per-phase prices for the customer.
     showItemTitle: pick('showItemTitle', true),
-    showCostCode: pick('showCostCode', legacyBreakdown),
+    showCostCode: pick('showCostCode', true),
     showDescription: pick('showDescription', true),
-    showQtyUnit: pick('showQtyUnit', legacyBreakdown),
-    showUnitPrice: pick('showUnitPrice', true),
-    showLineTotal: pick('showLineTotal', true),
+    showQtyUnit: pick('showQtyUnit', true),
+    showUnitPrice: pick('showUnitPrice', false),
+    showLineTotal: pick('showLineTotal', false),
     showPhases: pick('showPhases', true),
-    showPhaseSubtotals: pick('showPhaseSubtotals', true),
+    showPhaseSubtotals: pick('showPhaseSubtotals', false),
     // termsText is a string, so null is a real value (use the default terms), not "unset".
     termsText: stored.termsText ?? null,
-    // Legacy "cost breakdown" exposed unit cost + markup, so honor that on old rows.
-    showUnitCost: pick('showUnitCost', legacyBreakdown),
-    showMarkup: pick('showMarkup', legacyBreakdown),
+    // Builder cost and markup are never shown to a customer unless explicitly turned on —
+    // the old show_cost_breakdown flag no longer opens them up by itself.
+    showUnitCost: pick('showUnitCost', false),
+    showMarkup: pick('showMarkup', false),
   }
 }
 

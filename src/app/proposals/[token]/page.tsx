@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { CheckCircle, Clock, FileText, XCircle } from 'lucide-react'
 import { ProposalResponseForm } from './ProposalResponseForm'
@@ -261,55 +262,79 @@ export default async function PublicProposalPage({
                     {visibleLines.length === 0 ? (
                       <p className="px-4 py-8 text-center text-sm text-gray-400">No line items are available.</p>
                     ) : (
-                      groupedLines(visibleLines, disp.showPhases).map(([phase, lines], gi) => {
-                        const phaseTotal = lines.reduce((sum, line) => sum + lineTotal(line), 0)
-                        return (
-                          <div key={phase || `group-${gi}`} className="border-b border-gray-100 last:border-b-0">
-                            {disp.showPhases && phase && (
-                              <div className="flex items-center justify-between bg-gray-50 px-4 py-2">
-                                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{phase}</span>
-                                {disp.showPhaseSubtotals && disp.showLineTotal && (
-                                  <span className="text-sm font-semibold text-[#0f2a4a] tabular-nums">{fmt(phaseTotal)}</span>
+                      // Laid out like the printed proposal: # | Description | Code | Qty | Unit, with
+                      // price columns only when the estimate turns them on. On a phone the code,
+                      // qty and unit fold under the line name so the description keeps its width.
+                      <table className="w-full text-sm">
+                        <thead className="bg-[#0f2a4a] text-white">
+                          <tr className="text-[11px] font-semibold uppercase tracking-wide">
+                            {disp.showLineNumbers && <th className="w-10 px-3 py-2.5 text-right">#</th>}
+                            <th className="px-3 py-2.5 text-left">Description</th>
+                            {disp.showCostCode && <th className="hidden sm:table-cell px-3 py-2.5 text-left">Code</th>}
+                            {disp.showQtyUnit && <th className="hidden sm:table-cell px-3 py-2.5 text-right">Qty</th>}
+                            {disp.showQtyUnit && <th className="hidden sm:table-cell px-3 py-2.5 text-left">Unit</th>}
+                            {disp.showUnitCost && <th className="hidden sm:table-cell px-3 py-2.5 text-right">Unit Cost</th>}
+                            {disp.showUnitPrice && <th className="hidden sm:table-cell px-3 py-2.5 text-right">Unit Price</th>}
+                            {disp.showMarkup && <th className="hidden sm:table-cell px-3 py-2.5 text-right">Markup</th>}
+                            {disp.showLineTotal && <th className="px-3 py-2.5 text-right">Total</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {groupedLines(visibleLines, disp.showPhases).map(([phase, lines], gi) => {
+                            const phaseTotal = lines.reduce((sum, line) => sum + lineTotal(line), 0)
+                            const showPhaseTotal = disp.showPhaseSubtotals && disp.showLineTotal
+                            return (
+                              <Fragment key={phase || `group-${gi}`}>
+                                {disp.showPhases && phase && (
+                                  <tr className="bg-gray-100 border-t border-gray-200">
+                                    <td colSpan={100} className="px-3 py-2">
+                                      <div className="flex items-center justify-between gap-3">
+                                        <span className="text-xs font-bold uppercase tracking-wide text-[#0f2a4a]">{phase}</span>
+                                        {showPhaseTotal && (
+                                          <span className="text-sm font-semibold text-[#0f2a4a] tabular-nums">{fmt(phaseTotal)}</span>
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
                                 )}
-                              </div>
-                            )}
-                            <div className="divide-y divide-gray-100">
-                              {lines.map(line => {
-                                const meta: string[] = []
-                                if (disp.showCostCode && line.cost_code) meta.push(line.cost_code)
-                                if (disp.showQtyUnit) meta.push(`${fmtQty(Number(line.quantity))} ${line.uom}`.trim())
-                                if (disp.showUnitPrice) meta.push(`${fmt(priceLine(line).unitPrice)}/${line.uom || 'unit'}`)
-                                if (disp.showUnitCost) meta.push(`cost ${fmt(Number(line.unit_cost))}`)
-                                if (disp.showMarkup) meta.push(`${Number(line.markup_pct)}% markup`)
-                                return (
-                                  <div key={line.id} className="grid gap-2 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                                    <div>
-                                      {disp.showItemTitle && (
-                                        <p className="text-sm font-medium text-gray-800">
-                                          {disp.showLineNumbers && <span className="text-gray-400 tabular-nums mr-1.5">{++lineNo}.</span>}
-                                          {line.description}
-                                        </p>
-                                      )}
-                                      {disp.showDescription && line.notes && (
-                                        <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{line.notes}</p>
-                                      )}
-                                      {disp.showDescription && line.allowance && (
-                                        <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">Allowance: {line.allowance}</p>
-                                      )}
-                                      {meta.length > 0 && (
-                                        <p className="text-xs text-gray-400 mt-0.5">{meta.join('  •  ')}</p>
-                                      )}
-                                    </div>
-                                    {disp.showLineTotal && (
-                                      <p className="text-sm font-semibold text-gray-700 tabular-nums">{fmt(lineTotal(line))}</p>
-                                    )}
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          </div>
-                        )
-                      })
+                                {lines.map(line => {
+                                  // Phone-only summary of the columns hidden below sm.
+                                  const meta: string[] = []
+                                  if (disp.showCostCode && line.cost_code) meta.push(line.cost_code)
+                                  if (disp.showQtyUnit) meta.push(`${fmtQty(Number(line.quantity))} ${line.uom}`.trim())
+                                  if (disp.showUnitCost) meta.push(`cost ${fmt(Number(line.unit_cost))}`)
+                                  if (disp.showUnitPrice) meta.push(`${fmt(priceLine(line).unitPrice)}/${line.uom || 'unit'}`)
+                                  if (disp.showMarkup) meta.push(`${Number(line.markup_pct)}% markup`)
+                                  return (
+                                    <tr key={line.id} className="border-t border-gray-100 align-top">
+                                      {disp.showLineNumbers && <td className="px-3 py-2.5 text-right text-gray-400 tabular-nums">{++lineNo}</td>}
+                                      <td className="px-3 py-2.5">
+                                        {disp.showItemTitle && <p className="text-gray-800">{line.description}</p>}
+                                        {disp.showDescription && line.notes && (
+                                          <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{line.notes}</p>
+                                        )}
+                                        {disp.showDescription && line.allowance && (
+                                          <p className="text-xs text-gray-500 mt-0.5">Allowance: {line.allowance}</p>
+                                        )}
+                                        {meta.length > 0 && (
+                                          <p className="sm:hidden text-xs text-gray-400 mt-0.5">{meta.join('  •  ')}</p>
+                                        )}
+                                      </td>
+                                      {disp.showCostCode && <td className="hidden sm:table-cell px-3 py-2.5 text-gray-600 whitespace-nowrap">{line.cost_code || '-'}</td>}
+                                      {disp.showQtyUnit && <td className="hidden sm:table-cell px-3 py-2.5 text-right text-gray-700 tabular-nums whitespace-nowrap">{fmtQty(Number(line.quantity))}</td>}
+                                      {disp.showQtyUnit && <td className="hidden sm:table-cell px-3 py-2.5 text-gray-700 whitespace-nowrap">{line.uom}</td>}
+                                      {disp.showUnitCost && <td className="hidden sm:table-cell px-3 py-2.5 text-right tabular-nums">{fmt(Number(line.unit_cost))}</td>}
+                                      {disp.showUnitPrice && <td className="hidden sm:table-cell px-3 py-2.5 text-right tabular-nums">{fmt(priceLine(line).unitPrice)}</td>}
+                                      {disp.showMarkup && <td className="hidden sm:table-cell px-3 py-2.5 text-right tabular-nums">{Number(line.markup_pct)}%</td>}
+                                      {disp.showLineTotal && <td className="px-3 py-2.5 text-right font-semibold text-gray-700 tabular-nums whitespace-nowrap">{fmt(lineTotal(line))}</td>}
+                                    </tr>
+                                  )
+                                })}
+                              </Fragment>
+                            )
+                          })}
+                        </tbody>
+                      </table>
                     )}
                     {disp.showGrandTotal && (
                       <div className="flex items-center justify-between bg-[#0f2a4a] px-4 py-3 text-white">

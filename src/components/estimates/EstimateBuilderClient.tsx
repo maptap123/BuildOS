@@ -158,7 +158,7 @@ const ASSEMBLIES: Assembly[] = [
 const PROPOSAL_PRESETS: { name: string; hint: string; display: ProposalDisplay }[] = [
   {
     name: 'Standard',
-    hint: 'Itemized proposal with phases and totals. No terms or signature lines.',
+    hint: 'Numbered lines with code, qty and unit under each phase, and one grand total. No line prices.',
     display: DEFAULT_PROPOSAL_DISPLAY,
   },
   {
@@ -169,6 +169,8 @@ const PROPOSAL_PRESETS: { name: string; hint: string; display: ProposalDisplay }
       showCostCode: false,
       showQtyUnit: false,
       showUnitPrice: false,
+      showLineTotal: true,
+      showLineNumbers: false,
       showSummaryBar: false,
       showProposalMeta: false,
     },
