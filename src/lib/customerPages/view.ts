@@ -2,14 +2,17 @@
 // the page comes out. Nothing here changes what is shown; only office actions do.
 // The one derived thing is the "Needs your attention" notice.
 
-export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order'
+import { priceEstimate } from '@/lib/estimates/totals'
+import { comparePhases } from '@/lib/estimates/divisions'
+
+export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate'
 
 export interface PageItem {
   id: string
   kind: ItemKind
   shown: boolean
   sort_order: number
-  /** The Proposal Page, Contract, Update or Change Order this item puts on the page. */
+  /** The Proposal Page, Contract, Update, Change Order or Estimate this item puts on the page. */
   ref_id: string
 }
 
@@ -31,6 +34,42 @@ export interface ChangeOrderRef {
   title: string
   status: 'awaiting' | 'signed' | 'approved' | 'declined' | 'not_offered'
 }
+/** An Estimate line as it comes from the database. Prices go in; they never come out. */
+export interface EstimateLineRef {
+  description: string
+  notes: string | null
+  phase: string | null
+  cost_code: string | null
+  uom: string | null
+  quantity: number | string | null
+  unit_cost: number | string | null
+  markup_pct: number | string | null
+  labor_cost?: number | string | null
+  material_cost?: number | string | null
+  sub_cost?: number | string | null
+  sort_order: number
+  client_visible: boolean | null
+}
+export interface EstimateRef {
+  id: string
+  title: string
+  /** The Estimate's own display settings. Read by the printout only: the Customer Page ignores them. */
+  proposal_display?: unknown
+  lines: EstimateLineRef[]
+}
+
+/**
+ * An Estimate as the Client sees it on the Customer Page: always each line's cost code,
+ * description, quantity and unit under its Phase, and one total. Never a line or Phase price,
+ * whatever the Estimate's display settings say (the printed Estimate keeps its own settings).
+ */
+export interface EstimateView {
+  id: string
+  title: string
+  phases: { name: string; lines: { cost_code: string | null; description: string; notes: string | null; quantity: number; unit: string }[] }[]
+  total: number
+}
+
 export interface UpdateRef { id: string; body: string; posted_at: string; photo_ids: string[] }
 
 export interface CustomerPageData {
@@ -39,6 +78,7 @@ export interface CustomerPageData {
   contracts: Record<string, ContractRef>
   updates: Record<string, UpdateRef>
   change_orders: Record<string, ChangeOrderRef>
+  estimates?: Record<string, EstimateRef>
   chosen_proposal_page_id: string | null
 }
 
@@ -50,6 +90,7 @@ export interface CustomerView {
   contract: ContractRef | null
   updates: UpdateRef[]
   changeOrders: ChangeOrderRef[]
+  estimates: EstimateView[]
   allowsPhoto: (photoId: string) => boolean
 }
 
@@ -76,6 +117,10 @@ export function customerView(data: CustomerPageData): CustomerView {
     .map(i => data.change_orders[i.ref_id])
     .filter((c): c is ChangeOrderRef => Boolean(c) && c.status !== 'not_offered')
 
+  const estimates = shown
+    .filter(i => i.kind === 'estimate' && data.estimates?.[i.ref_id])
+    .map(i => estimateView(data.estimates![i.ref_id]))
+
   const attention: AttentionItem[] = []
   if (contract && contract.status === 'draft') attention.push({ kind: 'sign_contract', text: 'Sign your contract' })
   for (const co of changeOrders) {
@@ -85,5 +130,24 @@ export function customerView(data: CustomerPageData): CustomerView {
   }
 
   const photos = new Set(updates.flatMap(u => u.photo_ids))
-  return { attention, proposals, contract, updates, changeOrders, allowsPhoto: id => photos.has(id) }
+  return { attention, proposals, contract, updates, changeOrders, estimates, allowsPhoto: id => photos.has(id) }
+}
+
+/** The Customer Page's one way to show an Estimate. Builds the output field by field so no price can leak through. */
+export function estimateView(e: EstimateRef): EstimateView {
+  const visible = e.lines.filter(l => l.client_visible !== false).sort((a, b) => a.sort_order - b.sort_order)
+  const byPhase = new Map<string, EstimateView['phases'][number]['lines']>()
+  for (const l of visible) {
+    const name = l.phase || 'Project'
+    byPhase.set(name, [...(byPhase.get(name) ?? []), {
+      cost_code: l.cost_code ?? null,
+      description: l.description,
+      notes: l.notes ?? null,
+      quantity: Number(l.quantity ?? 0),
+      unit: l.uom ?? '',
+    }])
+  }
+  const phases = [...byPhase.entries()].sort((a, b) => comparePhases(a[0], b[0])).map(([name, lines]) => ({ name, lines }))
+  const total = Math.round(priceEstimate(visible).price * 100) / 100
+  return { id: e.id, title: e.title, phases, total }
 }

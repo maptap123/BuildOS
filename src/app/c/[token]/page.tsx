@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
-import { AlertCircle, CheckCircle2, ExternalLink, FileText, Megaphone, XCircle } from 'lucide-react'
+import { Fragment } from 'react'
+import { AlertCircle, Calculator, CheckCircle2, ExternalLink, FileText, Megaphone, XCircle } from 'lucide-react'
+import type { EstimateView } from '@/lib/customerPages/view'
 import { publicCustomerPage } from '@/lib/customerPages/public'
 import { recordView } from '@/lib/customerPages/server'
 import { getStaffViewer } from '@/lib/proposalPages/staff'
@@ -15,6 +17,68 @@ export const metadata: Metadata = {
   title: 'Your project · JDC Remodeling',
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
+}
+
+const money = (n: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
+const qty = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(n)
+
+/**
+ * An Estimate in the Client layout: cost code, description, quantity and unit under each Phase,
+ * then one total. The view (customerView) has already taken every line and Phase price out.
+ */
+function EstimateCard({ estimate }: { estimate: EstimateView }) {
+  // A running number across the whole Estimate, not restarted per Phase.
+  const starts = estimate.phases.map((_, pi) => estimate.phases.slice(0, pi).reduce((sum, ph) => sum + ph.lines.length, 0))
+  return (
+    <article className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="flex items-center gap-2 px-5 py-3 border-b border-gray-100">
+        <Calculator size={18} className="text-[#0f2a4a] shrink-0" />
+        <h3 className="font-semibold text-gray-800 truncate">{estimate.title}</h3>
+      </div>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="bg-gray-50 text-xs font-semibold uppercase tracking-wide text-gray-500">
+            <th className="px-3 py-2.5 text-left w-10">#</th>
+            <th className="px-3 py-2.5 text-left">Item</th>
+            <th className="hidden sm:table-cell px-3 py-2.5 text-left">Cost code</th>
+            <th className="hidden sm:table-cell px-3 py-2.5 text-right">Qty</th>
+            <th className="hidden sm:table-cell px-3 py-2.5 text-left">Unit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {estimate.phases.map((phase, pi) => (
+            <Fragment key={phase.name}>
+              <tr className="bg-[#0f2a4a]/5 border-t border-gray-200">
+                <td colSpan={5} className="px-3 py-2 text-xs font-bold uppercase tracking-wide text-[#0f2a4a]">{phase.name}</td>
+              </tr>
+              {phase.lines.map((line, i) => {
+                const n = starts[pi] + i + 1
+                const meta = [line.cost_code, `${qty(line.quantity)} ${line.unit}`.trim()].filter(Boolean).join(' · ')
+                return (
+                  <tr key={`${phase.name}-${i}`} className="border-t border-gray-100 align-top">
+                    <td className="px-3 py-2.5 text-gray-400 tabular-nums">{n}.</td>
+                    <td className="px-3 py-2.5">
+                      <p className="text-gray-800">{line.description}</p>
+                      {line.notes && <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">{line.notes}</p>}
+                      {meta && <p className="sm:hidden text-xs text-gray-500 mt-0.5">{meta}</p>}
+                    </td>
+                    <td className="hidden sm:table-cell px-3 py-2.5 text-gray-600 whitespace-nowrap">{line.cost_code || '-'}</td>
+                    <td className="hidden sm:table-cell px-3 py-2.5 text-right text-gray-700 tabular-nums whitespace-nowrap">{qty(line.quantity)}</td>
+                    <td className="hidden sm:table-cell px-3 py-2.5 text-gray-700 whitespace-nowrap">{line.unit}</td>
+                  </tr>
+                )
+              })}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex items-center justify-between border-t-2 border-[#0f2a4a] px-5 py-3">
+        <span className="font-semibold text-gray-800">Total</span>
+        <span className="text-lg font-bold text-[#0f2a4a] tabular-nums">{money(estimate.total)}</span>
+      </div>
+    </article>
+  )
 }
 
 const longDate = (iso: string) =>
@@ -56,7 +120,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
   }))
 
   const photosFor = (updateId: string) => loaded.photos.filter(ph => ph.update_id === updateId)
-  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length && !changeOrders.length
+  const nothingYet = !view.proposals.length && !view.contract && !view.updates.length && !changeOrders.length && !view.estimates.length
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
@@ -139,6 +203,15 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
                 </article>
               ))}
               <p className="text-xs text-gray-500 text-center">Questions? Tap any part of a proposal to leave a comment for us.</p>
+            </section>
+          )}
+
+          {view.estimates.length > 0 && (
+            <section className="space-y-4">
+              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">
+                {view.estimates.length > 1 ? 'Your estimates' : 'Your estimate'}
+              </h2>
+              {view.estimates.map(e => <EstimateCard key={e.id} estimate={e} />)}
             </section>
           )}
 
