@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C · Office builder (The App)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#091b37}a:hover{color:#465462}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #eef0f3; font-family: 'DM Sans', sans-serif; color: #091b37; display: grid; grid-template-columns: 280px minmax(0, 1fr) 380px">
+
+<aside style="background: #091b37; color: #ffffff; padding: 22px 18px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px"><img src="/_blob/76c9cb9dc8be1bf2a1fe5375bf8696d1" alt="" style="width: 32px; height: 32px; object-fit: contain"><div style="display: flex; flex-direction: column"><span style="font-size: 12px; color: #b9c3d3">Customer Page</span><b style="font-size: 15px">Rosie Swanson-Hall</b></div></div>
+<div style="font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #b9c3d3; margin-top: 8px">Rosie's tabs</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="padding: 10px 12px; border-radius: 8px; background: #1c3157; font-size: 14px; display: flex; justify-content: space-between"><span>Home</span><span style="color: #b9c3d3">4</span></div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #f2b900; color: #091b37; font-size: 14px; font-weight: 700; display: flex; justify-content: space-between"><span>Proposal · Option 2</span><span>7</span></div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #1c3157; font-size: 14px; display: flex; justify-content: space-between"><span>Documents</span><span style="color: #b9c3d3">2</span></div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #1c3157; font-size: 14px; display: flex; justify-content: space-between"><span>Updates</span><span style="color: #b9c3d3">0</span></div>
+</div>
+<div style="font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #b9c3d3; margin-top: 8px">Hidden from Rosie</div>
+<div style="padding: 10px 12px; border-radius: 8px; border: 1px dashed #34496d; font-size: 14px; color: #c9d1dd">Proposal · Option 1</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 8px">
+<button type="button" style="height: 42px; border: 1px solid #34496d; background: transparent; color: #ffffff; font: 500 14px 'DM Sans', sans-serif; border-radius: 8px">Preview as Rosie</button>
+<button type="button" style="height: 42px; border: 0; background: #ffffff; color: #091b37; font: 700 14px 'DM Sans', sans-serif; border-radius: 8px">Copy link</button>
+</div>
+</aside>
+
+<main style="padding: 26px 32px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+<div style="display: flex; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 34px; flex: 1">Proposal · Option 2</h1>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 14px"><input type="checkbox" checked style="width: 20px; height: 20px; accent-color: #091b37">Shown to Rosie</label>
+<label style="display: flex; align-items: center; gap: 8px; font-size: 14px"><input type="checkbox" checked style="width: 20px; height: 20px; accent-color: #091b37">Chosen</label>
+</div>
+
+<div style="background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; border: 2px solid #f2b900">
+<span aria-hidden="true" style="color: #8a94a3; font-size: 18px; line-height: 1">⋮⋮</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 6px"><span style="font-size: 12px; color: #465462">Intro</span><b style="font-size: 18px">A curbless shower, two vanities and a walk-in closet</b><span style="font-size: 14px; color: #2b3644; line-height: 1.5">The tub comes out for a walk-in shower with a glass enclosure, the wall moves to make room for two vanities, and the closet gets its own wire system.</span></div>
+</div>
+
+<div style="background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; align-items: center">
+<span aria-hidden="true" style="color: #8a94a3; font-size: 18px">⋮⋮</span>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span style="font-size: 12px; color: #465462">Gallery · 3 renders</span>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<img src="/_blob/0f1a61e6466fe4d9bca4b547cfe68960" alt="Shower render" style="width: 100%; height: 96px; object-fit: cover; border-radius: 8px; display: block">
+<img src="/_blob/bca070c65058f46d49e3b02bc4b563b9" alt="Vanities render" style="width: 100%; height: 96px; object-fit: cover; border-radius: 8px; display: block">
+<img src="/_blob/9a520c23cc9a49f5c3472451b88093a1" alt="Cutaway render" style="width: 100%; height: 96px; object-fit: cover; border-radius: 8px; display: block">
+</div></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px">
+<div style="background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; align-items: center"><span aria-hidden="true" style="color: #8a94a3; font-size: 18px">⋮⋮</span><img src="/_blob/4072d71a837b394df5ee4019533d553e" alt="Floor plan" style="width: 52px; height: 64px; object-fit: cover; border-radius: 6px"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #465462">Floor plans</span><b style="font-size: 15px">Today + Option 2</b></div></div>
+<div style="background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; align-items: center"><span aria-hidden="true" style="color: #8a94a3; font-size: 18px">⋮⋮</span><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #465462">Estimate · no line prices</span><b style="font-size: 15px">45 items · $48,871.77</b></div></div>
+</div>
+
+<div style="background: #ffffff; border-radius: 12px; padding: 16px 18px; display: flex; gap: 14px; align-items: center"><span aria-hidden="true" style="color: #8a94a3; font-size: 18px">⋮⋮</span><div style="display: flex; flex-direction: column; gap: 2px; flex: 1"><span style="font-size: 12px; color: #465462">Video</span><b style="font-size: 15px">Option 2 walkthrough</b></div><span style="font-size: 13px; color: #465462">1:48</span></div>
+
+<div style="border: 2px dashed #c3cad6; border-radius: 12px; padding: 14px 18px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<span style="font-size: 14px; font-weight: 700; margin-right: 6px">Add a piece</span>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Text</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Gallery</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Video</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Floor plans</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Estimate</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Included / not included</button>
+<button type="button" style="height: 36px; padding: 0 14px; border: 1px solid #c3cad6; background: #ffffff; color: #091b37; font: 500 13px 'DM Sans', sans-serif; border-radius: 18px">Notes</button>
+</div>
+</main>
+
+<aside style="background: #ffffff; border-left: 1px solid #dde2ea; padding: 22px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px"><span style="width: 34px; height: 34px; border-radius: 17px; background: #091b37; color: #f2b900; font-weight: 700; display: flex; align-items: center; justify-content: center">F</span><b style="font-size: 17px">Fixer</b></div>
+<div style="align-self: flex-end; max-width: 280px; background: #091b37; color: #ffffff; border-radius: 14px 14px 4px 14px; padding: 12px 14px; font-size: 14px; line-height: 1.5">Make Option 3 from the Option 2 estimate, but keep the tub. Use the shower render.</div>
+<div style="max-width: 300px; background: #f2f4f7; border-radius: 14px 14px 14px 4px; padding: 12px 14px; font-size: 14px; line-height: 1.5">I drafted Option 3 with 5 pieces: intro, gallery, floor plans, the Option 2 Estimate as it is, and notes. I didn't change any Estimate lines; you'll want a tub version of the estimate before showing it.</div>
+<button type="button" style="align-self: flex-start; height: 40px; padding: 0 16px; border: 0; background: #f2b900; color: #091b37; font: 700 14px 'DM Sans', sans-serif; border-radius: 8px">Open the draft</button>
+<div style="margin-top: auto; border: 2px dashed #c3cad6; border-radius: 12px; padding: 18px; text-align: center; font-size: 13px; color: #465462">Drop photos, renders or plans here</div>
+<label for="fixer-ask" style="font-size: 13px; font-weight: 700">Tell Fixer what to build</label>
+<div style="display: flex; gap: 8px"><input id="fixer-ask" type="text" placeholder="e.g. a proposal for the kitchen estimate" style="flex: 1; height: 44px; border: 1px solid #c3cad6; border-radius: 8px; padding: 0 12px; font: 400 14px 'DM Sans', sans-serif"><button type="button" style="height: 44px; padding: 0 16px; border: 0; background: #091b37; color: #ffffff; font: 700 14px 'DM Sans', sans-serif; border-radius: 8px">Send</button></div>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

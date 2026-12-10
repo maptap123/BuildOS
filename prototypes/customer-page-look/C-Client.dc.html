@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C · Customer page (The App)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#091b37}a:hover{color:#465462}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #ffffff; font-family: 'DM Sans', sans-serif; color: #091b37; display: flex; flex-direction: column; overflow: hidden">
+
+<div style="flex: 1; min-height: 0; overflow-y: auto">
+
+<sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+<div style="position: relative; height: 290px">
+<img src="/_blob/0f1a61e6466fe4d9bca4b547cfe68960" alt="Rendering of Rosie's new shower" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+<div style="position: absolute; left: 0; right: 0; bottom: 0; background: rgba(9,27,55,0.86); color: #ffffff; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px">
+<div style="font-size: 13px; color: #c9d1dd">Hi Rosie</div>
+<h1 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 30px; line-height: 1.05">Your bathroom &amp; closet</h1>
+</div>
+<img src="/_blob/76c9cb9dc8be1bf2a1fe5375bf8696d1" alt="JDC Construction" style="position: absolute; top: 14px; left: 16px; width: 44px; height: 44px; object-fit: contain; background: rgba(255,255,255,0.92); border-radius: 22px; padding: 4px; box-sizing: border-box">
+</div>
+<div style="padding: 18px 16px; display: flex; flex-direction: column; gap: 14px">
+<button type="button" onClick="{{ goDocs }}" style="text-align: left; border: 0; background: #fff4cc; border-radius: 14px; padding: 16px; display: flex; align-items: center; gap: 12px; font-family: 'DM Sans', sans-serif; color: #091b37; cursor: pointer">
+<span style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700; color: #5c4600">NEEDS YOU</span><span style="font-size: 17px; font-weight: 700">Sign your contract</span></span>
+<span style="background: #091b37; color: #ffffff; font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px">Sign</span>
+</button>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<button type="button" onClick="{{ goProposal }}" style="text-align: left; border: 1px solid #e3e6eb; background: #ffffff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; font-family: 'DM Sans', sans-serif; color: #091b37; cursor: pointer"><span style="font-size: 12px; color: #465462">Proposal</span><span style="font-size: 16px; font-weight: 700">Option 2</span><span style="font-size: 13px; color: #465462">$48,871.77</span></button>
+<button type="button" onClick="{{ goDocs }}" style="text-align: left; border: 1px solid #e3e6eb; background: #ffffff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; font-family: 'DM Sans', sans-serif; color: #091b37; cursor: pointer"><span style="font-size: 12px; color: #465462">Documents</span><span style="font-size: 16px; font-weight: 700">Contract</span><span style="font-size: 13px; color: #465462">+ 2 floor plans</span></button>
+<button type="button" onClick="{{ goUpdates }}" style="text-align: left; border: 1px solid #e3e6eb; background: #ffffff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; font-family: 'DM Sans', sans-serif; color: #091b37; cursor: pointer"><span style="font-size: 12px; color: #465462">Updates</span><span style="font-size: 16px; font-weight: 700">Weekly</span><span style="font-size: 13px; color: #465462">Start once you sign</span></button>
+<a href="tel:8126372684" style="text-decoration: none; border: 1px solid #e3e6eb; background: #ffffff; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 4px; color: #091b37"><span style="font-size: 12px; color: #465462">Your team</span><span style="font-size: 16px; font-weight: 700">Lisa &amp; August</span><span style="font-size: 13px; color: #465462">(812) 637-2684</span></a>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isProposal }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 16px; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 30px">Option 2</h1>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px">
+<img src="/_blob/bca070c65058f46d49e3b02bc4b563b9" alt="Vanities" style="width: 100%; height: 110px; object-fit: cover; border-radius: 10px; display: block">
+<img src="/_blob/9a520c23cc9a49f5c3472451b88093a1" alt="Cutaway" style="width: 100%; height: 110px; object-fit: cover; border-radius: 10px; display: block">
+</div>
+<p style="margin: 0; font-size: 14px; line-height: 1.55; color: #2b3644">Curbless walk-in shower with glass, two vanities, and a walk-in closet with its own system.</p>
+<div style="border: 1px solid #e3e6eb; border-radius: 12px; overflow: hidden">
+<div style="background: #f6f7f9; padding: 10px 14px; font-size: 13px; font-weight: 700">14 Plumbing</div>
+<div style="padding: 10px 14px; border-top: 1px solid #eef0f3; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><span>Toilet, new work, 2 piece, white</span><span style="color: #465462">14.1020.010 · 1 EA</span></div>
+<div style="padding: 10px 14px; border-top: 1px solid #eef0f3; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><span>Stall shower, new work, install plumbing</span><span style="color: #465462">14.1120.010 · 1 EA</span></div>
+<div style="padding: 10px 14px; border-top: 1px solid #eef0f3; font-size: 13px; display: flex; flex-direction: column; gap: 2px"><span>Lavatory/vanity, 21D 36W/lav 20x18</span><span style="color: #465462">14.1320.010 · 2 EA</span></div>
+<div style="background: #f6f7f9; padding: 10px 14px; font-size: 13px; font-weight: 700; border-top: 1px solid #e3e6eb">22 Specialties · 4 more</div>
+</div>
+<div style="display: flex; justify-content: space-between; align-items: baseline; padding: 4px 2px"><span style="font-size: 14px">Total</span><span style="font-size: 24px; font-weight: 700">$48,871.77</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isDocs }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 16px; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 30px">Documents</h1>
+<div style="background: #091b37; color: #ffffff; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 17px; font-weight: 700">Contract · Option 2</div>
+<div style="font-size: 13px; color: #c9d1dd">$500 at signing, $15,000 for materials, $15,000 at start, $18,371.77 at completion</div>
+<a href="#" style="background: #f2b900; color: #091b37; text-decoration: none; font-weight: 700; height: 46px; border-radius: 10px; display: flex; align-items: center; justify-content: center">Read and sign</a>
+</div>
+<div style="border: 1px solid #e3e6eb; border-radius: 14px; padding: 12px; display: flex; gap: 12px; align-items: center"><img src="/_blob/4072d71a837b394df5ee4019533d553e" alt="" style="width: 56px; height: 70px; object-fit: cover; border-radius: 6px"><span style="font-size: 15px; font-weight: 500">Floor plan · Option 2</span></div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isUpdates }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 20px 16px; display: flex; flex-direction: column; gap: 12px">
+<h1 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 30px">Updates</h1>
+<div style="font-size: 14px; color: #465462; line-height: 1.5">Once work starts, Lisa posts here every week with photos. Sample below.</div>
+<article style="border: 1px solid #e3e6eb; border-radius: 14px; overflow: hidden"><img src="/_blob/9a520c23cc9a49f5c3472451b88093a1" alt="" style="width: 100%; height: 150px; object-fit: cover; display: block"><div style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 12px; color: #465462">Sample · Jan 12</span><b>Demolition is done</b><span style="font-size: 14px; color: #2b3644">Plumbing starts Wednesday.</span></div></article>
+</div>
+</sc-if>
+</div>
+
+<nav style="border-top: 1px solid #e3e6eb; background: #ffffff; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 4px 18px">
+<sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4">
+<button type="button" onClick="{{ t.pick }}" style="border: 0; background: transparent; height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: 500 12px 'DM Sans', sans-serif; color: {{ t.color }}; cursor: pointer"><span style="width: 22px; height: 4px; border-radius: 2px; background: {{ t.bar }}"></span>{{ t.label }}</button>
+</sc-for>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const tab = (this.state && this.state.tab) || 'home';
+const go = (k) => () => this.setState({ tab: k });
+const defs = [['home', 'Home'], ['proposal', 'Proposal'], ['docs', 'Documents'], ['updates', 'Updates']];
+return {
+isHome: tab === 'home', isProposal: tab === 'proposal', isDocs: tab === 'docs', isUpdates: tab === 'updates',
+goProposal: go('proposal'), goDocs: go('docs'), goUpdates: go('updates'),
+tabs: defs.map(([k, label]) => ({ label, pick: go(k), color: tab === k ? '#091b37' : '#465462', bar: tab === k ? '#f2b900' : 'transparent' }))
+};
+}
+}
+</script>
+</body>
+</html>
