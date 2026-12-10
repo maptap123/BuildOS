@@ -4,7 +4,7 @@ import { absoluteUrl } from '@/lib/appUrl'
 import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import { customerEmailEnabled } from '@/lib/email/customerMail'
 import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/changeOrders/server'
-import type { CustomerPageData, ItemKind, PageItem } from './view'
+import type { CustomerPageData, EstimateRef, ItemKind, PageItem } from './view'
 
 // The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
 // Office actions here are the only thing that changes what the Homeowner sees.
@@ -67,6 +67,7 @@ interface ItemRow {
   contract_id: string | null
   update_id: string | null
   change_order_id: string | null
+  estimate_id: string | null
 }
 
 export interface UpdatePhotoRow {
@@ -88,14 +89,34 @@ export interface LoadedPage {
   updates: any[]
   photos: UpdatePhotoRow[]
   changeOrders: ChangeOrderRow[]
+  estimates: EstimateRow[]
 }
 
-const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id)!
+/** An Estimate on this Lead or its Job, with the lines the Client view needs. */
+export interface EstimateRow extends Omit<EstimateRef, 'title'> {
+  title: string | null
+  job_name: string | null
+  version: number
+  status: string
+}
+
+const ESTIMATE_ITEM_SELECT = `id, title, job_name, version, status, proposal_display,
+  lines:estimate_lines ( description, notes, phase, cost_code, uom, quantity, unit_cost, markup_pct, labor_cost, material_cost, sub_cost, sort_order, client_visible )`
+
+const estimateLabel = (e: EstimateRow) => e.title || e.job_name || `Estimate v${e.version}`
+
+const refOf = (i: ItemRow) => (i.proposal_page_id ?? i.contract_id ?? i.update_id ?? i.change_order_id ?? i.estimate_id)!
+
+function estimatesFor(admin: Admin, page: CustomerPageRow) {
+  const owners = [page.lead_id && `lead_id.eq.${page.lead_id}`, page.job_id && `job_id.eq.${page.job_id}`].filter(Boolean)
+  if (!owners.length) return Promise.resolve({ data: [] as EstimateRow[] })
+  return admin.from('estimates').select(ESTIMATE_ITEM_SELECT).or(owners.join(',')).order('created_at')
+}
 
 /** Everything on the page and behind it: what the customer view and the office panel both need. */
 export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Promise<LoadedPage> {
-  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }] = await Promise.all([
-    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id')
+  const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }, { data: estimateRows }] = await Promise.all([
+    admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id, estimate_id')
       .eq('customer_page_id', page.id).order('sort_order'),
     // Proposal pages belong to a Lead, so a Job-only page (no Lead) has none.
     page.lead_id
@@ -114,7 +135,10 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     page.job_id
       ? admin.from('change_orders').select(CHANGE_ORDER_SELECT).eq('job_id', page.job_id).order('co_number')
       : Promise.resolve({ data: [] as ChangeOrderRow[] }),
+    // Estimates on the Lead, or on the Job it became.
+    estimatesFor(admin, page),
   ])
+  const estimates = (estimateRows ?? []) as unknown as EstimateRow[]
   const cos = (changeOrders ?? []) as unknown as ChangeOrderRow[]
   const updateIds = (updates ?? []).map(u => u.id)
   const { data: photos } = updateIds.length
@@ -144,11 +168,12 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
       photo_ids: (photos ?? []).filter(p => p.update_id === u.id).map(p => p.id),
     }])),
     change_orders: Object.fromEntries(cos.map(c => [c.id, { id: c.id, co_number: c.co_number, title: c.title, status: customerStatus(c) }])),
+    estimates: Object.fromEntries(estimates.map(e => [e.id, { ...e, title: estimateLabel(e) }])),
     chosen_proposal_page_id: page.chosen_proposal_page_id,
   }
   return {
     page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, contracts,
-    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos,
+    updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos, estimates,
   }
 }
 
@@ -181,6 +206,7 @@ export type OfficeAction =
   | { action: 'add_proposal'; proposal_page_id: string }
   | { action: 'add_contract'; contract_id: string }
   | { action: 'add_change_order'; change_order_id: string }
+  | { action: 'add_estimate'; estimate_id: string }
   | { action: 'choose'; proposal_page_id: string | null }
   | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[] }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
@@ -193,12 +219,12 @@ export class ActionError extends Error {
   constructor(message: string, public status = 400) { super(message) }
 }
 
-/** Contract and Change Order items need the estimate permission (budget); everything else needs leads. */
+/** Contract, Change Order and Estimate items need the estimate permission (budget); everything else needs leads. */
 export function actionNeedsContractPerm(loaded: LoadedPage, a: OfficeAction): boolean {
-  if (a.action === 'add_contract' || a.action === 'add_change_order') return true
+  if (a.action === 'add_contract' || a.action === 'add_change_order' || a.action === 'add_estimate') return true
   if ('item_id' in a) {
     const kind = loaded.items.find(i => i.id === a.item_id)?.kind
-    return kind === 'contract' || kind === 'change_order'
+    return kind === 'contract' || kind === 'change_order' || kind === 'estimate'
   }
   return false
 }
@@ -224,6 +250,7 @@ export function parseAction(body: any): OfficeAction | null {
   if (a === 'add_proposal') return typeof body.proposal_page_id === 'string' ? { action: a, proposal_page_id: body.proposal_page_id } : null
   if (a === 'add_contract') return typeof body.contract_id === 'string' ? { action: a, contract_id: body.contract_id } : null
   if (a === 'add_change_order') return typeof body.change_order_id === 'string' ? { action: a, change_order_id: body.change_order_id } : null
+  if (a === 'add_estimate') return typeof body.estimate_id === 'string' ? { action: a, estimate_id: body.estimate_id } : null
   if (a === 'choose') return { action: a, proposal_page_id: typeof body.proposal_page_id === 'string' ? body.proposal_page_id : null }
   if (a === 'add_update' || a === 'edit_update') {
     return {
@@ -301,6 +328,11 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
           }).eq('id', co.id).is('signed_at', null)
         }
       }
+      if (item!.kind === 'estimate') {
+        const e = loaded.estimates.find(x => x.id === item!.estimate_id)
+        if (!e) throw new ActionError('That estimate no longer exists.', 404)
+        if (e.status === 'voided') throw new ActionError('This estimate is voided, so it can’t be shown.')
+      }
       await admin.from('customer_page_items').update({ shown: true, updated_at: new Date().toISOString() }).eq('id', item!.id)
       return draft(itemEvent(loaded, item!))
     }
@@ -338,6 +370,13 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       if (!co) throw new ActionError('That change order is not on this job.', 404)
       if (loaded.items.some(i => i.change_order_id === co.id)) throw new ActionError('That change order is already on the page.', 409)
       await insertItem(admin, page.id, { kind: 'change_order', change_order_id: co.id, shown: false })
+      return null
+    }
+    case 'add_estimate': {
+      const e = loaded.estimates.find(x => x.id === a.estimate_id)
+      if (!e) throw new ActionError('That estimate is not on this lead or job.', 404)
+      if (loaded.items.some(i => i.estimate_id === e.id)) throw new ActionError('That estimate is already on the page.', 409)
+      await insertItem(admin, page.id, { kind: 'estimate', estimate_id: e.id, shown: false })
       return null
     }
     case 'choose': {
@@ -417,6 +456,7 @@ type DraftEvent =
   | { kind: 'proposal'; name: string }
   | { kind: 'contract' }
   | { kind: 'change_order'; name: string }
+  | { kind: 'estimate'; name: string }
   | { kind: 'update'; body: string }
   | { kind: 'chosen'; name: string }
   | { kind: 'changed' }
@@ -428,6 +468,10 @@ function itemEvent(loaded: LoadedPage, item: ItemRow): DraftEvent {
   if (item.kind === 'change_order') {
     const co = loaded.changeOrders.find(x => x.id === item.change_order_id)
     return { kind: 'change_order', name: co ? `${co.co_number}: ${co.title}` : 'a change order' }
+  }
+  if (item.kind === 'estimate') {
+    const e = loaded.estimates.find(x => x.id === item.estimate_id)
+    return { kind: 'estimate', name: e ? estimateLabel(e) : 'your estimate' }
   }
   const u = loaded.updates.find(x => x.id === item.update_id)
   return { kind: 'update', body: u?.body ?? '' }
@@ -462,6 +506,8 @@ export async function emailDraft(admin: Admin, page: CustomerPageRow, e: DraftEv
       'Your contract is ready. You can read it and sign with your finger on your phone, right on your project page:'],
     change_order: ['A change order to sign',
       `We’ve put change order ${'name' in e ? e.name : ''} on your project page. You can read it and sign with your finger on your phone:`],
+    estimate: ['Your estimate from JDC Remodeling',
+      `We’ve put ${'name' in e ? `the estimate for ${e.name}` : 'your estimate'} on your project page. You can see everything it includes here:`],
     update: ['An update on your project',
       'We posted an update on your project. You can see it, with any photos, on your project page:'],
     chosen: ['Thank you for choosing JDC Remodeling',
@@ -520,6 +566,17 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
         chosen: false, preview: null,
       }
     }
+    if (i.kind === 'estimate') {
+      const e = loaded.estimates.find(x => x.id === i.estimate_id)
+      return {
+        id: i.id, kind: i.kind, shown: i.shown, ref_id: i.estimate_id,
+        label: e ? `Estimate: ${estimateLabel(e)}` : 'Estimate',
+        detail: !e ? 'Missing'
+          : e.status === 'voided' ? 'This estimate is voided'
+          : 'The customer sees each line’s cost code, description, quantity and unit, and one total. Never line prices.',
+        chosen: false, preview: null,
+      }
+    }
     const u = loaded.updates.find(x => x.id === i.update_id)
     return {
       id: i.id, kind: i.kind, shown: i.shown, ref_id: i.update_id,
@@ -556,6 +613,9 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
       change_orders: loaded.changeOrders
         .filter(c => c.status !== 'voided' && c.status !== 'rejected' && !loaded.items.some(i => i.change_order_id === c.id))
         .map(c => ({ id: c.id, label: `${c.co_number}: ${c.title}`, status: c.status })),
+      estimates: loaded.estimates
+        .filter(e => e.status !== 'voided' && !loaded.items.some(i => i.estimate_id === e.id))
+        .map(e => ({ id: e.id, label: estimateLabel(e), status: e.status })),
     },
     has_job: Boolean(page.job_id),
     emails: emails ?? [],

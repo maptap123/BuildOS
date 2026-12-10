@@ -21,7 +21,7 @@ export async function POST(request: Request, { params }: Params) {
 
   const loaded = await loadCustomerPage(g.admin, page)
   if (actionNeedsContractPerm(loaded, action) && !g.access.can('budget', 'edit')) {
-    return NextResponse.json({ error: 'Only people who can edit estimates can change the contract.' }, { status: 403 })
+    return NextResponse.json({ error: 'Only people who can edit estimates can change the contract, change orders or estimates on the page.' }, { status: 403 })
   }
   try {
     const email = await applyAction(g.admin, loaded, g.user.id, action)

@@ -128,3 +128,57 @@ test('signed, office-approved and declined change orders stay visible but ask no
     assert.deepEqual(v.attention, [])
   }
 })
+
+// ─── Estimates on the page by themselves ───────────────────────────────────────
+
+function withEstimate(): CustomerPageData {
+  const p = page()
+  p.items.push({ id: 'i9', kind: 'estimate', shown: true, sort_order: 8, ref_id: 'e1' })
+  p.estimates = {
+    e1: {
+      id: 'e1',
+      title: 'Kitchen remodel',
+      // The Estimate's own display settings turn every price on; the Customer Page ignores them.
+      proposal_display: { mode: 'itemized', showUnitPrice: true, showLineTotal: true, showPhaseSubtotals: true },
+      lines: [
+        { description: 'Paint walls', notes: null, phase: '24 Painting', cost_code: '24.1000', uom: 'SF', quantity: 400, unit_cost: 1, markup_pct: 50, sort_order: 2, client_visible: true },
+        { description: 'Remove cabinets', notes: 'Upper and lower', phase: '02 Tear-Out and Demolition', cost_code: '02.2000', uom: 'EA', quantity: 1, unit_cost: 800, markup_pct: 50, sort_order: 1, client_visible: true },
+        { description: 'Haul-off', notes: null, phase: '02 Tear-Out and Demolition', cost_code: '02.9000', uom: 'LS', quantity: 1, unit_cost: 200, markup_pct: 50, sort_order: 0, client_visible: true },
+        { description: 'Internal contingency', notes: null, phase: '25 Clean-Up', cost_code: '25.0000', uom: 'LS', quantity: 1, unit_cost: 999, markup_pct: 0, sort_order: 3, client_visible: false },
+      ],
+    },
+  }
+  return p
+}
+
+test('a shown estimate lists its lines under their phases, in cost book order', () => {
+  const [e] = customerView(withEstimate()).estimates
+  assert.equal(e.title, 'Kitchen remodel')
+  assert.deepEqual(e.phases.map(ph => ph.name), ['02 Tear-Out and Demolition', '24 Painting'])
+  assert.deepEqual(e.phases[0].lines, [
+    { cost_code: '02.9000', description: 'Haul-off', notes: null, quantity: 1, unit: 'LS' },
+    { cost_code: '02.2000', description: 'Remove cabinets', notes: 'Upper and lower', quantity: 1, unit: 'EA' },
+  ])
+})
+
+test('an estimate shows one total and never a line or phase price, whatever its display settings', () => {
+  const [e] = customerView(withEstimate()).estimates
+  // (200 + 800 + 400) marked up 50%; the line the Client can't see is left out.
+  assert.equal(e.total, 2100)
+  assert.deepEqual(Object.keys(e).sort(), ['id', 'phases', 'title', 'total'])
+  assert.deepEqual(Object.keys(e.phases[0]).sort(), ['lines', 'name'])
+  for (const ph of e.phases) {
+    for (const line of ph.lines) assert.deepEqual(Object.keys(line).sort(), ['cost_code', 'description', 'notes', 'quantity', 'unit'])
+  }
+})
+
+test('a line the Client may not see is never listed', () => {
+  const [e] = customerView(withEstimate()).estimates
+  assert.ok(!e.phases.some(ph => ph.lines.some(l => l.description === 'Internal contingency')))
+})
+
+test('a hidden estimate does not appear', () => {
+  const p = withEstimate()
+  p.items[p.items.length - 1].shown = false
+  assert.deepEqual(customerView(p).estimates, [])
+})

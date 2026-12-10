@@ -36,6 +36,12 @@ function fakeDb(tables: Record<string, Row[]>) {
       eq: (col: string, v: unknown) => { filters.push(r => r[col] === v); return q },
       is: (col: string, v: unknown) => { filters.push(r => (r[col] ?? null) === v); return q },
       in: (col: string, vs: unknown[]) => { filters.push(r => vs.includes(r[col])); return q },
+      // PostgREST "a.eq.x,b.eq.y": any one of the eq conditions.
+      or: (expr: string) => {
+        const conds = expr.split(',').map(c => { const [col, , ...v] = c.split('.'); return [col, v.join('.')] as const })
+        filters.push(r => conds.some(([col, v]) => r[col] === v))
+        return q
+      },
       order: () => q,
       limit: (n: number) => { limit = n; return q },
       update: (patch: Row) => { op = { kind: 'update', patch }; return q },
@@ -88,7 +94,7 @@ test('a Job-only page holds the Job\'s Contracts and Change Orders, and nobody e
       { id: 'c-mine', job_id: 'job1', lead_id: null, estimate_id: 'e1', status: 'signed' },
       { id: 'c-other', job_id: 'job2', lead_id: null, estimate_id: 'e2', status: 'signed' },
     ],
-    estimates: [{ id: 'e1', status: 'sent' }, { id: 'e2', status: 'sent' }],
+    estimates: [{ id: 'e1', job_id: 'job1', status: 'sent' }, { id: 'e2', job_id: 'job2', status: 'sent' }],
     change_orders: [{ id: 'co1', job_id: 'job1', co_number: 'CO-1', title: 'Extra outlet', status: 'draft' }],
     customer_page_items: [],
     customer_page_updates: [],
@@ -99,6 +105,7 @@ test('a Job-only page holds the Job\'s Contracts and Change Orders, and nobody e
   assert.deepEqual(loaded.proposalPages, [])
   assert.deepEqual(loaded.contracts.map(c => c.id), ['c-mine'])
   assert.deepEqual(loaded.changeOrders.map(c => c.id), ['co1'])
+  assert.deepEqual(loaded.estimates.map(e => e.id), ['e1'])
 })
 
 test('a Job made from a Lead keeps the Lead\'s Customer Page and link', async () => {
