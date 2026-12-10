@@ -1,6 +1,7 @@
 'use client'
 
-import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, GripVertical, Link2, Link2Off, Loader2, Megaphone, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, GripVertical, LayoutList, Link2, Link2Off, Loader2, Megaphone, Pencil, RefreshCw, Trash2 } from 'lucide-react'
+import { ProposalEditor } from './ProposalEditor'
 import { builderRail, tabFor, type RailTab } from '@/lib/customerPages/builderRail'
 import type { Item, State } from '../types'
 import type { CustomerPageHandle } from '../useCustomerPage'
@@ -20,7 +21,7 @@ const pill = 'inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border bo
  * Contract or Change Order, showing is offering it for signing), mark chosen, edit an Update,
  * move up / down, take off the page.
  */
-export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSelect, onMove, onEditUpdate, onNewUpdate }: {
+export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSelect, onMove, onEditUpdate, onNewUpdate, onNewProposal }: {
   page: CustomerPageHandle
   state: State
   tab: RailTab<Item> | null
@@ -31,6 +32,7 @@ export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSe
   onMove: (id: string, toIndex: number) => void
   onEditUpdate: (item: Item) => void
   onNewUpdate: () => void
+  onNewProposal: (() => void) | null
 }) {
   return (
     <main className="px-8 py-6 flex flex-col gap-3.5 min-w-0" data-testid="builder-middle">
@@ -45,6 +47,11 @@ export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSe
             {canEdit && tab.key === 'updates' && (
               <button type="button" onClick={onNewUpdate} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#f2b900] text-[#091b37] text-sm font-bold">
                 <Megaphone size={14} /> Write an Update
+              </button>
+            )}
+            {tab.key === 'proposal' && onNewProposal && (
+              <button type="button" disabled={page.busy !== null} onClick={onNewProposal} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#f2b900] text-[#091b37] text-sm font-bold disabled:opacity-50">
+                <LayoutList size={14} /> Build a Proposal
               </button>
             )}
           </div>
@@ -90,6 +97,7 @@ function showHint(kind: Item['kind'], firstName: string) {
   if (kind === 'change_order') return `Showing a Change Order offers it to ${firstName} for signing. Hiding it takes it back.`
   if (kind === 'estimate') return `${firstName} sees each line’s cost code, description, quantity and unit under its Phase, and one total. Never line prices.`
   if (kind === 'update') return 'Posting an Update shows it. Hide it to take it down without deleting it.'
+  if (kind === 'proposal') return `Mark the one ${firstName} picks as Chosen: its Estimate is the one the Contract comes from.`
   return null
 }
 
@@ -166,6 +174,8 @@ function ItemPane({ page, state, item, firstName, canEdit, onMove, onEditUpdate 
         </div>
         {hint && <p className="text-xs text-[#465462]">{hint}</p>}
       </div>
+
+      {item.proposal && <ProposalEditor key={item.proposal.id} page={page} state={state} item={item} firstName={firstName} canEdit={canEdit} />}
 
       <div className={`${card} flex flex-col gap-2`}>
         <span className="text-xs text-[#465462]">{KIND_LABEL[item.kind]}</span>

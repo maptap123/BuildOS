@@ -4073,6 +4073,7 @@ export type Database = {
           lead_id: string
           name: string
           price_mode: string
+          pieces: Json | null
           price_note: string | null
           public_token: string
           sharepoint_drive_item_id: string | null
@@ -4095,6 +4096,7 @@ export type Database = {
           lead_id: string
           name: string
           price_mode?: string
+          pieces?: Json | null
           price_note?: string | null
           public_token?: string
           sharepoint_drive_item_id?: string | null
@@ -4116,6 +4118,7 @@ export type Database = {
           lead_id?: string
           name?: string
           price_mode?: string
+          pieces?: Json | null
           price_note?: string | null
           public_token?: string
           sharepoint_drive_item_id?: string | null

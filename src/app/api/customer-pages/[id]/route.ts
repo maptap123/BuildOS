@@ -16,8 +16,14 @@ export async function POST(request: Request, { params }: Params) {
   const page = await pageById(g.admin, id)
   if (!page) return NextResponse.json({ error: 'Customer Page not found' }, { status: 404 })
 
-  const action = parseAction(await request.json().catch(() => null))
-  if (!action) return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
+  let action: ReturnType<typeof parseAction>
+  try {
+    action = parseAction(await request.json().catch(() => null))
+  } catch (e) {
+    // e.g. a Proposal saved with two Estimates.
+    return NextResponse.json({ error: e instanceof Error ? e.message : 'Unknown action' }, { status: 400 })
+  }
+  if (!action)return NextResponse.json({ error: 'Unknown action' }, { status: 400 })
 
   const loaded = await loadCustomerPage(g.admin, page)
   if (actionNeedsContractPerm(loaded, action) && !g.access.can('budget', 'edit')) {

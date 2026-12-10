@@ -1,4 +1,6 @@
 import type { Addable } from '@/lib/customerPages/builderRail'
+import type { Piece } from '@/lib/customerPages/proposalPieces'
+import type { ProposalAssetRef } from '@/lib/customerPages/view'
 
 // What the office sees of a Customer Page (GET /api/{leads|jobs}/[id]/customer-page, officeState()).
 
@@ -13,6 +15,8 @@ export interface Item {
   chosen: boolean
   preview: string | null
   update?: { id: string; body: string; photos: UpdatePhoto[] } | null
+  /** A Proposal built from pieces (issue #19): what the builder edits. Null for old-style ones. */
+  proposal?: { id: string; name: string; pieces: Piece[]; files: ProposalAssetRef[] } | null
 }
 export interface State {
   id: string
@@ -27,6 +31,10 @@ export interface State {
   items: Item[]
   addable: Addable
   has_job: boolean
+  /** Proposals belong to a Lead: false on a Job made without one. */
+  can_build_proposals?: boolean
+  /** Every Estimate a Proposal can show. */
+  estimates?: { id: string; label: string; status: string }[]
   emails: { id: string; to_address: string; subject: string; status: string; error: string | null; sent_at: string }[]
 }
 export interface EmailDraft { to: string; subject: string; body: string }

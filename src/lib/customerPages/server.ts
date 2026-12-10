@@ -4,8 +4,9 @@ import { absoluteUrl } from '@/lib/appUrl'
 import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import { customerEmailEnabled } from '@/lib/email/customerMail'
 import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/changeOrders/server'
-import type { CustomerPageData, EstimateRef, ItemKind, PageItem } from './view'
+import type { CustomerPageData, EstimateRef, ItemKind, PageItem, ProposalAssetRef } from './view'
 import { sortOrderChanges } from './builderRail'
+import { cleanPieces, estimateOfPieces, newPiece, piecesProblem, type Piece } from './proposalPieces'
 
 // The Customer Page: one private link per Lead and the Job it becomes (GLOSSARY.md).
 // Office actions here are the only thing that changes what the Homeowner sees.
@@ -86,6 +87,8 @@ export interface LoadedPage {
   data: CustomerPageData
   items: ItemRow[]
   proposalPages: any[]
+  /** The files of piece-built Proposals (public proposal-assets bucket only). */
+  proposalAssets: ProposalAssetRef[]
   contracts: (ContractRow & { estimate: any; problem: string | null })[]
   updates: any[]
   photos: UpdatePhotoRow[]
@@ -114,6 +117,20 @@ function estimatesFor(admin: Admin, page: CustomerPageRow) {
   return admin.from('estimates').select(ESTIMATE_ITEM_SELECT).or(owners.join(',')).order('created_at')
 }
 
+const PROPOSAL_MEDIA_BUCKET = 'proposal-assets'
+
+/** The photos, renders, videos and plans uploaded to piece-built Proposals. Private-bucket files never count. */
+async function loadProposalAssets(admin: Admin, pageIds: string[]): Promise<ProposalAssetRef[]> {
+  if (!pageIds.length) return []
+  const { data } = await admin.from('proposal_page_assets')
+    .select('id, page_id, bucket, storage_path, file_name, mime_type, caption, sort_order')
+    .in('page_id', pageIds).order('sort_order').order('created_at')
+  return (data ?? []).filter(a => (a.bucket ?? PROPOSAL_MEDIA_BUCKET) === PROPOSAL_MEDIA_BUCKET).map(a => ({
+    id: a.id, page_id: a.page_id, file_name: a.file_name, mime_type: a.mime_type, caption: a.caption,
+    url: admin.storage.from(PROPOSAL_MEDIA_BUCKET).getPublicUrl(a.storage_path).data.publicUrl,
+  }))
+}
+
 /** Everything on the page and behind it: what the customer view and the office panel both need. */
 export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Promise<LoadedPage> {
   const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }, { data: estimateRows }] = await Promise.all([
@@ -121,7 +138,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
       .eq('customer_page_id', page.id).order('sort_order'),
     // Proposal pages belong to a Lead, so a Job-only page (no Lead) has none.
     page.lead_id
-      ? admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, view_count, last_viewed_at')
+      ? admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, pieces, view_count, last_viewed_at')
         .eq('lead_id', page.lead_id).order('sort_order').order('created_at')
       : Promise.resolve({ data: [] as any[] }),
     // A Lead's Contracts follow the Lead; a Job-only page has the Job's.
@@ -153,10 +170,17 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     return { ...c, estimate, problem }
   }))
 
-  const pages = (proposalPages ?? []).map(({ html, ...p }) => ({ ...p, has_html: Boolean(html) }))
+  const pages = (proposalPages ?? []).map(({ html, pieces, ...p }) => {
+    // Pieces as saved; anything malformed (or a second Estimate) shows nothing rather than failing the page.
+    let clean: Piece[] | null = null
+    try { clean = pieces == null ? null : cleanPieces(pieces) ?? [] } catch { clean = [] }
+    return { ...p, has_html: Boolean(html), pieces: clean, built: Boolean(html) || clean !== null }
+  })
+  const proposalAssets = await loadProposalAssets(admin, pages.filter(p => p.pieces).map(p => p.id))
   const data: CustomerPageData = {
     items: (items ?? []).map(i => ({ id: i.id, kind: i.kind, shown: i.shown, sort_order: i.sort_order, ref_id: refOf(i as ItemRow) }) as PageItem),
-    proposals: Object.fromEntries(pages.filter(p => p.has_html).map(p => [p.id, { id: p.id, name: p.name, public_token: p.public_token }])),
+    proposals: Object.fromEntries(pages.filter(p => p.built).map(p => [p.id, { id: p.id, name: p.name, public_token: p.public_token, pieces: p.pieces }])),
+    proposal_assets: Object.fromEntries(proposalAssets.map(a => [a.id, a])),
     contracts: Object.fromEntries(contracts.map(c => [c.id, {
       id: c.id,
       status: c.status,
@@ -173,7 +197,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     chosen_proposal_page_id: page.chosen_proposal_page_id,
   }
   return {
-    page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, contracts,
+    page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, proposalAssets, contracts,
     updates: updates ?? [], photos: (photos ?? []) as UpdatePhotoRow[], changeOrders: cos, estimates,
   }
 }
@@ -213,6 +237,10 @@ export type OfficeAction =
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
   /** Drag to reorder: every item on the page, in its new order (issue #16). */
   | { action: 'reorder'; item_ids: string[] }
+  /** A new Proposal built from pieces (issue #19), added to the page hidden. */
+  | { action: 'new_proposal'; name: string; pieces?: Piece[] }
+  /** Saves a piece-built Proposal's name and pieces (add, edit, reorder, remove pieces). */
+  | { action: 'save_proposal'; proposal_page_id: string; name?: string; pieces: Piece[] }
 
 export type PhotoInput = { source: 'upload'; storage_path: string } | { source: 'log_photo'; log_photo_id: string }
 
@@ -225,6 +253,12 @@ export class ActionError extends Error {
 /** Contract, Change Order and Estimate items need the estimate permission (budget); everything else needs leads. */
 export function actionNeedsContractPerm(loaded: LoadedPage, a: OfficeAction): boolean {
   if (a.action === 'add_contract' || a.action === 'add_change_order' || a.action === 'add_estimate') return true
+  // Putting an Estimate in a Proposal (or changing which) is putting an Estimate on the page.
+  if (a.action === 'new_proposal' || a.action === 'save_proposal') {
+    const was = a.action === 'save_proposal' ? loaded.proposalPages.find(p => p.id === a.proposal_page_id)?.estimate_id ?? null : null
+    const now = estimateOfPieces(a.pieces ?? [])
+    return now !== null && now !== was
+  }
   if ('item_id' in a) {
     const kind = loaded.items.find(i => i.id === a.item_id)?.kind
     return kind === 'contract' || kind === 'change_order' || kind === 'estimate'
@@ -264,6 +298,18 @@ export function parseAction(body: any): OfficeAction | null {
     }
   }
   if (a === 'link_disable' || a === 'link_enable' || a === 'link_replace') return { action: a }
+  if (a === 'new_proposal' || a === 'save_proposal') {
+    let pieces: Piece[] | null = null
+    if (body.pieces !== undefined) {
+      try { pieces = cleanPieces(body.pieces) } catch (e) {
+        throw new ActionError(e instanceof Error ? e.message : 'Those pieces can’t be saved.')
+      }
+    }
+    const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : ''
+    if (a === 'new_proposal') return { action: a, name, ...(pieces ? { pieces } : {}) }
+    if (typeof body.proposal_page_id !== 'string' || !pieces) return null
+    return { action: a, proposal_page_id: body.proposal_page_id, pieces, ...(name ? { name } : {}) }
+  }
   if (a === 'reorder') {
     return Array.isArray(body.item_ids) && body.item_ids.every((x: unknown) => typeof x === 'string')
       ? { action: a, item_ids: body.item_ids }
@@ -310,7 +356,7 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
     case 'show': {
       if (item!.kind === 'proposal') {
         const pp = loaded.proposalPages.find(p => p.id === item!.proposal_page_id)
-        if (!pp?.has_html) throw new ActionError('This proposal page hasn’t been built yet.')
+        if (!pp?.built) throw new ActionError('This proposal page hasn’t been built yet.')
         if (pp.status !== 'published') await admin.from('proposal_pages').update({ status: 'published' }).eq('id', pp.id)
       }
       if (item!.kind === 'contract') {
@@ -429,6 +475,44 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
         if (error) throw new ActionError(error.message, 500)
       }
       // A new order is not worth an email.
+      return null
+    }
+    case 'new_proposal': {
+      // Proposals belong to a Lead (proposal_pages.lead_id), so a Job made without one has none.
+      if (!page.lead_id) throw new ActionError('Proposals belong to a Lead, and this Job was made without one.')
+      const pieces = a.pieces ?? [newPiece('intro'), newPiece('estimate')]
+      const problem = piecesProblem(pieces, { assetIds: [], estimateIds: loaded.estimates.map(e => e.id) })
+      if (problem) throw new ActionError(problem)
+      const name = a.name || `Option ${loaded.proposalPages.length + 1}`
+      const { data: pp, error } = await admin.from('proposal_pages').insert({
+        lead_id: page.lead_id, name, pieces, status: 'built', estimate_id: estimateOfPieces(pieces),
+        sort_order: loaded.proposalPages.length, created_by: userId,
+      }).select('id').single()
+      if (error) throw new ActionError(error.message, 500)
+      // Added hidden, like everything else: the office shows it when it's ready.
+      await insertItem(admin, page.id, { kind: 'proposal', proposal_page_id: pp.id, shown: false })
+      return null
+    }
+    case 'save_proposal': {
+      const pp = loaded.proposalPages.find(p => p.id === a.proposal_page_id)
+      if (!pp) throw new ActionError('That Proposal is not on this Lead.', 404)
+      if (pp.has_html) throw new ActionError('This Proposal was written as its own page and can’t be edited in pieces.')
+      const { data: files } = await admin.from('proposal_page_assets').select('id, bucket').eq('page_id', pp.id)
+      const problem = piecesProblem(a.pieces, {
+        assetIds: (files ?? []).filter(f => (f.bucket ?? PROPOSAL_MEDIA_BUCKET) === PROPOSAL_MEDIA_BUCKET).map(f => f.id),
+        estimateIds: loaded.estimates.map(e => e.id),
+      })
+      if (problem) throw new ActionError(problem)
+      const { error } = await admin.from('proposal_pages').update({
+        pieces: a.pieces,
+        // The Estimate piece is the one the Contract comes from when this Proposal is chosen.
+        estimate_id: estimateOfPieces(a.pieces),
+        ...(a.name ? { name: a.name } : {}),
+        ...(pp.status === 'brief' ? { status: 'built' } : {}),
+        updated_at: new Date().toISOString(),
+      }).eq('id', pp.id)
+      if (error) throw new ActionError(error.message, 500)
+      // Edits are saved as the office types: not worth an email each time.
       return null
     }
     case 'link_disable':
@@ -555,9 +639,18 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
       return {
         id: i.id, kind: i.kind, shown: i.shown, ref_id: i.proposal_page_id,
         label: p?.name ?? 'Proposal',
-        detail: p?.has_html ? (p.estimate_id ? null : 'Not tied to an estimate yet') : 'Not built yet',
+        detail: p?.built
+          ? (p.estimate_id ? null : 'No Estimate in it yet, so choosing it can’t decide the Contract')
+          : 'Not built yet',
         chosen: page.chosen_proposal_page_id === i.proposal_page_id,
-        preview: p ? `/p/${p.public_token}` : null,
+        // Old-style Proposals open as their own page; piece-built ones are edited right here.
+        preview: p?.has_html ? `/p/${p.public_token}` : null,
+        proposal: p?.pieces ? {
+          id: p.id,
+          name: p.name,
+          pieces: p.pieces as Piece[],
+          files: loaded.proposalAssets.filter(f => f.page_id === p.id),
+        } : null,
       }
     }
     if (i.kind === 'contract') {
@@ -627,7 +720,7 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
     items,
     addable: {
       proposals: loaded.proposalPages.filter(p => !loaded.items.some(i => i.proposal_page_id === p.id))
-        .map(p => ({ id: p.id, name: p.name, ready: p.has_html })),
+        .map(p => ({ id: p.id, name: p.name, ready: p.built })),
       contracts: loaded.contracts.filter(c => !loaded.items.some(i => i.contract_id === c.id))
         .map(c => ({ id: c.id, label: c.estimate ? estimateTitle(c.estimate) : 'Contract', status: c.status })),
       change_orders: loaded.changeOrders
@@ -638,6 +731,10 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
         .map(e => ({ id: e.id, label: estimateLabel(e), status: e.status })),
     },
     has_job: Boolean(page.job_id),
+    /** Proposals belong to a Lead: a Job made without one can't have them. */
+    can_build_proposals: Boolean(page.lead_id),
+    /** Every Estimate a Proposal can show (on the Lead or its Job, not voided). */
+    estimates: loaded.estimates.filter(e => e.status !== 'voided').map(e => ({ id: e.id, label: estimateLabel(e), status: e.status })),
     emails: emails ?? [],
   }
 }

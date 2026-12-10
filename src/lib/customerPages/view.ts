@@ -4,6 +4,7 @@
 
 import { priceEstimate } from '@/lib/estimates/totals'
 import { comparePhases } from '@/lib/estimates/divisions'
+import type { Piece } from './proposalPieces'
 
 export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate'
 
@@ -16,7 +17,24 @@ export interface PageItem {
   ref_id: string
 }
 
-export interface ProposalRef { id: string; name: string; public_token: string }
+/**
+ * A Proposal. `pieces` is set when it was built from pieces in the builder (issue #19); without
+ * it, it is an old-style Proposal written as its own page (/p/<token>) and shown as that page.
+ */
+export interface ProposalRef { id: string; name: string; public_token: string; pieces?: Piece[] | null }
+/** A file of a Proposal (photo, render, video, floor plan) in the public proposal-assets bucket. */
+export interface ProposalAssetRef { id: string; page_id: string; url: string | null; mime_type: string | null; caption: string | null; file_name: string }
+
+/** A piece as the Client sees it: files resolved to links, the Estimate in the Client layout. */
+export type PieceView =
+  | { type: 'intro'; title: string; text: string }
+  | { type: 'gallery'; title: string; photos: { url: string; caption: string | null }[] }
+  | { type: 'video'; title: string; url: string; caption: string | null }
+  | { type: 'floor_plans'; title: string; files: { url: string; caption: string | null; name: string; image: boolean }[] }
+  | { type: 'estimate'; estimate: EstimateView }
+  | { type: 'included'; included: string[]; not_included: string[] }
+  | { type: 'notes'; title: string; text: string }
+export type ProposalView = Omit<ProposalRef, 'pieces'> & { chosen: boolean; pieces: PieceView[] | null }
 export interface ContractRef {
   id: string
   status: 'draft' | 'signed'
@@ -79,6 +97,8 @@ export interface CustomerPageData {
   updates: Record<string, UpdateRef>
   change_orders: Record<string, ChangeOrderRef>
   estimates?: Record<string, EstimateRef>
+  /** The files of the Lead's Proposals, by id. */
+  proposal_assets?: Record<string, ProposalAssetRef>
   chosen_proposal_page_id: string | null
 }
 
@@ -86,13 +106,13 @@ export interface AttentionItem { kind: 'sign_contract' | 'sign_change_order'; te
 
 export interface CustomerView {
   attention: AttentionItem[]
-  proposals: (ProposalRef & { chosen: boolean })[]
+  proposals: ProposalView[]
   contract: ContractRef | null
   updates: UpdateRef[]
   changeOrders: ChangeOrderRef[]
   estimates: EstimateView[]
   /** The Proposal tab, in the office's order (drag to reorder): Proposals and Estimates together. */
-  proposalTab: ({ kind: 'proposal'; proposal: ProposalRef & { chosen: boolean } } | { kind: 'estimate'; estimate: EstimateView })[]
+  proposalTab: ({ kind: 'proposal'; proposal: ProposalView } | { kind: 'estimate'; estimate: EstimateView })[]
   /** The Documents tab, in the office's order: the Contract and Change Orders together. */
   documents: ({ kind: 'contract'; contract: ContractRef } | { kind: 'change_order'; changeOrder: ChangeOrderRef })[]
   allowsPhoto: (photoId: string) => boolean
@@ -103,7 +123,10 @@ export function customerView(data: CustomerPageData): CustomerView {
 
   const proposals = shown
     .filter(i => i.kind === 'proposal' && data.proposals[i.ref_id])
-    .map(i => ({ ...data.proposals[i.ref_id], chosen: i.ref_id === data.chosen_proposal_page_id }))
+    .map((i): ProposalView => {
+      const { pieces, ...p } = data.proposals[i.ref_id]
+      return { ...p, chosen: i.ref_id === data.chosen_proposal_page_id, pieces: pieces ? piecesView(pieces, p.id, data) : null }
+    })
 
   // A draft that isn't ready yet stays off the page even when shown: never a half-made Contract.
   const contract = shown
@@ -148,6 +171,48 @@ export function customerView(data: CustomerPageData): CustomerView {
   const photos = new Set(updates.flatMap(u => u.photo_ids))
   return { attention, proposals, contract, updates, changeOrders, estimates, proposalTab, documents, allowsPhoto: id => photos.has(id) }
 }
+
+/**
+ * A piece-built Proposal as the Client sees it. Files must be this Proposal's own; the Estimate
+ * must be one on this Lead or Job and always shows the Client way. Empty pieces are left out.
+ */
+function piecesView(pieces: Piece[], proposalId: string, data: CustomerPageData): PieceView[] {
+  const file = (id: string) => {
+    const a = data.proposal_assets?.[id]
+    return a && a.page_id === proposalId && a.url ? { ...a, url: a.url } : null
+  }
+  const files = (ids: string[]) => ids.flatMap(id => { const f = file(id); return f ? [f] : [] })
+  return pieces.flatMap((p): PieceView[] => {
+    switch (p.type) {
+      case 'intro':
+      case 'notes':
+        // Notes need words; an intro can be a title by itself.
+        return p.text.trim() || (p.type === 'intro' && p.title.trim()) ? [{ type: p.type, title: p.title.trim(), text: p.text.trim() }] : []
+      case 'gallery': {
+        const photos = files(p.asset_ids).filter(f => isImage(f.mime_type, f.file_name)).map(f => ({ url: f.url, caption: f.caption }))
+        return photos.length ? [{ type: 'gallery', title: p.title.trim(), photos }] : []
+      }
+      case 'video': {
+        const f = p.asset_id ? file(p.asset_id) : null
+        return f ? [{ type: 'video', title: p.title.trim(), url: f.url, caption: f.caption }] : []
+      }
+      case 'floor_plans': {
+        const fs = files(p.asset_ids).map(f => ({ url: f.url, caption: f.caption, name: f.file_name, image: isImage(f.mime_type, f.file_name) }))
+        return fs.length ? [{ type: 'floor_plans', title: p.title.trim(), files: fs }] : []
+      }
+      case 'estimate': {
+        const e = p.estimate_id ? data.estimates?.[p.estimate_id] : undefined
+        return e ? [{ type: 'estimate', estimate: estimateView(e) }] : []
+      }
+      case 'included':
+        return p.included.length || p.not_included.length ? [{ type: 'included', included: p.included, not_included: p.not_included }] : []
+    }
+  })
+}
+
+/** A photo or render, by its type or else its name. */
+export const isImage = (mime: string | null, name: string) =>
+  mime ? mime.startsWith('image/') : /\.(jpe?g|png|gif|webp|avif|heic)$/i.test(name)
 
 /** The Customer Page's one way to show an Estimate. Builds the output field by field so no price can leak through. */
 export function estimateView(e: EstimateRef): EstimateView {

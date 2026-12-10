@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Eye, FileText, FolderOpen, Link2, Loader2, MessageSquare, Pencil, Plus, Presentation, Trash2, Upload, X } from 'lucide-react'
+import { ExternalLink, Eye, FileText, FolderOpen, Link2, Loader2, MessageSquare, Pencil, Presentation, Trash2, Upload, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { SharePointFolderSetup } from '@/components/jobs/SharePointFolderSetup'
 
@@ -93,29 +93,25 @@ export function ProposalPagesCard({ leadId, canEdit }: { leadId: string; canEdit
     await load()
   }
 
+  // New Proposals are built from pieces on the Customer Page tab (issue #19, docs/adr/0003). This
+  // card only keeps the old-style pages already written (Rosie's) working, so with none it's gone.
+  if (pages !== null && pages.length === 0 && !error) return null
+
   return (
     <div className="bg-white border border-border rounded-xl p-4 md:p-5">
       <div className="flex items-center justify-between gap-2 mb-3">
         <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-wide flex items-center gap-1.5">
           <Presentation size={13} />
-          Proposal pages{pages?.length ? ` (${pages.length})` : ''}
+          Older proposal pages{pages?.length ? ` (${pages.length})` : ''}
         </h2>
-        {canEdit && (
-          <button onClick={() => setEditing('new')} className="flex items-center gap-1 text-xs font-medium text-gold-700 hover:underline">
-            <Plus size={13} /> New page
-          </button>
-        )}
       </div>
+      <p className="text-xs text-gray-500 mb-3">New Proposals are built on the Customer Page tab.</p>
 
       {error && <p className="text-sm text-red-600 mb-2">{error}</p>}
 
       {pages === null ? (
         <p className="text-sm text-gray-400">Loading…</p>
-      ) : pages.length === 0 ? (
-        <p className="text-sm text-gray-400 italic">
-          No proposal pages yet. Add your photos, videos and notes, then ask Claude to build the page.
-        </p>
-      ) : (
+      ) : pages.length === 0 ? null : (
         <div className="space-y-3">
           {pages.map(p => {
             const s = STATUS_LABEL[p.status]

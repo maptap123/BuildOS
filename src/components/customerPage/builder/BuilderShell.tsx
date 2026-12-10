@@ -35,6 +35,14 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
     const refId = Object.entries(row.add).find(([k]) => k !== 'action')?.[1]
     if (await page.act(`add-${row.key}`, row.add) && refId) setSelection({ refId })
   }
+  // A new Proposal built from pieces (issue #19): made hidden, then opened to fill in.
+  const newProposal = async () => {
+    const before = new Set(state.items.map(i => i.id))
+    const next = await page.act('new-proposal', { action: 'new_proposal' })
+    const made = next ? next.items.find(i => i.kind === 'proposal' && !before.has(i.id)) : null
+    if (made) setSelection({ itemId: made.id })
+  }
+  const canBuildProposals = canEdit && state.can_build_proposals !== false
 
   return (
     <div
@@ -49,6 +57,7 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
         onMove={move}
         onAdd={add}
         onNewUpdate={() => setEditing('new')}
+        onNewProposal={canBuildProposals ? newProposal : null}
         canEdit={canEdit}
         busy={page.busy}
         clientName={state.customer.name}
@@ -68,6 +77,7 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
         onMove={move}
         onEditUpdate={setEditing}
         onNewUpdate={() => setEditing('new')}
+        onNewProposal={canBuildProposals ? newProposal : null}
       />
       <div className="col-span-2 lg:col-span-1 bg-white border-t lg:border-t-0 lg:border-l border-[#dde2ea] flex flex-col">
         <BuilderPreview path={state.path} version={page.version} firstName={firstName} linkEnabled={state.link_enabled} />
@@ -81,9 +91,9 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
           item={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSave={async (body, photos) => {
-            const ok = await page.act('update', editing === 'new'
+            const ok = Boolean(await page.act('update', editing === 'new'
               ? { action: 'add_update', body, photos }
-              : { action: 'edit_update', update_id: editing.update!.id, body, photos })
+              : { action: 'edit_update', update_id: editing.update!.id, body, photos }))
             if (ok) {
               if (editing === 'new') setSelection({ tab: 'updates' })
               setEditing(null)

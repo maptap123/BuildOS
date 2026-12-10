@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: Params) {
 
   const { data: pages, error } = await admin
     .from('proposal_pages')
-    .select('id, name, brief, price_mode, price_note, estimate_id, status, public_token, view_count, last_viewed_at, created_at, updated_at, html, sharepoint_folder_url, sharepoint_folder_path')
+    .select('id, name, brief, price_mode, price_note, estimate_id, status, public_token, view_count, last_viewed_at, created_at, updated_at, html, sharepoint_folder_url, sharepoint_folder_path, pieces')
     .eq('lead_id', id)
     .order('sort_order')
     .order('created_at')
@@ -36,7 +36,9 @@ export async function GET(_req: Request, { params }: Params) {
 
   return NextResponse.json({
     estimates: estimates ?? [],
-    pages: (pages ?? []).map(({ html, ...p }) => {
+    // Piece-built Proposals (issue #19) are edited in the Customer Page builder, not here.
+    pages: (pages ?? []).filter(p => p.pieces == null).map(({ html, pieces, ...p }) => {
+      void pieces
       const mine = (comments ?? []).filter(c => c.page_id === p.id && !c.parent_id)
       return {
         ...p,

@@ -207,3 +207,59 @@ test('nothing hidden or not offered is in a tab', () => {
   assert.deepEqual(v.documents, [])
   assert.deepEqual(v.proposalTab.map(x => x.kind), ['proposal'])
 })
+
+// ─── Proposals built from pieces (issue #19) ───────────────────────────────────
+
+function withPieces(): CustomerPageData {
+  const p = withEstimate()
+  p.items = p.items.filter(i => i.id !== 'i9')
+  p.proposals.opt1.pieces = [
+    { id: 'a', type: 'intro', title: 'A curbless shower', text: 'The tub comes out.' },
+    { id: 'b', type: 'gallery', title: 'Renders', asset_ids: ['r1', 'other-proposals-photo', 'missing', 'r2'] },
+    { id: 'c', type: 'video', title: 'Walkthrough', asset_id: null },
+    { id: 'd', type: 'floor_plans', title: '', asset_ids: ['f1'] },
+    { id: 'e', type: 'estimate', estimate_id: 'e1' },
+    { id: 'f', type: 'included', included: ['Tile'], not_included: [] },
+    { id: 'g', type: 'notes', title: 'Notes', text: '   ' },
+  ]
+  p.proposal_assets = {
+    r1: { id: 'r1', page_id: 'opt1', url: 'https://x/r1.jpg', mime_type: 'image/jpeg', caption: 'Shower', file_name: 'r1.jpg' },
+    r2: { id: 'r2', page_id: 'opt1', url: 'https://x/r2.jpg', mime_type: 'image/jpeg', caption: null, file_name: 'r2.jpg' },
+    f1: { id: 'f1', page_id: 'opt1', url: 'https://x/plan.pdf', mime_type: 'application/pdf', caption: null, file_name: 'Plan.pdf' },
+    'other-proposals-photo': { id: 'other-proposals-photo', page_id: 'opt2', url: 'https://x/o.jpg', mime_type: 'image/jpeg', caption: null, file_name: 'o.jpg' },
+  }
+  return p
+}
+
+test('a Proposal built from pieces shows its pieces in order, leaving out empty ones', () => {
+  const [prop] = customerView(withPieces()).proposals
+  assert.deepEqual(prop.pieces?.map(x => x.type), ['intro', 'gallery', 'floor_plans', 'estimate', 'included'])
+})
+
+test('a piece shows only this Proposal’s own files', () => {
+  const [prop] = customerView(withPieces()).proposals
+  const gallery = prop.pieces!.find(x => x.type === 'gallery')
+  assert.deepEqual(gallery, { type: 'gallery', title: 'Renders', photos: [{ url: 'https://x/r1.jpg', caption: 'Shower' }, { url: 'https://x/r2.jpg', caption: null }] })
+  const plans = prop.pieces!.find(x => x.type === 'floor_plans')
+  assert.deepEqual(plans, { type: 'floor_plans', title: '', files: [{ url: 'https://x/plan.pdf', caption: null, name: 'Plan.pdf', image: false }] })
+})
+
+test('the Estimate inside a Proposal is the Client layout: one total, no line prices', () => {
+  const [prop] = customerView(withPieces()).proposals
+  const piece = prop.pieces!.find(x => x.type === 'estimate')
+  assert.ok(piece && piece.type === 'estimate')
+  assert.equal(piece.estimate.total, 2100)
+  assert.deepEqual(Object.keys(piece.estimate).sort(), ['id', 'phases', 'title', 'total'])
+})
+
+test('an Estimate piece pointing at an Estimate not on this Lead or Job shows nothing', () => {
+  const p = withPieces()
+  p.proposals.opt1.pieces = [{ id: 'e', type: 'estimate', estimate_id: 'someone-elses' }]
+  assert.deepEqual(customerView(p).proposals[0].pieces, [])
+})
+
+test('an old-style Proposal has no pieces and still shows', () => {
+  const v = customerView(page())
+  assert.equal(v.proposals[0].pieces, null)
+  assert.equal(v.proposals[0].public_token, 'tok1')
+})

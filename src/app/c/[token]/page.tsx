@@ -1,8 +1,9 @@
 import type { Metadata } from 'next'
-import { Fragment, type CSSProperties, type ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import { ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, XCircle } from 'lucide-react'
-import type { CustomerView, EstimateView } from '@/lib/customerPages/view'
+import type { CustomerView } from '@/lib/customerPages/view'
+import { EstimateCard, heroFromPieces, piecesSummary, ProposalPieces } from '@/components/customerPage/ProposalPieces'
 import { attentionHref, heroImageFrom, homeTiles, pickTab, tabHref, tabsFor, type CustomerTab } from '@/lib/customerPages/layout'
 import { publicCustomerPage } from '@/lib/customerPages/public'
 import { recordView } from '@/lib/customerPages/server'
@@ -31,7 +32,6 @@ const PHONE_HREF = 'tel:+18126372684'
 
 const money = (n: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(n)
-const qty = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(n)
 const longDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/New_York' })
 
@@ -46,43 +46,6 @@ function ChosenBadge() {
     <span className="inline-flex items-center gap-1 rounded-full bg-[#fff4cc] px-2.5 py-0.5 text-xs font-bold text-[#5c4600]">
       <CheckCircle2 size={12} /> Your choice
     </span>
-  )
-}
-
-/**
- * An Estimate in the Client layout: cost code, description, quantity and unit under each Phase,
- * then one total. The view (customerView) has already taken every line and Phase price out.
- */
-function EstimateCard({ estimate }: { estimate: EstimateView }) {
-  // A running number across the whole Estimate, not restarted per Phase.
-  const starts = estimate.phases.map((_, pi) => estimate.phases.slice(0, pi).reduce((sum, ph) => sum + ph.lines.length, 0))
-  return (
-    <div className="space-y-3">
-      <div className="overflow-hidden rounded-xl border border-[#e3e6eb]">
-        {estimate.phases.map((phase, pi) => (
-          <Fragment key={phase.name}>
-            <div className={`bg-[#f6f7f9] px-3.5 py-2.5 text-[13px] font-bold ${pi ? 'border-t border-[#e3e6eb]' : ''}`}>{phase.name}</div>
-            {phase.lines.map((line, i) => {
-              const meta = [line.cost_code, `${qty(line.quantity)} ${line.unit}`.trim()].filter(Boolean).join(' · ')
-              return (
-                <div key={`${phase.name}-${i}`} className="flex gap-2 border-t border-[#eef0f3] px-3.5 py-2.5 text-[13px]">
-                  <span className="w-6 shrink-0 tabular-nums text-[#465462]">{starts[pi] + i + 1}.</span>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p>{line.description}</p>
-                    {line.notes && <p className="whitespace-pre-wrap text-xs text-[#465462]">{line.notes}</p>}
-                    {meta && <p className="text-[#465462]">{meta}</p>}
-                  </div>
-                </div>
-              )
-            })}
-          </Fragment>
-        ))}
-      </div>
-      <div className="flex items-baseline justify-between px-0.5">
-        <span className="text-sm">Total</span>
-        <span className="text-2xl font-bold tabular-nums">{money(estimate.total)}</span>
-      </div>
-    </div>
   )
 }
 
@@ -183,7 +146,7 @@ function ProposalTab({ view, item }: { view: CustomerView; item: string | null }
                 <span className="text-[17px] font-bold">{t.name}</span>
                 {t.chosen && <ChosenBadge />}
               </span>
-              <span className="text-[13px] text-[#465462]">{t.kind === 'estimate' ? money(t.estimate.total) : 'Proposal'}</span>
+              <span className="text-[13px] text-[#465462]">{t.kind === 'estimate' ? money(t.estimate.total) : piecesSummary(t.proposal.pieces)}</span>
             </span>
             <ChevronRight size={20} className="shrink-0 text-[#465462]" />
           </a>
@@ -205,6 +168,9 @@ function ProposalTab({ view, item }: { view: CustomerView; item: string | null }
       </div>
       {open.kind === 'estimate' ? (
         <EstimateCard estimate={open.estimate} />
+      ) : open.proposal.pieces ? (
+        // Built from pieces in the builder (issue #19): drawn here, in the page's own look.
+        <ProposalPieces pieces={open.proposal.pieces} headingFont={headingFont} />
       ) : (
         <>
           {/* Old-style Proposals (written as their own page) keep their own look and comment layer. */}
@@ -250,8 +216,12 @@ export default async function CustomerPage({ params, searchParams }: {
   // Home's photo: the first shown Proposal's first image, else plain navy.
   let hero: string | null = null
   if (tab === 'home' && view.proposals.length) {
-    const { data } = await admin.from('proposal_pages').select('html').eq('id', view.proposals[0].id).maybeSingle()
-    hero = heroImageFrom(data?.html)
+    const first = view.proposals[0]
+    if (first.pieces) hero = heroFromPieces(first.pieces)
+    else {
+      const { data } = await admin.from('proposal_pages').select('html').eq('id', first.id).maybeSingle()
+      hero = heroImageFrom(data?.html)
+    }
   }
 
   const contractRow = view.contract ? loaded.contracts.find(c => c.id === view.contract!.id) ?? null : null

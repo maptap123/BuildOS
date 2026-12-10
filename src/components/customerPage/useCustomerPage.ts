@@ -27,7 +27,8 @@ export function useCustomerPage(owner: CustomerPageOwner) {
   }, [source])
   useEffect(() => { void load() }, [load])
 
-  async function act(key: string, body: Record<string, unknown>, confirmText?: string) {
+  /** Makes one change; the page's new state when it worked, else false. */
+  async function act(key: string, body: Record<string, unknown>, confirmText?: string): Promise<State | false> {
     if (!state) return false
     if (confirmText && !window.confirm(confirmText)) return false
     setBusy(key)
@@ -43,7 +44,7 @@ export function useCustomerPage(owner: CustomerPageOwner) {
       setState(j.state)
       setVersion(v => v + 1)
       if (j.email) setEmail(j.email)
-      return true
+      return j.state as State
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That change could not be made')
       return false

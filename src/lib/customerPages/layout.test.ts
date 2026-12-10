@@ -36,8 +36,8 @@ test('the photo hero is the Proposal’s first web image; inline images and none
 function view(over: Partial<CustomerView> = {}): CustomerView {
   return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], proposalTab: [], documents: [], allowsPhoto: () => false, ...over }
 }
-const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true }
-const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false }
+const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true, pieces: null }
+const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false, pieces: null }
 const estimate = { id: 'e1', title: 'Kitchen estimate', phases: [], total: 48871.77 }
 
 test('the tab bar says Proposal for one thing to read and Proposals for several', () => {

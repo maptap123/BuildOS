@@ -101,7 +101,7 @@ export const LEAD_TOOLS: FixerTool[] = [
   },
   {
     name: 'list_proposals',
-    description: 'The Proposals (Client packages: renders, photos, the Estimate) for a Lead, each with its name, status, the Estimate it shows and how often the Client viewed it. Office team only.',
+    description: 'The Proposals (Client packages: renders, photos, the Estimate) for a Lead, each with its name, status, the Estimate it shows and how often the Client viewed it. A Proposal built in the Customer Page builder has its pieces in order (intro, gallery, video, floor_plans, estimate, included, notes); one with pieces null is an older page written by hand. Office team only.',
     input_schema: {
       type: 'object',
       properties: { lead_id: { type: 'string' } },
@@ -111,7 +111,7 @@ export const LEAD_TOOLS: FixerTool[] = [
     async run({ db, access }, params) {
       if (!access.can('leads', 'view')) return permError()
       const { data, error } = await db.from('proposal_pages')
-        .select('id, name, status, brief, estimate_id, price_mode, price_note, view_count, last_viewed_at, created_at, updated_at')
+        .select('id, name, status, brief, estimate_id, pieces, price_mode, price_note, view_count, last_viewed_at, created_at, updated_at')
         .eq('lead_id', String(params.lead_id ?? '')).order('sort_order').order('created_at')
       if (error) throw error
       return ok({ proposals: data ?? [], count: data?.length ?? 0 })
