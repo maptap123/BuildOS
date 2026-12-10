@@ -197,7 +197,7 @@ test('the Documents tab lists the Contract and Change Orders in the office order
   p.items.find(i => i.id === 'i3')!.shown = true
   p.items.find(i => i.id === 'i3')!.sort_order = 10
   const v = customerView(p)
-  assert.deepEqual(v.documents.map(d => d.kind === 'contract' ? 'contract' : d.changeOrder.co_number), ['CO-001', 'contract'])
+  assert.deepEqual(v.documents.map(d => d.kind === 'change_order' ? d.changeOrder.co_number : d.kind), ['CO-001', 'contract'])
 })
 
 test('nothing hidden or not offered is in a tab', () => {
@@ -206,4 +206,36 @@ test('nothing hidden or not offered is in a tab', () => {
   const v = customerView(p)
   assert.deepEqual(v.documents, [])
   assert.deepEqual(v.proposalTab.map(x => x.kind), ['proposal'])
+})
+
+// ─── Photos and files (issue #18) ───────────────────────────────────────────
+
+function withMedia(): CustomerPageData {
+  const p = page()
+  p.items.push(
+    { id: 'm1', kind: 'file', shown: true, sort_order: 20, ref_id: 'f1' },
+    { id: 'm2', kind: 'photo', shown: true, sort_order: 21, ref_id: 'ph1' },
+    { id: 'm3', kind: 'photo', shown: false, sort_order: 22, ref_id: 'ph2' },
+  )
+  p.media = {
+    f1: { id: 'f1', kind: 'file', name: 'Floor plan.pdf', mime: 'application/pdf', caption: null },
+    ph1: { id: 'ph1', kind: 'photo', name: 'Kitchen before.jpg', mime: 'image/jpeg', caption: 'Before' },
+    ph2: { id: 'ph2', kind: 'photo', name: 'Not picked yet.jpg', mime: 'image/jpeg', caption: null },
+  }
+  return p
+}
+
+test('shown photos and files are on the Documents tab in the office order', () => {
+  const v = customerView(withMedia())
+  assert.deepEqual(v.documents.map(d => d.kind === 'photo' ? d.photo.name : d.kind === 'file' ? d.file.name : d.kind), ['Floor plan.pdf', 'Kitchen before.jpg'])
+  assert.deepEqual(v.photos.map(x => x.id), ['ph1'])
+  assert.deepEqual(v.files.map(x => x.id), ['f1'])
+})
+
+test('only photos and files the office shows may be served', () => {
+  const v = customerView(withMedia())
+  assert.ok(v.allowsMedia('f1'))
+  assert.ok(v.allowsMedia('ph1'))
+  assert.ok(!v.allowsMedia('ph2'), 'added but hidden')
+  assert.ok(!v.allowsMedia('some-job-folder-file'), 'never picked')
 })

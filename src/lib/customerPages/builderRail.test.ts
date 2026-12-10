@@ -122,3 +122,9 @@ test('an order that is not exactly the page items is refused', () => {
   assert.equal(sortOrderChanges(current, ['a', 'b', 'x']), null)
   assert.equal(sortOrderChanges(current, ['a', 'a']), null)
 })
+
+test('photos and files go on the Documents tab (issue #18)', () => {
+  const rail = builderRail([item('a', 'photo', true), item('b', 'file', true), item('c', 'photo', false)])
+  assert.deepEqual(tab(rail, 'documents').items.map(i => i.id), ['a', 'b'])
+  assert.deepEqual(rail.hidden.map(i => i.id), ['c'])
+})

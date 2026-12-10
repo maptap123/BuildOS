@@ -65,6 +65,10 @@ export function homeTiles(v: CustomerView): HomeTile[] {
   }
 
   const cos = v.changeOrders.length ? plural(v.changeOrders.length, 'change order') : ''
+  const media = [
+    v.files.length ? plural(v.files.length, 'file') : '',
+    v.photos.length ? plural(v.photos.length, 'photo') : '',
+  ].filter(Boolean).join(' · ')
   const documents: HomeTile = {
     tab: 'documents',
     label: 'Documents',
@@ -72,7 +76,9 @@ export function homeTiles(v: CustomerView): HomeTile[] {
       ? { title: 'Contract', detail: [v.contract.status === 'signed' ? 'Signed' : 'Ready to sign', cos].filter(Boolean).join(' · ') }
       : cos
         ? { title: 'Change orders', detail: cos }
-        : { title: 'Nothing yet', detail: 'Your contract will be here' }),
+        : media
+          ? { title: 'Files and photos', detail: media }
+          : { title: 'Nothing yet', detail: 'Your contract will be here' }),
   }
 
   const updates: HomeTile = {

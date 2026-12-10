@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
-import { ArrowLeft, CheckCircle2, ChevronRight, ExternalLink, XCircle } from 'lucide-react'
-import type { CustomerView, EstimateView } from '@/lib/customerPages/view'
+import { ArrowLeft, CheckCircle2, ChevronRight, Download, ExternalLink, FileText, XCircle } from 'lucide-react'
+import type { CustomerView, EstimateView, MediaRef } from '@/lib/customerPages/view'
 import { attentionHref, heroImageFrom, homeTiles, pickTab, tabHref, tabsFor, type CustomerTab } from '@/lib/customerPages/layout'
 import { publicCustomerPage } from '@/lib/customerPages/public'
 import { recordView } from '@/lib/customerPages/server'
@@ -107,9 +107,10 @@ function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: s
           /* eslint-disable-next-line @next/next/no-img-element */
           <img src={hero} alt="" className="absolute inset-0 h-full w-full object-cover" />
         )}
-        <p className="absolute left-4 top-4 rounded-full bg-white/90 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-[#091b37]">
-          JDC Remodeling
-        </p>
+        <span className="absolute left-4 top-4 rounded-2xl bg-white/95 p-1.5 shadow-sm">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/jdc-logo.png" alt="JDC Remodeling" width={60} height={60} className="block h-[60px] w-[60px] object-contain" />
+        </span>
         <div className="absolute inset-x-0 bottom-0 flex flex-col gap-0.5 bg-[#091b37]/[0.86] px-5 py-4 text-white">
           {greeting && <p className="text-[13px] text-[#c9d1dd]">{greeting}</p>}
           <h1 className="m-0 text-[30px] leading-[1.05]" style={headingFont}>{title}</h1>
@@ -270,6 +271,7 @@ export default async function CustomerPage({ params, searchParams }: {
 
   const photosFor = (updateId: string) => loaded.photos.filter(ph => ph.update_id === updateId)
   const photoSrc = (id: string) => `/api/public/customer-pages/${token}/photos/${id}`
+  const mediaSrc = (id: string) => `/api/public/customer-pages/${token}/media/${id}`
 
   return (
     <div className={`${display.variable} ${body.variable} min-h-screen bg-[#eef0f3] text-[#091b37]`} style={{ fontFamily: 'var(--font-cp-body), system-ui, sans-serif' }}>
@@ -295,12 +297,46 @@ export default async function CustomerPage({ params, searchParams }: {
           {tab === 'documents' && (
             <div className="flex flex-col gap-3.5 px-4 py-5">
               <TabTitle>Documents</TabTitle>
-              {!contractRow && !changeOrders.length && (
-                <p className="text-sm leading-relaxed text-[#465462]">Your contract and any change orders will be here, ready to read and sign.</p>
+              {!view.documents.length && (
+                <p className="text-sm leading-relaxed text-[#465462]">Your contract and any change orders will be here, ready to read and sign, with plans and other files for your project.</p>
               )}
 
               {/* In the order the office put them in (issue #16). */}
               {view.documents.map((d, n) => {
+                if (d.kind === 'photo') {
+                  // A run of photos side by side: the first of the run draws them all.
+                  if (view.documents[n - 1]?.kind === 'photo') return null
+                  const run: MediaRef[] = []
+                  for (let k = n; view.documents[k]?.kind === 'photo'; k++) run.push((view.documents[k] as { photo: MediaRef }).photo)
+                  return (
+                    <div key={`ph-${d.photo.id}`} className={`grid gap-2 ${run.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {run.map(ph => (
+                        <figure key={ph.id} className="m-0 overflow-hidden rounded-[14px] border border-[#e3e6eb]">
+                          <a href={mediaSrc(ph.id)} target="_blank" rel="noopener noreferrer" className="block bg-[#f6f7f9]">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={mediaSrc(ph.id)} alt={ph.caption ?? 'Project photo'} loading="lazy" className={`block w-full object-cover ${run.length > 1 ? 'aspect-square' : 'max-h-[320px]'}`} />
+                          </a>
+                          {ph.caption && <figcaption className="px-3 py-2 text-[13px] text-[#2b3644]">{ph.caption}</figcaption>}
+                        </figure>
+                      ))}
+                    </div>
+                  )
+                }
+                if (d.kind === 'file') {
+                  return (
+                    <div key={`f-${d.file.id}`} className="flex items-center gap-3 rounded-[14px] border border-[#e3e6eb] p-3.5">
+                      <FileText size={22} className="shrink-0 text-[#b08600]" />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="truncate text-[15px] font-bold">{d.file.caption || d.file.name}</span>
+                        {d.file.caption && <span className="truncate text-xs text-[#465462]">{d.file.name}</span>}
+                      </span>
+                      <a href={mediaSrc(d.file.id)} target="_blank" rel="noopener noreferrer" className="rounded-[10px] bg-[#091b37] px-3 py-2 text-sm font-bold text-white no-underline">View</a>
+                      <a href={`${mediaSrc(d.file.id)}?download=1`} aria-label={`Download ${d.file.name}`} className="rounded-[10px] border border-[#c3cad6] p-2 text-[#091b37]">
+                        <Download size={16} />
+                      </a>
+                    </div>
+                  )
+                }
                 if (d.kind === 'contract') {
                   if (!contractRow) return null
                   return (
