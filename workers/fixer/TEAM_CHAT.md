@@ -43,12 +43,20 @@ or a DM) or the Hermes desktop app. SMS, BuildOS, other users, cron, delegated
 agents and other profiles are refused. It calls
 `/api/hermes/team-chat-search`, which always reads as the one configured owner.
 
-- Vercel (Production): `FIXER_OWNER_CHAT_KEY`, `FIXER_OWNER_USER_ID`.
-- Plugin `settings.json` (mode 0600, owned by hermes): `url`, `key`,
+`team_chat_post` (2026-12-10), same identity check, posts an approved message as
+Fixer into one of the owner's chats through `/api/hermes/team-chat-post`, on its
+own key so the search key (also used by the scheduled Jason briefing) stays
+read-only. Files must be under `/opt/data/cache`; each is uploaded straight to
+the `documents` bucket with a signed upload URL, saved as a Document on the job
+(folder "Sent by Fixer") and linked under the message. @names push-notify.
+
+- Vercel (Production): `FIXER_OWNER_CHAT_KEY`, `FIXER_OWNER_CHAT_POST_KEY`,
+  `FIXER_OWNER_USER_ID`.
+- Plugin `settings.json` (mode 0600, owned by hermes): `url`, `key`, `post_key`,
   `discord_user_id`, `discord_server_id`.
 - Add `team-chats` to `plugins.enabled` in `config.yaml`, then restart the
   `gateway-default` and `dashboard` services.
-- Anyone signed in to the Hermes app can search the owner's chats, and an answer
+- Anyone signed in to the Hermes app can search, and post as Fixer in, the owner's chats, and an answer
   posted in a shared Discord channel is visible to whoever can see it.
 
 ## Deploy
