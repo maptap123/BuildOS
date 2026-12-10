@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "vitest run src/lib/fixer/guide.test.ts && next build",
     "start": "next start",
     "lint": "eslint",
     "test:qbo-projects": "node scripts/test-qbo-suite.mjs",

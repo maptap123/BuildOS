@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { FIXER_TOOLS, getTool, toolNames, toolSchemas, unknownToolBody } from './index'
+import { FIXER_TOOLS, getTool, toolNames, toolSchemas, unknownToolBody, type ToolContext } from './index'
 
 test('tool names are unique', () => {
   const names = FIXER_TOOLS.map(t => t.name)
@@ -27,6 +27,27 @@ test('the background worker gets exactly the old BACKGROUND_TOOLS set', () => {
 
 test('navigate_to is registered for the agent', () => {
   assert.ok(getTool('navigate_to')?.scopes.includes('agent'))
+})
+
+test('navigate_to offers every in-app page in the guide, and no outside links', () => {
+  const description = getTool('navigate_to')!.description
+  for (const route of ['/meetings', '/chat', '/templates', '/owners', '/vendors', '/contacts', '/quickbooks-approvals', '/leads/{id}', '/jobs/{id}/budget']) {
+    assert.ok(description.includes(route), `navigate_to is missing ${route}`)
+  }
+  for (const outside of ['/c/{token}', '/login', '[id]']) {
+    assert.ok(!description.includes(outside), `navigate_to offers ${outside}`)
+  }
+})
+
+test('get_buildos_guide hands Fixer the live guide: features and what\'s new', async () => {
+  const tool = getTool('get_buildos_guide')
+  assert.ok(tool?.scopes.includes('agent'))
+  const result = await tool!.run({} as ToolContext, {})
+  assert.ok('ok' in result)
+  const guide = result.data as { features: { id: string; pages: string[]; fixer: string }[]; whats_new: { date: string }[] }
+  const meetings = guide.features.find(f => f.id === 'meetings')
+  assert.ok(meetings?.pages.includes('/meetings'))
+  assert.ok(guide.whats_new.length > 0)
 })
 
 test('the Unknown tool list is the agent-scope registry', () => {
