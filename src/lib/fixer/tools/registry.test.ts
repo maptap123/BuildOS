@@ -1,6 +1,7 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
 import { FIXER_TOOLS, getTool, toolNames, toolSchemas, unknownToolBody, type ToolContext } from './index'
+import { accessFrom } from '@/lib/access/access'
 
 test('tool names are unique', () => {
   const names = FIXER_TOOLS.map(t => t.name)
@@ -48,6 +49,24 @@ test('get_buildos_guide hands Fixer the live guide: features and what\'s new', a
   const meetings = guide.features.find(f => f.id === 'meetings')
   assert.ok(meetings?.pages.includes('/meetings'))
   assert.ok(guide.whats_new.length > 0)
+})
+
+const READ_TOOLS = [
+  'list_leads', 'get_lead', 'get_customer_page', 'list_proposals', 'list_contracts',
+  'list_selections', 'list_templates', 'get_template', 'list_vendors', 'list_contacts', 'list_documents',
+]
+
+test('the new read tools are offered to Fixer', () => {
+  for (const name of [...READ_TOOLS, 'list_shifts']) assert.ok(getTool(name)?.scopes.includes('agent'), name)
+})
+
+test('the read tools answer "permission denied" to someone without access, without reading anything', async () => {
+  const untouchable = new Proxy({}, { get() { throw new Error('the database was read') } })
+  const ctx = { db: untouchable, user: { id: 'u1' }, access: accessFrom('u1', []) } as unknown as ToolContext
+  for (const name of READ_TOOLS) {
+    const result = await getTool(name)!.run(ctx, { lead_id: 'l1', job_id: 'j1', template_id: 't1', kind: 'job' })
+    assert.ok('error' in result && result.status === 403, `${name} let them in`)
+  }
 })
 
 test('the Unknown tool list is the agent-scope registry', () => {

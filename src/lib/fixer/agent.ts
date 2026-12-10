@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { Json } from '@/types/database'
 import { askFixer } from './fixerApi'
+import { inAppLinkIn } from './guide'
 import { createChatAccess, readableChats } from '@/lib/teamChat/fixerAccess'
 
 export type FixerChannel = 'app' | 'discord'
@@ -133,14 +134,11 @@ async function* finishTurn(
     })
   }
 
-  // Fallback: if navigate_to wasn't called but reply contains a JDC platform URL,
-  // extract the path and navigate there anyway
+  // Fallback: if navigate_to wasn't called but the reply links to a BuildOS page in the
+  // guide, open that page anyway
   if (!pendingNav?.url) {
-    const urlMatch = reply.match(/https?:\/\/[^\s)]+\/(jobs\/[a-z0-9-/]+|finance|leads|time-clock[^\s)]*)/i)
-    if (urlMatch) {
-      const path = ('/' + urlMatch[1]).replace(/[)\].,;'"]+$/, '')
-      pendingNav = { url: path }
-    }
+    const path = inAppLinkIn(reply)
+    if (path) pendingNav = { url: path }
   }
 
   yield { type: 'delta', text: reply }

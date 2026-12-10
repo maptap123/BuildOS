@@ -22,8 +22,6 @@ export interface GuideFeature {
   outsidePages?: string[]
   /** What Fixer can read or do here, naming its tools. Say plainly when it has none. */
   fixer: string
-  /** Seed entry from #22; #23 writes the full entry. Remove when enriched. */
-  seed?: true
 }
 
 export interface GuideNews {
@@ -40,182 +38,190 @@ export interface BuildosGuide {
 export const BUILDOS_GUIDE: BuildosGuide = {
   features: [
     {
-      id: 'jobs', seed: true,
+      id: 'jobs',
       name: 'Jobs',
-      what: 'Every Job (signed work) with its status, Client, address and team. Deleted Jobs go to the trash and can be restored.',
+      what: 'Every Job (work JDC is performing, usually created from a Lead) with its status, Client, address, project manager and superintendent. The Job page is the hub that links to its Budget, Schedule, Tasks, Daily Logs, Selections, Estimates, Documents and Customer Page. Deleted Jobs go to the trash and can be restored by someone allowed to delete Jobs.',
       pages: ['/jobs', '/jobs/[id]', '/jobs/[id]/edit', '/jobs/trash'],
       outsidePages: ['/'], // the home address just opens Jobs
-      fixer: 'Read Jobs (list_jobs, get_job), change a Job\'s status (update_job_status), search across Jobs (search_across_jobs).',
+      fixer: 'Read Jobs (list_jobs, get_job) and search Jobs, Tasks and Schedule Items together (search_across_jobs). Can change a Job\'s status (update_job_status). Cannot create, edit details of, delete or restore a Job. Contract amounts are hidden from anyone who does not see money.',
     },
     {
-      id: 'leads', seed: true,
+      id: 'leads',
       name: 'Leads',
-      what: 'Prospective work before it is signed, with its timeline, emails and Estimates. Only Leads viewers and admins see it.',
+      what: 'A Lead is prospective work and the permanent sales record: Client contact details, status (new, contacted, proposal, won, lost), notes, and a timeline of calls, texts, notes, status changes and Outlook emails that log themselves. Website quote requests arrive as new Leads. When a Lead is won it becomes a Job and the two stay linked. Office team only.',
       pages: ['/leads', '/leads/[id]'],
-      fixer: 'No Lead tools yet. Fixer can open the page.',
+      fixer: 'Read Leads (list_leads, get_lead: details, timeline and its Estimates). Cannot create or edit a Lead, change its status, log an activity or turn it into a Job yet; the office does that on the Lead page.',
     },
     {
-      id: 'estimates', seed: true,
+      id: 'estimates',
       name: 'Estimates',
-      what: 'The priced line items for a Job or Lead, grouped by Phase, built in the Estimate Builder.',
-      pages: ['/jobs/[id]/estimates', '/leads/[id]/estimate'],
-      fixer: 'Find past Estimates to price from (find_comparable_estimates, find_line_pricing) and add lines (add_estimate_lines).',
+      what: 'The numbers for a Lead or Job: Lines with cost (labor, material and sub), markup and price, grouped into Phases named after cost code divisions, built in the Estimate Builder. The Client sees each line under its Phase with no line prices, only the one total. The printout (Client version or internal worksheet) is still the Estimate.',
+      pages: ['/jobs/[id]/estimates', '/leads/[id]/estimate', '/leads/[id]/proposals/[estimateId]/print'],
+      fixer: 'Price from JDC\'s past Estimates (find_comparable_estimates, find_line_pricing) and propose new lines on an Estimate (add_estimate_lines); proposed lines wait in the Estimate Builder for staff to approve. Line names always come from a past Estimate or the cost book. See which Estimates a Lead has with get_lead. Inside the Estimate Builder\'s Fixer panel, Fixer can also read and change existing lines when told to.',
     },
     {
-      id: 'proposals', seed: true,
-      name: 'Proposals and Contracts',
-      what: 'A Proposal is an Estimate shown to the Client; the Homeowner signs the Contract online.',
-      pages: ['/leads/[id]/proposals/[estimateId]/print'],
+      id: 'proposals',
+      name: 'Proposals',
+      what: 'The Client-facing package for deciding whether to go ahead: renders and photos, with the Estimate attached. A Lead can have several (Option 1, Option 2). A Proposal has no page of its own in BuildOS: it is managed on the Lead (and its Job) and shown to the Client on their Customer Page.',
+      pages: [],
+      fixer: 'See a Lead\'s Proposals, their status and how often the Client viewed them (list_proposals), and which are shown on the Customer Page (get_customer_page). Cannot write, edit, show or hide a Proposal yet.',
+    },
+    {
+      id: 'contracts',
+      name: 'Contracts',
+      what: 'The signed agreement: JDC\'s standard wording plus the accepted Estimate, price and Payment Schedule. Set up in the Estimate Builder\'s Contract panel, already signed for JDC by Lisa Cox; the Client signs online on their Customer Page (or the Estimate\'s shared link) and the price locks. A signed Contract cannot be edited; changes go through Change Orders.',
+      pages: [],
       outsidePages: ['/proposals/[token]'],
-      fixer: 'No Proposal or Contract tools yet.',
+      fixer: 'Read a Lead\'s or Job\'s Contracts: draft or signed, price, Payment Schedule and when it was signed (list_contracts). Cannot set up, change or send a Contract.',
     },
     {
-      id: 'customer-page', seed: true,
+      id: 'customer-page',
       name: 'Customer Page',
-      what: 'The one private link a Homeowner keeps for their project. No login; it shows only what the office has shown.',
+      what: 'The single private link a Client keeps for one Lead and the Job it becomes: Proposal options, the Contract to sign, Change Orders to sign, an "action needed" notice, and Updates (weekly posts with photos the office picks). The office decides everything on it from the Customer Page card on the Lead and Job pages: show, hide, remove, add, post Updates, email the Client the link, turn the link off. Clients never log in.',
       pages: [],
       outsidePages: ['/c/[token]'],
-      fixer: 'No Customer Page tools yet.',
+      fixer: 'Read a Customer Page as the office sees it: its link, whether it is on, how often the Client opened it, and every item with whether it is shown and where it stands (get_customer_page). Cannot change the page, post an Update or email the Client yet.',
     },
     {
-      id: 'budget', seed: true,
+      id: 'budget',
       name: 'Budget and profitability',
-      what: 'A Job\'s Budget lines against actual costs from QuickBooks, and its profit.',
+      what: 'A Job\'s Budget (its internal spend plan, by cost code and Phase) against actual costs pulled from QuickBooks, and the Job\'s profit. People who do not see money cannot open these pages.',
       pages: ['/jobs/[id]/budget', '/jobs/[id]/profitability'],
-      fixer: 'Read the Budget and actual costs (list_budget, get_budget_summary, list_actuals).',
+      fixer: 'Read the Budget lines (list_budget), the money summary with approved Change Orders (get_budget_summary) and actual costs (list_actuals). Cannot change the Budget. Only for people who see money.',
     },
     {
-      id: 'change-orders', seed: true,
+      id: 'change-orders',
       name: 'Change Orders',
-      what: 'Changes to a signed Job\'s price or scope. The Homeowner signs them online.',
+      what: 'Added or changed work after the Contract, numbered CO-001, CO-002 on the Job. The Client signs them online the same way as the Contract, on their Customer Page (older ones by their own link). Going over a Selections allowance makes a draft Change Order.',
       pages: ['/jobs/[id]/change-orders/[coId]/print'],
       outsidePages: ['/co/[token]'],
-      fixer: 'List and create Change Orders (list_change_orders, create_change_order).',
+      fixer: 'List a Job\'s Change Orders with status and whether the Client signed or declined (list_change_orders), see which are on the Customer Page (get_customer_page), and create a draft Change Order (create_change_order). Cannot send one for signature or approve it. Only for people who see money.',
     },
     {
-      id: 'selections', seed: true,
+      id: 'selections',
       name: 'Selections',
-      what: 'Allowance items the Client picks (fixtures, finishes); going over an allowance makes a draft Change Order.',
+      what: 'The allowances pulled from a Job\'s Estimate and the items the Client picks against them (fixtures, finishes), each with choices, a deadline and a status. Going over an allowance makes a draft Change Order. The Client picks from a shared link; Crew can check Selections.',
       pages: ['/jobs/[id]/selections', '/jobs/[id]/selections/print'],
       outsidePages: ['/selections/[token]'],
-      fixer: 'No Selections tools yet.',
+      fixer: 'Read a Job\'s allowances (amount, spent, left), Selections with their choices and which is picked, and overage Change Orders (list_selections). JDC\'s cost on a choice is hidden from anyone who does not see money. Cannot add or change Selections yet.',
     },
     {
-      id: 'schedule', seed: true,
+      id: 'schedule',
       name: 'Schedule',
-      what: 'Schedule Items across all Jobs or one Job. Subs confirm their dates from a texted link.',
+      what: 'Schedule Items (blocks of work with dates and assignees) across all Jobs or for one Job. Subs are texted a link to confirm their dates.',
       pages: ['/schedule', '/jobs/[id]/schedule'],
       outsidePages: ['/appt/[token]'],
-      fixer: 'Read and change Schedule Items (list_schedule, update_schedule_item) and handle sub confirmations (list_schedule_invites, respond_to_schedule_invite, log_schedule_invite_message, flag_schedule_invite).',
+      fixer: 'Read and change Schedule Items (list_schedule, update_schedule_item). Over text, handles subs confirming their dates (list_schedule_invites, respond_to_schedule_invite, log_schedule_invite_message, flag_schedule_invite).',
     },
     {
-      id: 'tasks', seed: true,
+      id: 'tasks',
       name: 'Tasks',
-      what: 'To-dos across all Jobs or for one Job.',
+      what: 'To-dos with a status, priority, due date and assignee, across all Jobs or for one Job.',
       pages: ['/tasks', '/jobs/[id]/tasks'],
-      fixer: 'List, create and update Tasks (list_tasks, create_task, update_task).',
+      fixer: 'List, create and update Tasks on a Job (list_tasks, create_task, update_task).',
     },
     {
-      id: 'daily-logs', seed: true,
+      id: 'daily-logs',
       name: 'Daily Logs',
-      what: 'What happened on site each day, with photos, across all Jobs or for one Job.',
+      what: 'The daily field update for a Job, usually with photos, across all Jobs or for one Job. Daily Log photos never reach the Client unless the office picks them for a Customer Page Update.',
       pages: ['/logs', '/jobs/[id]/logs'],
-      fixer: 'Read and write Daily Logs (list_daily_logs, create_daily_log).',
+      fixer: 'Read and write Daily Logs (list_daily_logs, create_daily_log). Cannot add photos.',
     },
     {
-      id: 'documents', seed: true,
+      id: 'documents',
       name: 'Documents',
-      what: 'Files stored on Jobs, all together or for one Job.',
+      what: 'Files stored on Jobs in BuildOS, all together or for one Job. The Job page also shows its OneDrive folder files.',
       pages: ['/documents', '/jobs/[id]/documents'],
-      fixer: 'No Document tools yet.',
+      fixer: 'List files by Job or name (list_documents). Cannot open what is inside a file, upload or delete one.',
     },
     {
-      id: 'finance', seed: true,
+      id: 'finance',
       name: 'Finance',
-      what: 'Contract, budget and actuals across every Job.',
+      what: 'Contract, Budget and actual costs across every Job on one page. For people who see money.',
       pages: ['/finance'],
-      fixer: 'Per-Job money through the Budget tools (get_budget_summary, list_actuals).',
+      fixer: 'No company-wide money tool: read one Job at a time (get_budget_summary, list_actuals).',
     },
     {
-      id: 'quickbooks-approvals', seed: true,
+      id: 'quickbooks-approvals',
       name: 'QuickBooks approvals',
-      what: 'Changes Fixer proposes to QuickBooks wait here until an approver says yes. QuickBooks is the source of truth.',
+      what: 'QuickBooks is the source of truth for money; BuildOS only reads it, except for changes Fixer proposes. Each proposed change (customer, invoice, estimate) waits here until August, Lisa, Jason or Evelyn approves it, and only then is it sent to QuickBooks.',
       pages: ['/quickbooks-approvals'],
-      fixer: 'Propose a QuickBooks change and check on requests (propose_quickbooks_change, list_quickbooks_change_requests). Fixer never writes to QuickBooks directly.',
+      fixer: 'Propose a QuickBooks change and check where requests stand (propose_quickbooks_change, list_quickbooks_change_requests). Never changes QuickBooks directly and cannot approve its own requests.',
     },
     {
-      id: 'owners', seed: true,
+      id: 'owners',
       name: 'Owners View',
-      what: 'Margin and billing across Jobs, for the owners only.',
+      what: 'The owners\' overview across Jobs: costs (QuickBooks plus Time Clock labor), billings, margin on billings and progress, with who is clocked in right now, and a page per Job. Only people given the owners permission see it, not the whole office.',
       pages: ['/owners', '/owners/[jobId]'],
-      fixer: 'No Owners View tools yet.',
+      fixer: 'No Owners View tool. For one Job\'s money use get_budget_summary and list_actuals; for who is on the clock use list_shifts.',
     },
     {
-      id: 'time-clock', seed: true,
+      id: 'time-clock',
       name: 'Time Clock and payroll',
-      what: 'Crew clock in and out; the office reviews Shifts and prepares payroll.',
+      what: 'Crew clock in and out on a Job from their phone. The Office team reviews and approves Shifts, and prepares payroll: the weekly payroll report and a draft Outlook email to the payroll company (a draft only, never sent).',
       pages: ['/time-clock', '/time-clock/shifts', '/time-clock/shifts/payroll'],
-      fixer: 'No Time Clock tools yet.',
+      fixer: 'Read Shifts with hours and approval status (list_shifts): the Office team sees everyone\'s, anyone else only their own; pay is hidden from anyone who does not see money. Cannot clock anyone in or out or approve Shifts.',
     },
     {
-      id: 'team-chat', seed: true,
+      id: 'team-chat',
       name: 'Team Chat',
-      what: 'Chats between the team, by Job or topic.',
+      what: 'Group chats for the team, by Job or topic. Fixer can be switched on in a chat to answer there.',
       pages: ['/chat/[[...id]]'],
-      fixer: 'Read and post in team chats (list_team_chats, read_team_chat, post_team_chat).',
+      fixer: 'For someone asking inside BuildOS: read and post in the chats they belong to (list_team_chats, read_team_chat, post_team_chat). Someone texting Fixer cannot have it read team chats.',
     },
     {
-      id: 'meetings', seed: true,
+      id: 'meetings',
       name: 'Meetings',
-      what: 'Record or upload a Meeting; BuildOS makes a Transcript and Fixer turns it into to-dos, answers and schedule cards. Under More.',
+      what: 'Recorded in-person conversations of the Office team, among themselves or with a Client: record or upload under More, and BuildOS keeps the date, who was there, the Transcript and Fixer\'s short summary, linked to every Job and Lead discussed. Fixer turns a Meeting into to-dos, answers and schedule cards. Office team only; a signed Contract or Change Order outranks what was said.',
       pages: ['/meetings', '/meetings/[id]'],
-      fixer: 'No Meeting tools yet. Fixer can open the page.',
+      fixer: 'Search Meetings by words, or list the Meetings about a Job or Lead (search_meetings). Always say which Meeting and its date.',
     },
     {
-      id: 'templates', seed: true,
+      id: 'templates',
       name: 'Templates',
-      what: 'Reusable Job, Lead activity and document templates.',
+      what: 'Reusable templates: Job templates (a ready set of Schedule Items, Tasks and Selections the office puts on a new Job), Lead activity templates (follow-up steps), and document templates (standard wording).',
       pages: ['/templates', '/templates/[kind]/[id]'],
-      fixer: 'No Template tools yet.',
+      fixer: 'List templates and read one in full (list_templates, get_template). Cannot apply a template to a Job or edit templates.',
     },
     {
-      id: 'vendors', seed: true,
+      id: 'vendors',
       name: 'Vendors',
-      what: 'Subcontractors and Suppliers.',
+      what: 'Every outside company JDC works with, in one list, each one type: Subcontractor, Supplier, Equipment or Other. Each has a trade, contact, phone, email, license and insurance expiry.',
       pages: ['/vendors'],
-      fixer: 'No Vendor tools yet.',
+      fixer: 'Look up Vendors by type, name or trade (list_vendors). Cannot add or edit a Vendor.',
     },
     {
-      id: 'contacts', seed: true,
+      id: 'contacts',
       name: 'Contacts',
-      what: 'People BuildOS knows: Clients and others.',
+      what: 'People on Jobs, Clients and others, with phone, email and address. Crew use it to look up Client addresses and phone numbers.',
       pages: ['/contacts'],
-      fixer: 'No Contact tools yet.',
+      fixer: 'Look up Contacts by Job or name (list_contacts). Lead contact details come from get_lead. Cannot add or edit a Contact.',
     },
     {
-      id: 'more', seed: true,
+      id: 'more',
       name: 'More (phone menu)',
-      what: 'The phone menu for everything not on the bottom tabs.',
+      what: 'On a phone, the menu for everything not on the bottom tabs: Meetings, Templates, Vendors, Contacts, Owners View, Time Clock and the rest. Each person only sees what their permissions allow.',
       pages: ['/more'],
-      fixer: 'Nothing to do here; open the page itself instead.',
+      fixer: 'Nothing to read here; send people straight to the page they want with navigate_to.',
     },
     {
-      id: 'admin', seed: true,
+      id: 'admin',
       name: 'Admin',
-      what: 'Users, invites and permissions. Admins only.',
+      what: 'Users, invites, permissions, Job tags and connected systems (QuickBooks, Microsoft). Office team only.',
       pages: ['/admin'],
-      fixer: 'No Admin tools.',
+      fixer: 'No Admin tools: Fixer cannot see or change users or permissions.',
     },
     {
-      id: 'sign-in', seed: true,
+      id: 'sign-in',
       name: 'Sign-in',
-      what: 'Logging in and accepting an invite.',
+      what: 'Logging in, and the welcome page a new user reaches from their invite email.',
       pages: [],
       outsidePages: ['/login', '/welcome', '/auth/confirm'],
       fixer: 'None.',
     },
   ],
   whatsNew: [
+    { date: '2026-12-10', text: 'Fixer can now read Leads, Customer Pages, Proposals, Contracts, Selections, Templates, Vendors, Contacts, Documents and Time Clock Shifts (list_leads, get_lead, get_customer_page, list_proposals, list_contracts, list_selections, list_templates, get_template, list_vendors, list_contacts, list_documents, list_shifts). Read only for now.' },
     { date: '2026-12-10', text: 'Fixer can read this guide of what BuildOS can do (get_buildos_guide), and can open Meetings, Chat, Templates, Owners, Vendors and every other page.' },
     { date: '2026-12-09', text: 'Meetings: record or upload a Meeting under More.' },
     { date: '2026-12-07', text: 'Customer Page and online Contracts: the Homeowner signs on their link.' },
@@ -238,4 +244,20 @@ export function navigableRoutes(guide: BuildosGuide = BUILDOS_GUIDE): string[] {
     return optional ? [optional[1], `${optional[1]}/[${optional[2]}]`] : [page]
   })
   return [...new Set(routes.map(r => r.replace(/\[(\w+)\]/g, '{$1}')))]
+}
+
+/**
+ * The in-app page a link in Fixer's reply points to, when Fixer wrote a BuildOS link instead
+ * of calling navigate_to. Only pages navigate_to could open count, so links for Homeowners
+ * (/c/..., /proposals/...) and pages BuildOS doesn't have are never opened.
+ */
+export function inAppLinkIn(reply: string, guide: BuildosGuide = BUILDOS_GUIDE): string | null {
+  const patterns = navigableRoutes(guide)
+    .filter(r => r !== '/')
+    .map(r => new RegExp('^' + r.replace(/\{\w+\}/g, '[^/?#]+') + '$'))
+  for (const match of reply.matchAll(/https?:\/\/[^\s/)]+(\/[^\s)?#]*)/gi)) {
+    const path = match[1].replace(/[)\].,;:!'"]+$/, '').replace(/\/+$/, '')
+    if (path && patterns.some(p => p.test(path))) return path
+  }
+  return null
 }
