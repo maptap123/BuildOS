@@ -1,5 +1,6 @@
 import { fail, ok, permError, type FixerTool } from './types'
 import { searchMeetings } from '@/lib/meetings/search'
+import { ilikeAny } from '@/lib/supabase/search'
 
 export const SEARCH_TOOLS: FixerTool[] = [
   {
@@ -21,15 +22,15 @@ export const SEARCH_TOOLS: FixerTool[] = [
       const modules = (params.modules as string[]) ?? ['jobs', 'tasks', 'schedule']
       const results: Record<string, unknown[]> = {}
       if (modules.includes('jobs')) {
-        const { data } = await db.from('jobs').select('id, job_number, name, status, client_name').is('deleted_at', null).or(`name.ilike.%${q}%,client_name.ilike.%${q}%,job_number.ilike.%${q}%`).limit(10)
+        const { data } = await db.from('jobs').select('id, job_number, name, status, client_name').is('deleted_at', null).or(ilikeAny(['name', 'client_name', 'job_number'], q) ?? 'id.is.null').limit(10)
         results.jobs = data ?? []
       }
       if (modules.includes('tasks') && access.can('tasks', 'view')) {
-        const { data } = await db.from('tasks').select('id, job_id, title, status, priority').or(`title.ilike.%${q}%,description.ilike.%${q}%`).limit(10)
+        const { data } = await db.from('tasks').select('id, job_id, title, status, priority').or(ilikeAny(['title', 'description'], q) ?? 'id.is.null').limit(10)
         results.tasks = data ?? []
       }
       if (modules.includes('schedule') && access.can('schedule', 'view')) {
-        const { data } = await db.from('schedule_items').select('id, job_id, title, status, start_date, end_date').or(`title.ilike.%${q}%,description.ilike.%${q}%,trade.ilike.%${q}%`).limit(10)
+        const { data } = await db.from('schedule_items').select('id, job_id, title, status, start_date, end_date').or(ilikeAny(['title', 'description', 'trade'], q) ?? 'id.is.null').limit(10)
         results.schedule = data ?? []
       }
       return ok({ results, query: q })

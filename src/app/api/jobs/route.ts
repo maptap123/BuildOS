@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server'
 import { requireAccess } from '@/lib/access/server'
 import { hideMoney } from '@/lib/access/access'
 import { excludeTrashed } from '@/lib/jobs/trash'
+import { jobFieldsFrom } from '@/lib/jobs/fields'
+import { ilikeAny } from '@/lib/supabase/search'
+import type { TablesInsert } from '@/types/database'
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const statusValues = searchParams.getAll('status').filter(Boolean)
-  const search = searchParams.get('search')?.trim()
+  const search = searchParams.get('search') ?? ''
   const tags = searchParams.getAll('tag').map(t => t.trim()).filter(Boolean)
   const managerId = searchParams.get('manager_id')
 
@@ -25,12 +28,8 @@ export async function GET(request: Request) {
   }
   if (tags.length > 0) query = query.overlaps('tags', tags)
   if (managerId) query = query.eq('project_manager_id', managerId)
-  if (search) {
-    const escaped = search.replace(/[%_,]/g, '\\$&')
-    query = query.or(
-      `name.ilike.%${escaped}%,client_name.ilike.%${escaped}%,job_number.ilike.%${escaped}%,site_address.ilike.%${escaped}%,city.ilike.%${escaped}`
-    )
-  }
+  const searchFilter = ilikeAny(['name', 'client_name', 'job_number', 'site_address', 'city'], search)
+  if (searchFilter) query = query.or(searchFilter)
 
   const { data: jobs, error } = await query
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
@@ -41,36 +40,34 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const auth = await requireAccess('jobs', 'create')
   if ('error' in auth) return auth.error
-  const { user, db: admin } = auth
+  const { user, access, db: admin } = auth
 
-  const body = await request.json()
-  // Outside-system identifiers can only be saved by the validated project-setup route.
-  for (const key of Object.keys(body)) {
-    if (key.startsWith('qb_')) delete body[key]
-  }
-  const tags = Array.isArray(body.tags)
-    ? body.tags.map((tag: unknown) => String(tag).trim()).filter(Boolean)
-    : []
+  const parsed = jobFieldsFrom(access, await request.json().catch(() => null), 'create')
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
-  // Auto-generate job_number if not provided
-  let jobNumber = body.job_number?.trim() || null
-  if (!jobNumber) {
-    const { count } = await admin
+  // A number someone else takes between reading and saving is refused by the unique
+  // index; take the next one and try again.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let jobNumber = parsed.fields.job_number
+    if (!jobNumber) {
+      const { data, error } = await admin.rpc('next_job_number')
+      if (error || !data) return NextResponse.json({ error: error?.message ?? 'No job number' }, { status: 500 })
+      jobNumber = data
+    }
+
+    const { data: job, error } = await admin
       .from('jobs')
-      .select('id', { count: 'exact', head: true })
-    const next = String((count ?? 0) + 1).padStart(3, '0')
-    jobNumber = `JDC-${new Date().getFullYear()}-${next}`
+      .insert({ ...parsed.fields, job_number: jobNumber, created_by: user.id, qb_sync_status: 'not_synced' } as TablesInsert<'jobs'>)
+      .select()
+      .single()
+
+    if (error?.code === '23505' && !parsed.fields.job_number) continue
+    if (error?.code === '23505') return NextResponse.json({ error: `Job number ${jobNumber} is already used.` }, { status: 409 })
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    // Save the BuildOS job once, then offer project setup. Only the separate,
+    // confirmed Projects API path may create a QuickBooks project.
+    return NextResponse.json(hideMoney(access, 'job', job), { status: 201 })
   }
-
-  const { data: job, error } = await admin
-    .from('jobs')
-    .insert({ ...body, job_number: jobNumber, tags, created_by: user.id, qb_sync_status: 'not_synced' })
-    .select()
-    .single()
-
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-
-  // Save the BuildOS job once, then offer project setup. Only the separate,
-  // confirmed Projects API path may create a QuickBooks project.
-  return NextResponse.json(job, { status: 201 })
+  return NextResponse.json({ error: 'Could not pick a job number. Try again.' }, { status: 409 })
 }

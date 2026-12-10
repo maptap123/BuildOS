@@ -1,5 +1,6 @@
 import { requireAccess } from '@/lib/access/server'
 import { NextResponse } from 'next/server'
+import { ilikeAny } from '@/lib/supabase/search'
 
 export async function GET(request: Request) {
   const auth = await requireAccess('budget', 'view')
@@ -32,10 +33,9 @@ export async function GET(request: Request) {
   if (phase)    query = query.eq('phase', phase)
   if (q) {
     // Searching only the title meant a cost code found nothing — typing "01.0020"
-    // returned an empty list even though that item exists. Commas and parens are the
-    // or() filter's own delimiters, so they are stripped rather than passed through.
-    const safe = q.replace(/[(),]/g, ' ').trim()
-    if (safe) query = query.or(`title.ilike.%${safe}%,cost_code.ilike.%${safe}%`)
+    // returned an empty list even though that item exists. ilikeAny makes typed text safe.
+    const searchFilter = ilikeAny(['title', 'cost_code'], q)
+    if (searchFilter) query = query.or(searchFilter)
   }
 
   const { data, error } = await query

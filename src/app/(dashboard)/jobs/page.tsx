@@ -67,7 +67,7 @@ const SELECT_JOB_LABELS: Record<string, string> = {
   schedule: 'Schedule',
   selections: 'Selections',
   tasks: 'Tasks',
-  logs: 'Logs',
+  logs: 'Daily Logs',
   profitability: 'Profitability',
   estimates: 'Estimates',
 }

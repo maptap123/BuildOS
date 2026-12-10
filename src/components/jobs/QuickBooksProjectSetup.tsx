@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 type Option = { Id: string; DisplayName: string }
 type Result = { job: { qb_link_version: number; name?: string; client_name?: string | null }; customers?: Option[]; projects?: Option[]; canCreate?: boolean; truncated?: boolean }
 
-/** Only the creation checkbox authorizes a QuickBooks write (a new job under the homeowner). Selecting an existing job writes BuildOS only. */
+/** Only the creation checkbox authorizes a QuickBooks write (a new job under the client). Selecting an existing job writes BuildOS only. */
 export function QuickBooksProjectSetup({ jobId, onDone }: { jobId: string; onDone: (linked: boolean) => void }) {
   const endpoint = `/api/jobs/${jobId}/connected-systems/quickbooks`
   const [version, setVersion] = useState<number | null>(null)
@@ -36,7 +36,7 @@ export function QuickBooksProjectSetup({ jobId, onDone }: { jobId: string; onDon
       if (!r.ok) throw new Error(data.error ?? 'Could not load QuickBooks setup.')
       if (alive) {
         setVersion(data.job.qb_link_version); setCanCreate(!!data.canCreate)
-        // Prefill from the BuildOS job so a brand-new homeowner and job are one click away.
+        // Prefill from the BuildOS job so a brand-new client and job are one click away.
         setHomeownerName(h => h || data.job.client_name || ''); setName(n => n || data.job.name || '')
       }
     }).catch(e => { if (alive) setError(e.message) })
@@ -59,9 +59,9 @@ export function QuickBooksProjectSetup({ jobId, onDone }: { jobId: string; onDon
         const found = result.customers ?? []
         setCustomers(found)
         setSearched(true)
-        setNotice(result.truncated ? 'First 100 matches. Narrow the homeowner search.'
-          : found.length ? `${found.length} homeowner${found.length === 1 ? '' : 's'} found. Choose one in the list below.`
-          : 'No active homeowners match that search. Try the last name or a shorter word. Sub-customers and projects are not listed here.')
+        setNotice(result.truncated ? 'First 100 matches. Narrow the client search.'
+          : found.length ? `${found.length} client${found.length === 1 ? '' : 's'} found. Choose one in the list below.`
+          : 'No active clients match that search. Try the last name or a shorter word. Sub-customers and projects are not listed here.')
       }
       if (typeof result.canCreate === 'boolean') setCanCreate(result.canCreate)
     } catch (e) { if (token === sequence.current) setError(e instanceof Error ? e.message : 'Could not read QuickBooks.') }
@@ -98,29 +98,29 @@ export function QuickBooksProjectSetup({ jobId, onDone }: { jobId: string; onDon
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
     }}>
       <h2 className="text-lg font-semibold">QuickBooks project setup</h2>
-      <p className="text-sm text-gray-600">Does this homeowner already have a QuickBooks job for this job? Select it below, or create a new one under the homeowner. The BuildOS job is saved separately; a setup failure will not create another job.</p>
+      <p className="text-sm text-gray-600">Does this client already have a QuickBooks job for this job? Select it below, or create a new one under the client. The BuildOS job is saved separately; a setup failure will not create another job.</p>
       <fieldset disabled={busy} className="space-y-3">
-        <label className="block">Search homeowner<input className={field} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); searchNow() } }} /></label>
+        <label className="block">Search client<input className={field} value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); searchNow() } }} /></label>
         <button type="button" disabled={search.trim().length < 2 || version === null} onClick={searchNow} className="border rounded px-3 py-2">Search</button>
         {notice && <p className="text-sm font-medium text-navy-800">{notice}</p>}
-        <label className="block">QuickBooks homeowner<select className={field} disabled={newHomeowner} value={parent} onChange={e => { setParent(e.target.value); setProject(''); setProjects([]); setConfirmed(false); if (e.target.value) void load(`?customer_id=${e.target.value}`, true) }}><option value="">{searched ? `Select homeowner (${customers.length} found)` : 'Select homeowner'}</option>{customers.map(c => <option key={c.Id} value={c.Id}>{c.DisplayName} (#{c.Id})</option>)}</select></label>
-        <label className="flex gap-2"><input type="checkbox" checked={newHomeowner} onChange={e => { setNewHomeowner(e.target.checked); setConfirmed(false); if (e.target.checked) { setMode('new'); setParent(''); setProject(''); setProjects([]) } }} />This homeowner is not in QuickBooks yet. Create them.</label>
-        {newHomeowner && <label className="block">New homeowner name (as it should appear in QuickBooks)<input className={field} maxLength={100} value={homeownerName} onChange={e => { setHomeownerName(e.target.value); setConfirmed(false) }} /></label>}
+        <label className="block">QuickBooks client<select className={field} disabled={newHomeowner} value={parent} onChange={e => { setParent(e.target.value); setProject(''); setProjects([]); setConfirmed(false); if (e.target.value) void load(`?customer_id=${e.target.value}`, true) }}><option value="">{searched ? `Select client (${customers.length} found)` : 'Select client'}</option>{customers.map(c => <option key={c.Id} value={c.Id}>{c.DisplayName} (#{c.Id})</option>)}</select></label>
+        <label className="flex gap-2"><input type="checkbox" checked={newHomeowner} onChange={e => { setNewHomeowner(e.target.checked); setConfirmed(false); if (e.target.checked) { setMode('new'); setParent(''); setProject(''); setProjects([]) } }} />This client is not in QuickBooks yet. Create them.</label>
+        {newHomeowner && <label className="block">New client name (as it should appear in QuickBooks)<input className={field} maxLength={100} value={homeownerName} onChange={e => { setHomeownerName(e.target.value); setConfirmed(false) }} /></label>}
         <label className="flex gap-2"><input type="radio" name="qb-project-mode" disabled={newHomeowner} checked={mode === 'existing'} onChange={() => { setMode('existing'); setConfirmed(false) }} />Use an existing QuickBooks job</label>
-        {mode === 'existing' && <label className="block">Existing QuickBooks job<select className={field} disabled={!parent} value={project} onChange={e => setProject(e.target.value)}><option value="">Select job</option>{projects.map(p => <option key={p.Id} value={p.Id}>{p.DisplayName} (#{p.Id})</option>)}</select>{parent && !projects.length && <span className="text-sm">No active jobs found under this homeowner. Choose "Create a new QuickBooks job" to add one.</span>}</label>}
+        {mode === 'existing' && <label className="block">Existing QuickBooks job<select className={field} disabled={!parent} value={project} onChange={e => setProject(e.target.value)}><option value="">Select job</option>{projects.map(p => <option key={p.Id} value={p.Id}>{p.DisplayName} (#{p.Id})</option>)}</select>{parent && !projects.length && <span className="text-sm">No active jobs found under this client. Choose &ldquo;Create a new QuickBooks job&rdquo; to add one.</span>}</label>}
         <label className="flex gap-2"><input type="radio" name="qb-project-mode" checked={mode === 'new'} onChange={() => setMode('new')} />Create a new QuickBooks job</label>
         {mode === 'new' && <>
           {!canCreate && <p className="text-sm text-amber-700">Only QuickBooks approvers (August, Lisa, Jason, Evelyn) can create a job in QuickBooks. Ask one of them, or ask Fixer to propose it.</p>}
           <label className="block">New job name<input className={field} maxLength={100} value={name} onChange={e => { setName(e.target.value); setConfirmed(false) }} /></label>
           <label className="flex gap-2"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />{newHomeowner
-            ? <>I confirm creating the homeowner “{homeownerName.trim() || 'new homeowner'}” and the job “{name.trim() || 'new job'}” in QuickBooks. This writes a new customer and a new job to QuickBooks.</>
-            : <>I confirm creating the job “{name.trim() || 'new job'}” in QuickBooks under “{selectedParent?.DisplayName ?? 'select homeowner'}”. This writes a new job to QuickBooks.</>}</label>
+            ? <>I confirm creating the client “{homeownerName.trim() || 'new client'}” and the job “{name.trim() || 'new job'}” in QuickBooks. This writes a new customer and a new job to QuickBooks.</>
+            : <>I confirm creating the job “{name.trim() || 'new job'}” in QuickBooks under “{selectedParent?.DisplayName ?? 'select client'}”. This writes a new job to QuickBooks.</>}</label>
         </>}
       </fieldset>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="flex gap-3">
         <button type="button" disabled={busy} onClick={() => onDone(false)} className="border rounded px-3 py-2">Set up later</button>
-        <button type="button" disabled={busy || version === null || (!parent && !newHomeowner) || (newHomeowner && !homeownerName.trim()) || (mode === 'existing' ? !project : !confirmed || !name.trim() || !canCreate)} onClick={save} className="rounded bg-navy-800 text-white px-3 py-2 disabled:opacity-50">{busy ? 'Working…' : mode === 'existing' ? 'Save job connection' : newHomeowner ? 'Create homeowner and job' : 'Create job and connect'}</button>
+        <button type="button" disabled={busy || version === null || (!parent && !newHomeowner) || (newHomeowner && !homeownerName.trim()) || (mode === 'existing' ? !project : !confirmed || !name.trim() || !canCreate)} onClick={save} className="rounded bg-navy-800 text-white px-3 py-2 disabled:opacity-50">{busy ? 'Working…' : mode === 'existing' ? 'Save job connection' : newHomeowner ? 'Create client and job' : 'Create job and connect'}</button>
       </div>
     </div>
   </div>

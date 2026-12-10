@@ -36,12 +36,12 @@ export function JobHeaderActions({ phone, address, cityStateZip, compact = false
         </button>
       )}
       {tel ? (
-        <a href={tel} className={actionClass} title="Call homeowner" aria-label="Call homeowner">
+        <a href={tel} className={actionClass} title="Call client" aria-label="Call client">
           <Phone size={16} aria-hidden="true" />
-          {!compact && 'Call homeowner'}
+          {!compact && 'Call client'}
         </a>
       ) : (
-        <button type="button" disabled className={disabledClass} title="No homeowner phone number on file" aria-label="No homeowner phone number on file">
+        <button type="button" disabled className={disabledClass} title="No client phone number on file" aria-label="No client phone number on file">
           <Phone size={16} aria-hidden="true" />
           {!compact && 'No number'}
         </button>

@@ -1,27 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { hrefForJob } from '@/lib/jobNav'
 import { useActiveJob } from '@/contexts/ActiveJobContext'
 import { Search, Plus, LogOut, Star, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { useJobs } from '@/hooks/useJobs'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useTagOptions } from '@/hooks/useTagOptions'
 import { useUsers } from '@/hooks/useUsers'
-import { useJobFilterPrefs } from '@/hooks/useJobFilterPrefs'
+import { useJobListFilters } from '@/hooks/useJobListFilters'
+import { JOB_STATUSES } from '@/lib/jobs/status'
 import { JobStatusBadge } from './JobStatusBadge'
 import { AddJobModal } from './AddJobModal'
-import type { Job, JobStatus } from '@/types'
-
-const STATUS_OPTIONS: { value: JobStatus; label: string }[] = [
-  { value: 'lead',     label: 'Lead'     },
-  { value: 'presale',  label: 'Presale'  },
-  { value: 'active',   label: 'Active'   },
-  { value: 'closed',   label: 'Closed'   },
-  { value: 'archived', label: 'Archived' },
-]
+import type { Job } from '@/types'
 
 interface Props {
   currentJobId: string | null
@@ -31,75 +23,26 @@ export function DesktopJobPanel({ currentJobId }: Props) {
   const router = useRouter()
   const pathname = usePathname()
   const { setActiveJob, clearActiveJob } = useActiveJob()
-  const [search, setSearch] = useState('')
-  const [statuses, setStatuses] = useState<JobStatus[]>(['active'])
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [activeManager, setActiveManager] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
   const [showAddJob, setShowAddJob] = useState(false)
 
-  const { defaultStatuses, defaultTags, saveDefault, loading: prefLoading } = useJobFilterPrefs()
   const { tags: tagOptions } = useTagOptions()
   const { users } = useUsers()
   const { allows } = usePermissions()
   const canCreate = allows('jobs', 'create')
 
-  const { jobs, loading } = useJobs({
-    statuses: statuses.length > 0 ? statuses : undefined,
-    tags: selectedTags.length > 0 ? selectedTags : undefined,
-    manager_id: activeManager,
-  })
-
-  useEffect(() => {
-    if (!prefLoading) {
-      setStatuses(defaultStatuses)
-      setSelectedTags(defaultTags)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefLoading])
-
-  const filtered = search.trim()
-    ? jobs.filter(j =>
-        j.name.toLowerCase().includes(search.toLowerCase()) ||
-        (j.client_name ?? '').toLowerCase().includes(search.toLowerCase()) ||
-        j.job_number.toLowerCase().includes(search.toLowerCase())
-      )
-    : jobs
+  const {
+    jobs: filtered, loading, search, setSearch,
+    statuses, tags: selectedTags, manager: activeManager,
+    toggleStatus, toggleTag, toggleManager, clearStatuses, clearTagsAndManager,
+    saved, isCurrentDefault, saveAsDefault: handleSaveDefault,
+  } = useJobListFilters()
 
   const activeFilterCount =
     (statuses.length > 0 ? 1 : 0) + (selectedTags.length > 0 ? 1 : 0) + (activeManager ? 1 : 0)
 
-  const isCurrentDefault =
-    statuses.length === defaultStatuses.length &&
-    statuses.every(s => defaultStatuses.includes(s)) &&
-    selectedTags.length === defaultTags.length &&
-    selectedTags.every(t => defaultTags.includes(t))
-
-  function toggleStatus(v: JobStatus) {
-    setSaved(false)
-    setStatuses(prev => prev.includes(v) ? prev.filter(s => s !== v) : [...prev, v])
-  }
-
-  function toggleTag(t: string) {
-    setSaved(false)
-    setSelectedTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])
-  }
-
-  function toggleManager(id: string) {
-    setSaved(false)
-    setActiveManager(prev => (prev === id ? null : id))
-  }
-
   function clearFilters() {
-    setSaved(false)
-    setStatuses([])
-    setSelectedTags([])
-    setActiveManager(null)
-  }
-
-  async function handleSaveDefault() {
-    await saveDefault(statuses, selectedTags)
-    setSaved(true)
+    clearStatuses()
+    clearTagsAndManager()
   }
 
   async function signOut() {
@@ -144,7 +87,7 @@ export function DesktopJobPanel({ currentJobId }: Props) {
           <div>
             <p className="text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Status</p>
             <div className="flex flex-wrap gap-1">
-              {STATUS_OPTIONS.map(o => (
+              {JOB_STATUSES.map(o => (
                 <button
                   key={o.value}
                   onClick={() => toggleStatus(o.value)}

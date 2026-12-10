@@ -8,14 +8,8 @@ import { useTagOptions } from '@/hooks/useTagOptions'
 import { usePermissions } from '@/hooks/usePermissions'
 import type { Job, JobStatus } from '@/types'
 import { QuickBooksProjectSetup } from '@/components/jobs/QuickBooksProjectSetup'
-
-const STATUS_OPTIONS: { value: JobStatus; label: string }[] = [
-  { value: 'lead',     label: 'Lead'     },
-  { value: 'presale',  label: 'Presale'  },
-  { value: 'active',   label: 'Active'   },
-  { value: 'closed',   label: 'Closed'   },
-  { value: 'archived', label: 'Archived' },
-]
+import { JOB_STATUSES } from '@/lib/jobs/status'
+import { TRASH_DAYS } from '@/lib/jobs/trash'
 
 type Tab = 'details' | 'client'
 
@@ -105,8 +99,10 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
   const { users } = useUsers()
   const { tags: tagOptions } = useTagOptions()
   // Only people with job delete rights see the delete control (the API checks too).
-  const { can } = usePermissions()
+  const { can, allows } = usePermissions()
   const canDeleteJob = can('jobs', 'delete')
+  // Money is set only by people who may edit the budget; crew never see these boxes.
+  const canSetMoney = allows('budget', 'edit')
 
   useEffect(() => {
     fetch(`/api/jobs/${id}`)
@@ -198,8 +194,10 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
           name: name.trim(),
           description: description.trim() || null,
           status,
-          contract_amount: contractAmount ? parseFloat(contractAmount) : null,
-          estimated_cost: estimatedCost ? parseFloat(estimatedCost) : null,
+          ...(canSetMoney && {
+            contract_amount: contractAmount ? parseFloat(contractAmount) : null,
+            estimated_cost: estimatedCost ? parseFloat(estimatedCost) : null,
+          }),
           tags: selectedTags,
           site_address: siteAddress.trim() || null,
           city: city.trim() || null,
@@ -316,13 +314,14 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
                 <Field>
                   <Label>Status</Label>
                   <Select value={status} onChange={e => setStatus(e.target.value as JobStatus)}>
-                    {STATUS_OPTIONS.map(o => (
+                    {JOB_STATUSES.map(o => (
                       <option key={o.value} value={o.value}>{o.label}</option>
                     ))}
                   </Select>
                 </Field>
               </div>
 
+              {canSetMoney && (
               <div className="grid grid-cols-2 gap-4">
                 <Field>
                   <Label>Contract Amount</Label>
@@ -356,6 +355,8 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
                   </div>
                 </Field>
               </div>
+
+              )}
 
               {tagOptions.length > 0 && (
                 <Field>
@@ -518,7 +519,7 @@ export default function EditJobPage({ params }: { params: Promise<{ id: string }
           <div className="flex items-center justify-between gap-4 p-3 rounded-lg border border-red-200 bg-red-50">
             <div>
               <p className="text-sm font-medium text-red-700">Delete this job</p>
-              <p className="text-xs text-red-500 mt-0.5">Moves to the trash. You can restore it for 30 days, then it's deleted for good.</p>
+              <p className="text-xs text-red-500 mt-0.5">Moves to the trash. You can restore it for {TRASH_DAYS} days, then it&apos;s deleted for good.</p>
             </div>
             {!confirmDelete ? (
               <button

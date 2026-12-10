@@ -6,7 +6,7 @@ import { JobHeaderActions } from './JobHeaderActions'
 type Contact = { phone: string | null; address: string | null; cityStateZip: string | null }
 const EMPTY: Contact = { phone: null, address: null, cityStateZip: null }
 
-/** Remount on selection changes: never show the previous homeowner's number. */
+/** Remount on selection changes: never show the previous client's number. */
 export function SelectedJobHeaderActions({ jobId, variant = 'dark' }: { jobId: string | null; variant?: 'dark' | 'light' }) {
   return jobId ? <ContactActions key={jobId} jobId={jobId} variant={variant} /> : null
 }

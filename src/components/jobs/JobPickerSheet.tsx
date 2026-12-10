@@ -1,23 +1,19 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { hrefForJob } from '@/lib/jobNav'
 import { Search, X, Star, ChevronDown, ChevronUp } from 'lucide-react'
-import { useJobs } from '@/hooks/useJobs'
 import { useTagOptions } from '@/hooks/useTagOptions'
 import { useUsers } from '@/hooks/useUsers'
-import { useJobFilterPrefs } from '@/hooks/useJobFilterPrefs'
+import { useJobListFilters } from '@/hooks/useJobListFilters'
+import { jobStatusesOf } from '@/lib/jobs/status'
 import { useKeyboardViewport } from '@/hooks/useKeyboardViewport'
 import { JobStatusBadge } from './JobStatusBadge'
-import type { Job, JobStatus } from '@/types'
+import type { Job } from '@/types'
 
-const STATUS_CHIPS: { value: JobStatus; label: string }[] = [
-  { value: 'active',   label: 'Active'   },
-  { value: 'presale',  label: 'Presale'  },
-  { value: 'lead',     label: 'Lead'     },
-  { value: 'closed',   label: 'Closed'   },
-]
+// Active first: it's the one picked most on the phone.
+const STATUS_CHIPS = jobStatusesOf(['active', 'presale', 'lead', 'closed'])
 
 interface Props {
   onClose: () => void
@@ -31,79 +27,21 @@ export function JobPickerSheet({ onClose, currentJobId, onSelect, onSelectAllJob
   const router = useRouter()
   const pathname = usePathname()
   const { viewportHeight, keyboardHeight } = useKeyboardViewport()
-  const [search, setSearch] = useState('')
-  const [statuses, setStatuses] = useState<JobStatus[]>(['active'])
-  const [selectedTags, setSelectedTags] = useState<string[]>([])
-  const [activeManager, setActiveManager] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [saved, setSaved] = useState(false)
 
-  const { defaultStatuses, defaultTags, saveDefault, loading: prefLoading } = useJobFilterPrefs()
   const { tags: tagOptions } = useTagOptions()
   const { users } = useUsers()
 
-  const { jobs, loading } = useJobs({
-    statuses: statuses.length > 0 ? statuses : undefined,
-    tags: selectedTags.length > 0 ? selectedTags : undefined,
-    manager_id: activeManager,
-  })
+  const {
+    jobs: filtered, loading, search, setSearch,
+    statuses, tags: selectedTags, manager: activeManager,
+    toggleStatus, toggleTag, toggleManager, clearStatuses, clearTagsAndManager: clearExtra,
+    saved, isCurrentDefault, saveAsDefault: handleSaveDefault,
+  } = useJobListFilters({ onDefaultsLoaded: ({ tags }) => { if (tags.length > 0) setFiltersOpen(true) } })
 
-  useEffect(() => {
-    if (!prefLoading) {
-      setStatuses(defaultStatuses)
-      setSelectedTags(defaultTags)
-      if (defaultTags.length > 0) setFiltersOpen(true)
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefLoading])
-
-  const filtered = search.trim()
-    ? jobs.filter(j =>
-        j.name.toLowerCase().includes(search.toLowerCase()) ||
-        j.job_number.toLowerCase().includes(search.toLowerCase()) ||
-        (j.client_name ?? '').toLowerCase().includes(search.toLowerCase())
-      )
-    : jobs
-
+  // Status chips are always on screen; the count is for the folded tags and manager.
   const activeFilterCount =
     (selectedTags.length > 0 ? 1 : 0) + (activeManager ? 1 : 0)
-
-  const isCurrentDefault =
-    statuses.length === defaultStatuses.length &&
-    statuses.every(s => defaultStatuses.includes(s)) &&
-    selectedTags.length === defaultTags.length &&
-    selectedTags.every(t => defaultTags.includes(t))
-
-  function toggleStatus(v: JobStatus) {
-    setSaved(false)
-    setStatuses(prev => prev.includes(v) ? prev.filter(s => s !== v) : [...prev, v])
-  }
-
-  function clearStatuses() {
-    setSaved(false)
-    setStatuses([])
-  }
-
-  function toggleTag(t: string) {
-    setSaved(false)
-    setSelectedTags(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])
-  }
-
-  function toggleManager(id: string) {
-    setSaved(false)
-    setActiveManager(prev => prev === id ? null : id)
-  }
-
-  function clearExtra() {
-    setSaved(false)
-    setSelectedTags([])
-    setActiveManager(null)
-  }
-
-  async function handleSaveDefault() {
-    await saveDefault(statuses, selectedTags)
-    setSaved(true)
-  }
 
   function select(href: string) {
     router.push(href)

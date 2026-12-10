@@ -126,3 +126,21 @@ Open decisions:
 - **Privacy review subsystem: REMOVED 2026-12-09** (August). It had handled 2 requests ever (last 2026-11-11); its SMS approval listener was never publicly routed. Deleted the `/api/hermes/{approval-sms,privacy-dispatch,privacy-requests,privacy-tools,privacy-worker}` routes, `employeePrivacy.ts`, `employeeTools.ts` and their tests. VPS containers `buildos-approval-sms`, `buildos-privacy-worker`, `buildos-privacy-dispatch` stopped with restart=no; `/opt/buildos-privacy-transport` and `/etc/buildos-privacy` kept. Database tables `fixer_privacy_*`, `fixer_employee_*` and their functions are still there (empty apart from 2 old requests); drop them in a later migration if nobody misses the feature.
 - `find_comparable_estimates` with no matches still tells Fixer to price "from market rates" and mark lines source "market", which conflicts with "Fixer never names lines".
 - The VPS gateway keeps its own tool list; `navigate_to` works in BuildOS now but Fixer only uses it if the gateway offers it.
+
+### Step 6a: Jobs (2026-12-10, branch cleanup/jobs)
+- One status list (`src/lib/jobs/status.ts`) for every job screen and the edit route.
+- One write rule for creating and editing jobs (`src/lib/jobs/fields.ts`): only job fields,
+  money only for budget editors, valid status, a name.
+- One safe text search (`src/lib/supabase/search.ts` `ilikeAny`) for /api/jobs, the cost book
+  and the Fixer search tools.
+- One filter hook for the desktop job panel and phone job picker (`useJobListFilters`).
+- New job numbers come from `next_job_number()` in the database (migration live 2026-12-10).
+- Real fixes:
+  - city search only matched the end of a city
+  - a comma in a search crashed it (500)
+  - crew could save a contract amount when creating a job, and saw the money boxes when editing
+  - job numbers would repeat after a trash purge
+  - archived jobs showed "Lead" in the header chip
+  - warranty jobs showed "Lead" on the edit page
+- Wording: "Daily Logs" on the job page; "client", not "homeowner", in the QuickBooks setup and call buttons.
+- Still to do in this area: the job page's proposal pages card moves when Proposal/Customer Page is reached.

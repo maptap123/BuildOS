@@ -1,4 +1,5 @@
 import { fail, notFoundError, ok, permError, type FixerTool } from './types'
+import { ilikeAny } from '@/lib/supabase/search'
 
 const JOB_STATUSES = ['lead', 'estimating', 'scheduled', 'active', 'on_hold', 'completed', 'closed']
 
@@ -38,7 +39,8 @@ export const JOB_TOOLS: FixerTool[] = [
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
       if (params.status) query = query.eq('status', params.status as string)
-      if (params.search) query = query.or(`name.ilike.%${params.search}%,client_name.ilike.%${params.search}%,job_number.ilike.%${params.search}%`)
+      const searchFilter = ilikeAny(['name', 'client_name', 'job_number'], String(params.search ?? ''))
+      if (searchFilter) query = query.or(searchFilter)
       const { data, error, count } = await query.range(offset, offset + limit - 1)
       if (error) throw error
       return ok({

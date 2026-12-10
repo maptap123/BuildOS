@@ -6,18 +6,15 @@ import { X } from 'lucide-react'
 import type { Job, JobStatus } from '@/types'
 import { useTagOptions } from '@/hooks/useTagOptions'
 import { useUsers } from '@/hooks/useUsers'
+import { usePermissions } from '@/hooks/usePermissions'
+import { jobStatusesOf } from '@/lib/jobs/status'
 
 interface Props {
   onClose: () => void
   onCreated: (job: Job) => void
 }
 
-const STATUS_OPTIONS: { value: JobStatus; label: string }[] = [
-  { value: 'lead',    label: 'Lead'    },
-  { value: 'presale', label: 'Presale' },
-  { value: 'active',  label: 'Active'  },
-  { value: 'closed',  label: 'Closed'  },
-]
+const STATUS_OPTIONS = jobStatusesOf(['lead', 'presale', 'active', 'closed'])
 
 function moneyOrNull(value: string) {
   const parsed = Number.parseFloat(value)
@@ -55,6 +52,8 @@ export function AddJobModal({ onClose, onCreated }: Props) {
 
   const { tags: tagOptions } = useTagOptions()
   const { users } = useUsers()
+  // Money is set only by people who may edit the budget; crew never see these boxes.
+  const canSetMoney = usePermissions().allows('budget', 'edit')
 
   function set(field: keyof typeof form, value: string) {
     setForm(current => ({ ...current, [field]: value }))
@@ -87,8 +86,10 @@ export function AddJobModal({ onClose, onCreated }: Props) {
           status: form.status,
           start_date: form.start_date || null,
           target_completion_date: form.target_completion_date || null,
-          contract_amount: moneyOrNull(form.contract_amount),
-          estimated_cost: moneyOrNull(form.estimated_cost),
+          ...(canSetMoney && {
+            contract_amount: moneyOrNull(form.contract_amount),
+            estimated_cost: moneyOrNull(form.estimated_cost),
+          }),
           description: emptyOrNull(form.description),
           tags: selectedTags,
           project_manager_id: managerId || null,
@@ -244,6 +245,7 @@ export function AddJobModal({ onClose, onCreated }: Props) {
             </div>
           </div>
 
+          {canSetMoney && (
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1.5">Contract Amount</label>
@@ -276,6 +278,8 @@ export function AddJobModal({ onClose, onCreated }: Props) {
               </div>
             </div>
           </div>
+
+          )}
 
           <div>
             <label className="block text-xs font-medium text-gray-600 mb-1.5">Description</label>

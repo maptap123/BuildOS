@@ -18,6 +18,7 @@ import { UUID, type ProposalAction } from './types'
 import { isJobTrashed } from '@/lib/jobs/trash'
 import { priceEstimate } from '@/lib/estimates/totals'
 import { searchMeetings } from '@/lib/meetings/search'
+import { ilikeAny } from '@/lib/supabase/search'
 
 type Params = Record<string, unknown>
 
@@ -173,7 +174,7 @@ const TOOLS: ChatTool[] = [
       const q = term(p.search)
       if (p.job_id) query = query.eq('job_id', id(p.job_id))
       else if (p.lead_id) query = query.eq('lead_id', id(p.lead_id))
-      else if (q) query = query.or(['title', 'job_name', 'client_name'].map(f => `${f}.ilike.%${q}%`).join(','))
+      else if (q) query = query.or(ilikeAny(['title', 'job_name', 'client_name'], q) ?? 'id.is.null')
       else throw new Error('Give a job_id, lead_id or name')
       const estimates = check(await query) ?? []
       return Promise.all(estimates.map(async ({ id: estimateId, scope_text, ...estimate }) => {
@@ -237,7 +238,7 @@ const TOOLS: ChatTool[] = [
         .is('deleted_at', null)
         .order('created_at', { ascending: false }).limit(25)
       const q = term(p.search)
-      if (q) query = query.or(['name', 'client_name', 'job_number', 'site_address'].map(f => `${f}.ilike.%${q}%`).join(','))
+      if (q) query = query.or(ilikeAny(['name', 'client_name', 'job_number', 'site_address'], q) ?? 'id.is.null')
       if (p.status) query = query.eq('status', term(p.status))
       return check(await query)
     },
@@ -316,7 +317,7 @@ const TOOLS: ChatTool[] = [
         .order('created_at', { referencedTable: 'lead_activities', ascending: false })
         .limit(5, { referencedTable: 'lead_activities' })
       const q = term(p.search)
-      if (q) query = query.or(['title', 'client_name', 'address'].map(f => `${f}.ilike.%${q}%`).join(','))
+      if (q) query = query.or(ilikeAny(['title', 'client_name', 'address'], q) ?? 'id.is.null')
       if (p.status) query = query.eq('status', term(p.status))
       return check(await query)
     },

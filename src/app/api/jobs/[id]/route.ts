@@ -3,9 +3,7 @@ import { requireAccess } from '@/lib/access/server'
 import { hideMoney } from '@/lib/access/access'
 import { getJobClientContact } from '@/lib/jobClientContact'
 import { TRASH_DAYS } from '@/lib/jobs/trash'
-import type { TablesUpdate } from '@/types/database'
-
-const VALID_STATUSES = ['lead', 'presale', 'active', 'warranty', 'closed', 'archived'] as const
+import { jobFieldsFrom } from '@/lib/jobs/fields'
 
 export async function GET(
   _req: Request,
@@ -48,37 +46,14 @@ export async function PATCH(
   if ('error' in auth) return auth.error
   const { access, db: admin } = auth
 
-  const body = await req.json().catch(() => ({}))
-
-  // Whitelist editable fields — contract_amount/estimated_cost additionally require budget.can_edit
-  const allowed = [
-    'name', 'description', 'status',
-    ...(access.can('budget', 'edit') ? ['contract_amount', 'estimated_cost'] as const : []),
-    'tags',
-    'site_address', 'city', 'state', 'postal_code',
-    'start_date', 'target_completion_date', 'actual_completion_date',
-    'client_name', 'client_email', 'client_phone',
-    'project_manager_id', 'superintendent_id',
-    'warranty_start_date', 'warranty_end_date', 'closeout_checklist',
-  ] as const
-
-  const update: Record<string, unknown> = {}
-  for (const key of allowed) {
-    if (key in body) update[key] = body[key]
-  }
-
-  if (update.status && !VALID_STATUSES.includes(update.status as typeof VALID_STATUSES[number])) {
-    return NextResponse.json({ error: 'Invalid status' }, { status: 400 })
-  }
-
-  if (Object.keys(update).length === 0) {
-    return NextResponse.json({ error: 'No valid fields provided' }, { status: 400 })
-  }
+  // Which fields may change, and who may change money: src/lib/jobs/fields.ts.
+  const parsed = jobFieldsFrom(access, await req.json().catch(() => null), 'edit')
+  if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 })
 
   // A job in the trash can't be edited (restore it first).
   const { data, error } = await admin
     .from('jobs')
-    .update(update as TablesUpdate<'jobs'>)
+    .update(parsed.fields)
     .eq('id', id)
     .is('deleted_at', null)
     .select('*')

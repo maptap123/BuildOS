@@ -6542,6 +6542,7 @@ export type Database = {
           web_url: string
         }[]
       }
+      next_job_number: { Args: Record<PropertyKey, never>; Returns: string }
       read_fixer_employee_tool: {
         Args: { p_id: string; p_lease: string; p_params: Json; p_tool: string }
         Returns: Json

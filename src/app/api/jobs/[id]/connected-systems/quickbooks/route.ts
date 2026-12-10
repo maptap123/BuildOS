@@ -10,8 +10,8 @@ import { executeApprovedChange, type ChangeRow } from '@/lib/quickbooks/approved
 type Context = { params: Promise<{ id: string }> }
 
 /**
- * A homeowner's existing jobs in QuickBooks: real Projects AND ordinary sub-customers (jobs
- * nested under the homeowner). JDC's history is mostly sub-customers, so listing only Projects
+ * A client's existing jobs in QuickBooks: real Projects AND ordinary sub-customers (jobs
+ * nested under the client). JDC's history is mostly sub-customers, so listing only Projects
  * made the picker look empty.
  */
 async function activeJobsForParent(parentId: string): Promise<QBCustomerResult[]> {
@@ -73,7 +73,7 @@ export async function GET(req: Request, { params }: Context) {
   const parentId = url.searchParams.get('customer_id')
   try {
     if (parentId) {
-      if (!/^\d+$/.test(parentId)) return NextResponse.json({ error: 'Invalid homeowner ID.' }, { status: 400 })
+      if (!/^\d+$/.test(parentId)) return NextResponse.json({ error: 'Invalid client ID.' }, { status: 400 })
       const projects = await activeJobsForParent(parentId)
       return NextResponse.json({ job, projects, canCreate }, { headers: { 'Cache-Control': 'private, no-store' } })
     }
@@ -99,13 +99,13 @@ export async function POST(req: Request, { params }: Context) {
     const newCustomer = typeof body.new_customer_name === 'string' ? body.new_customer_name.trim() : ''
     const hasParent = /^\d+$/.test(body.customer_id ?? '')
     if (body.confirmed !== true || typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 100 || (!hasParent && !newCustomer) || newCustomer.length > 100 || (hasParent && newCustomer) || !Number.isSafeInteger(body.version) || body.version < 0) {
-      return NextResponse.json({ error: 'Confirm the exact new job name and homeowner before creating it.' }, { status: 400 })
+      return NextResponse.json({ error: 'Confirm the exact new job name and client before creating it.' }, { status: 400 })
     }
     if (!await isQuickBooksApprover(admin, user.id)) {
       return NextResponse.json({ error: 'Only QuickBooks approvers (August, Lisa, Jason, Evelyn) can create in QuickBooks. Ask one of them, or ask Fixer to propose it.' }, { status: 403 })
     }
     let createdHomeowner: string | null = null
-    const fail = (msg: string, status: number) => NextResponse.json({ error: createdHomeowner ? `${msg} The homeowner WAS created in QuickBooks (#${createdHomeowner}); search for them and finish from there.` : msg }, { status })
+    const fail = (msg: string, status: number) => NextResponse.json({ error: createdHomeowner ? `${msg} The client WAS created in QuickBooks (#${createdHomeowner}); search for them and finish from there.` : msg }, { status })
     try {
       const name = body.name.trim()
       const reason = 'Created from the job\'s QuickBooks setup window'
@@ -119,11 +119,11 @@ export async function POST(req: Request, { params }: Context) {
         parentId = made.qbId; parentName = newCustomer; createdHomeowner = made.qbId
       } else {
         const parent = await getQuickBooksCustomer(body.customer_id)
-        if (!isTopLevel(parent)) return NextResponse.json({ error: 'Choose an active homeowner, not a sub-customer or project.' }, { status: 400 })
+        if (!isTopLevel(parent)) return NextResponse.json({ error: 'Choose an active client, not a sub-customer or project.' }, { status: 400 })
         parentId = parent!.Id; parentName = parent!.DisplayName
       }
 
-      // Same name already under this homeowner: link to it instead of making a twin.
+      // Same name already under this client: link to it instead of making a twin.
       const existing = createdHomeowner ? [] : (await activeJobsForParent(parentId)).filter(p => p.DisplayName.toLocaleLowerCase() === name.toLocaleLowerCase())
       if (existing.length > 1) return fail('Several jobs match that name. Select the existing job instead.', 409)
       let newId: string
@@ -146,12 +146,12 @@ export async function POST(req: Request, { params }: Context) {
 
   // Link a job that already exists in QuickBooks (a Project or an ordinary sub-customer). BuildOS only.
   if (!body || body.action !== 'select' || !/^\d+$/.test(body.customer_id ?? '') || !/^\d+$/.test(body.project_id ?? '') || !Number.isSafeInteger(body.version) || body.version < 0) {
-    return NextResponse.json({ error: 'Select a homeowner and an existing QuickBooks job.' }, { status: 400 })
+    return NextResponse.json({ error: 'Select a client and an existing QuickBooks job.' }, { status: 400 })
   }
   try {
     const [parent, project] = await Promise.all([getQuickBooksCustomer(body.customer_id), getQuickBooksCustomer(body.project_id)])
     if (!isTopLevel(parent) || !project?.Active || project.ParentRef?.value !== parent!.Id) {
-      return NextResponse.json({ error: 'The selected record is not an active QuickBooks job for this homeowner.' }, { status: 400 })
+      return NextResponse.json({ error: 'The selected record is not an active QuickBooks job for this client.' }, { status: 400 })
     }
     const { data, error } = await admin.rpc('set_job_quickbooks_project', { p_job_id: id, p_version: body.version, p_parent_id: parent!.Id, p_project_id: project.Id, p_name: project.DisplayName, p_actor: user.id })
     if (error) return NextResponse.json({ error: 'Connection changed or could not be saved. Reload and try again.' }, { status: 409 })

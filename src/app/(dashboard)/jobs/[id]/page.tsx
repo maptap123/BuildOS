@@ -188,10 +188,10 @@ export default async function JobDetailPage({
         </div>
       </div>
 
-      {/* Card 2 — Recent Logs */}
+      {/* Card 2 — Recent Daily Logs */}
       <div className="bg-white rounded-xl border border-border p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="font-display font-semibold text-navy-900 text-base">Recent Logs</h3>
+          <h3 className="font-display font-semibold text-navy-900 text-base">Recent Daily Logs</h3>
           <div className="flex items-center gap-2">
             {canSeeLogs && recentLogs.length > 0 && (
               <Link href={`/jobs/${id}/logs`} className="text-xs text-gold-600 hover:text-gold-700 font-medium">
