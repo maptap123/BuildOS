@@ -258,6 +258,17 @@ test('an Estimate piece pointing at an Estimate not on this Lead or Job shows no
   assert.deepEqual(customerView(p).proposals[0].pieces, [])
 })
 
+test('a voided Estimate never shows, by itself or inside a Proposal', () => {
+  const alone = withEstimate()
+  alone.estimates!.e1.status = 'voided'
+  const v = customerView(alone)
+  assert.deepEqual(v.estimates, [])
+  assert.ok(v.proposalTab.every(x => x.kind !== 'estimate'))
+  const inside = withPieces()
+  inside.estimates!.e1.status = 'voided'
+  assert.ok(customerView(inside).proposals[0].pieces!.every(x => x.type !== 'estimate'))
+})
+
 test('an old-style Proposal has no pieces and still shows', () => {
   const v = customerView(page())
   assert.equal(v.proposals[0].pieces, null)

@@ -61,8 +61,11 @@ export function ProposalEditor({ page, state, item, firstName, canEdit }: {
   const files = [...proposal.files, ...extraFiles.filter(f => !proposal.files.some(x => x.id === f.id))]
   const busy = page.busy !== null || uploading !== null
 
-  const change = (next: Piece[]) => { setPieces(next); setDirty(true) }
-  const patch = (id: string, fields: Partial<Piece>) => change(pieces.map(p => (p.id === id ? { ...p, ...fields } as Piece : p)))
+  // Always from the latest pieces: an upload finishes after an await, and text typed meanwhile must survive.
+  const change = (next: (current: Piece[]) => Piece[]) => { setPieces(next); setDirty(true) }
+  const patchPiece = (id: string, fields: (p: Piece) => Partial<Piece> | null) =>
+    change(current => current.map(p => { const f = p.id === id ? fields(p) : null; return f ? { ...p, ...f } as Piece : p }))
+  const patch = (id: string, fields: Partial<Piece>) => patchPiece(id, () => fields)
   const hasEstimate = pieces.some(p => p.type === 'estimate')
 
   async function save() {
@@ -78,9 +81,11 @@ export function ProposalEditor({ page, state, item, firstName, canEdit }: {
       setUploading(pieceId)
       const added = await uploadFiles(proposal.id, Array.from(list))
       setExtraFiles(f => [...f, ...added])
-      const piece = pieces.find(p => p.id === pieceId)
-      if (piece && (piece.type === 'gallery' || piece.type === 'floor_plans')) patch(pieceId, { asset_ids: [...piece.asset_ids, ...added.map(a => a.id)] })
-      if (piece && piece.type === 'video' && single) patch(pieceId, { asset_id: added[0].id })
+      patchPiece(pieceId, piece => {
+        if (piece.type === 'gallery' || piece.type === 'floor_plans') return { asset_ids: [...piece.asset_ids, ...added.map(a => a.id)] }
+        if (piece.type === 'video' && single) return { asset_id: added[0].id }
+        return null
+      })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed')
     } finally {
@@ -114,7 +119,7 @@ export function ProposalEditor({ page, state, item, firstName, canEdit }: {
       <SortableList
         items={pieces}
         enabled={canEdit && !busy}
-        onMove={(id, to) => change(movePiece(pieces, id, to))}
+        onMove={(id, to) => change(current => movePiece(current, id, to))}
         className="flex flex-col gap-2.5"
       >
         {(p, n, d) => (
@@ -124,9 +129,9 @@ export function ProposalEditor({ page, state, item, firstName, canEdit }: {
               <b className="text-sm flex-1">{PIECE_LABEL[p.type]}</b>
               {canEdit && (
                 <span className="flex gap-1">
-                  <button type="button" aria-label="Move piece up" disabled={busy || n === 0} onClick={() => change(movePiece(pieces, p.id, n - 1))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white disabled:opacity-30"><ArrowUp size={12} /></button>
-                  <button type="button" aria-label="Move piece down" disabled={busy || n === pieces.length - 1} onClick={() => change(movePiece(pieces, p.id, n + 1))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white disabled:opacity-30"><ArrowDown size={12} /></button>
-                  <button type="button" aria-label="Remove piece" disabled={busy} onClick={() => change(pieces.filter(x => x.id !== p.id))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white text-red-700 disabled:opacity-30"><Trash2 size={12} /></button>
+                  <button type="button" aria-label="Move piece up" disabled={busy || n === 0} onClick={() => change(current => movePiece(current, p.id, n - 1))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white disabled:opacity-30"><ArrowUp size={12} /></button>
+                  <button type="button" aria-label="Move piece down" disabled={busy || n === pieces.length - 1} onClick={() => change(current => movePiece(current, p.id, n + 1))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white disabled:opacity-30"><ArrowDown size={12} /></button>
+                  <button type="button" aria-label="Remove piece" disabled={busy} onClick={() => change(current => current.filter(x => x.id !== p.id))} className="w-7 h-7 rounded-full border border-[#c3cad6] flex items-center justify-center bg-white text-red-700 disabled:opacity-30"><Trash2 size={12} /></button>
                 </span>
               )}
             </div>
@@ -154,7 +159,7 @@ export function ProposalEditor({ page, state, item, firstName, canEdit }: {
                 type="button"
                 disabled={busy || (t === 'estimate' && hasEstimate)}
                 title={t === 'estimate' && hasEstimate ? 'A Proposal has one Estimate' : undefined}
-                onClick={() => change([...pieces, newPiece(t)])}
+                onClick={() => change(current => [...current, newPiece(t)])}
                 className={pill}
               >
                 <Plus size={13} /> {PIECE_LABEL[t].replace(' · no line prices', '')}

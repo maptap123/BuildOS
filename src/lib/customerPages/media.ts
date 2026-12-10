@@ -39,7 +39,8 @@ export type PhotoSource = { source: 'upload'; storage_path: string } | { source:
 
 export type MediaAction =
   | { action: 'add_photo'; photo: PhotoSource; caption: string | null; shown: boolean }
-  | { action: 'add_file'; item_id: string; caption: string | null; shown: boolean }
+  /** drive_item_id is the SharePoint drive item, never a Customer Page item id. */
+  | { action: 'add_file'; drive_item_id: string; caption: string | null; shown: boolean }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /** The add-a-photo / add-a-file office actions; undefined when the body is some other action. */
@@ -56,8 +57,8 @@ export function parseMediaAction(body: any): MediaAction | null | undefined {
     return null
   }
   if (body?.action === 'add_file') {
-    return typeof body.item_id === 'string' && ITEM_ID.test(body.item_id)
-      ? { action: 'add_file', item_id: body.item_id, caption, shown }
+    return typeof body.drive_item_id === 'string' && ITEM_ID.test(body.drive_item_id)
+      ? { action: 'add_file', drive_item_id: body.drive_item_id, caption, shown }
       : null
   }
   return undefined
@@ -192,7 +193,8 @@ export function mediaHeaders(name: string, type: string, download: boolean): Rec
     'X-Content-Type-Options': 'nosniff',
     // Browsers refuse to show a PDF in a sandbox; their PDF viewer runs no page script anyway.
     ...(inline && safeType === 'application/pdf' ? {} : { 'Content-Security-Policy': "default-src 'none'; sandbox" }),
-    'Cache-Control': 'private, max-age=3600',
+    // Hiding an item or turning off the link must take effect at once: never cached.
+    'Cache-Control': 'no-store',
     'X-Robots-Tag': 'noindex',
   }
 }

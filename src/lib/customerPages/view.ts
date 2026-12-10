@@ -73,6 +73,8 @@ export interface EstimateRef {
   title: string
   /** The Estimate's own display settings. Read by the printout only: the Customer Page ignores them. */
   proposal_display?: unknown
+  /** A voided Estimate never shows on the Client page. */
+  status?: string
   lines: EstimateLineRef[]
 }
 
@@ -162,8 +164,8 @@ export function customerView(data: CustomerPageData): CustomerView {
     .filter((c): c is ChangeOrderRef => Boolean(c) && c.status !== 'not_offered')
 
   const estimates = shown
-    .filter(i => i.kind === 'estimate' && data.estimates?.[i.ref_id])
-    .map(i => estimateView(data.estimates![i.ref_id]))
+    .filter(i => i.kind === 'estimate' && clientEstimate(data, i.ref_id))
+    .map(i => estimateView(clientEstimate(data, i.ref_id)!))
 
   const media = (kind: MediaRef['kind']) => shown
     .filter(i => i.kind === kind && data.media?.[i.ref_id]?.kind === kind)
@@ -202,6 +204,12 @@ export function customerView(data: CustomerPageData): CustomerView {
   }
 }
 
+/** An Estimate on this Lead or Job the Client may see: never a voided one. */
+function clientEstimate(data: CustomerPageData, id: string): EstimateRef | undefined {
+  const e = data.estimates?.[id]
+  return e && e.status !== 'voided' ? e : undefined
+}
+
 /**
  * A piece-built Proposal as the Client sees it. Files must be this Proposal's own; the Estimate
  * must be one on this Lead or Job and always shows the Client way. Empty pieces are left out.
@@ -231,7 +239,7 @@ function piecesView(pieces: Piece[], proposalId: string, data: CustomerPageData)
         return fs.length ? [{ type: 'floor_plans', title: p.title.trim(), files: fs }] : []
       }
       case 'estimate': {
-        const e = p.estimate_id ? data.estimates?.[p.estimate_id] : undefined
+        const e = p.estimate_id ? clientEstimate(data, p.estimate_id) : undefined
         return e ? [{ type: 'estimate', estimate: estimateView(e) }] : []
       }
       case 'included':

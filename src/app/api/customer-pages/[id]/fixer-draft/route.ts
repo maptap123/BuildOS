@@ -69,10 +69,17 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ error: 'Pick an Estimate on this Lead or its Job (not a voided one).' }, { status: 400 })
   }
 
-  // A lost response can be retried with the same id.
-  const { data: existing } = await g.admin.from('fixer_requests').select(PUBLIC_REQUEST_FIELDS)
+  // A lost response can be retried with the same id, but only for this very draft.
+  const { data: existing } = await g.admin.from('fixer_requests').select(`${PUBLIC_REQUEST_FIELDS},kind,proposal_page_id`)
     .eq('id', body.id).eq('user_id', g.user.id).maybeSingle()
-  if (existing) return NextResponse.json({ request: existing })
+  if (existing) {
+    const { kind, proposal_page_id, ...request } = existing
+    if (kind !== 'proposal_draft' || proposal_page_id !== body.proposal_page_id
+      || request.estimate_id !== body.estimate_id || request.message !== message) {
+      return NextResponse.json({ error: 'That request id was already used for another message.' }, { status: 409 })
+    }
+    return NextResponse.json({ request })
+  }
 
   const { data: worker } = await g.admin.from('fixer_worker_health').select('seen_at').eq('id', 'hermes').maybeSingle()
   if (process.env.FIXER_BACKGROUND_ENABLED !== 'true' || !worker || Date.now() - Date.parse(worker.seen_at) > 120000) {

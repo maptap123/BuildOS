@@ -119,6 +119,33 @@ class WorkerRecoveryTests(unittest.TestCase):
         self.assertIn({'progress': 'Laying out the draft Proposal'}, events)
         self.assertEqual(events[-1]['action'], 'complete')
 
+    def test_draft_failure_talks_about_the_draft_not_estimate_lines(self):
+        events = []
+        class Channel:
+            def send(self, value): events.append(value)
+            def close(self): pass
+        job = {'id': 'request-d', 'lease_token': 'lease-d', 'kind': 'proposal_draft'}
+        with patch.dict(os.environ, {}, clear=True):
+            worker.run_hermes(job, Channel())
+        self.assertEqual(events[-1]['action'], 'fail')
+        self.assertIn('draft', events[-1]['text'])
+        self.assertNotIn('lines', events[-1]['text'])
+
+    def test_draft_restart_and_stop_talk_about_the_draft(self):
+        draft = {'kind': 'proposal_draft'}
+        for key in ('failed', 'stopped', 'restarted', 'progress'):
+            self.assertNotIn('lines', worker.job_text(draft, key), key)
+            self.assertNotIn('estimate', worker.job_text(draft, key).lower(), key)
+        self.assertIn('proposed lines', worker.job_text({}, 'stopped'))
+        with tempfile.TemporaryDirectory() as folder:
+            journal = Path(folder) / 'current.json'
+            state = {'job': {'id': 'request-d', 'lease_token': 'lease-d', 'kind': 'proposal_draft'}}
+            worker.save(journal, state)
+            with patch.object(worker, 'update') as update:
+                worker.deliver(json.loads(journal.read_text()), journal)
+            self.assertIn('restarted', update.call_args.args[2])
+            self.assertNotIn('lines', update.call_args.args[2])
+
     def test_unexpected_runtime_tool_fails_closed(self):
         events, _, conversations, post = self.run_fake_engine(unexpected_tool=True)
         self.assertEqual(events[-1]['action'], 'fail')

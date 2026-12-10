@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Eye, EyeOff, Loader2, PanelsTopLeft } from 'lucide-react'
 import { customerPageSource } from '@/components/customerPage/useCustomerPage'
-import type { State } from '@/components/customerPage/types'
+import type { EmailDraft, State } from '@/components/customerPage/types'
+import { EmailPrompt } from '@/components/customerPage/parts'
 import { estimateOnPage } from '@/lib/customerPages/estimateShortcut'
 
 /**
@@ -16,6 +17,8 @@ export function AddToCustomerPageButton({ leadId, estimateId, refreshKey }: { le
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Showing it to the client offers the same "Email the customer?" draft as the Customer Page tab.
+  const [email, setEmail] = useState<EmailDraft | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch(customerPageSource({ leadId }))
@@ -33,6 +36,7 @@ export function AddToCustomerPageButton({ leadId, estimateId, refreshKey }: { le
     })
     const j = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(j.error ?? 'That change could not be made')
+    if (j.email) setEmail(j.email as EmailDraft)
     return j.state as State
   }
 
@@ -92,6 +96,9 @@ export function AddToCustomerPageButton({ leadId, estimateId, refreshKey }: { le
           <a href={`/leads/${leadId}?tab=customer-page`} className={`${menuItem} text-navy-700`}>Open the Customer Page tab</a>
           {error && <p className="text-xs text-red-600 px-3 py-2">{error}</p>}
         </div>
+      )}
+      {email && (
+        <EmailPrompt pageId={page.id} draft={email} enabled={page.email_enabled} link={page.link} onDone={() => { setEmail(null); void load() }} />
       )}
     </div>
   )

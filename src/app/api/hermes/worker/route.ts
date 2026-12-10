@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     }
     const [{ data: history, error: historyError }, { data: estimate, error: estimateError }, { data: lines, error: linesError }] = await Promise.all([
       admin.from('fixer_requests').select('message,result').eq('user_id', job.user_id).eq('estimate_id', job.estimate_id)
-        .eq('status', 'completed').lt('created_at', job.created_at).order('created_at', { ascending: false }).limit(20),
+        .eq('kind', 'estimate').eq('status', 'completed').lt('created_at', job.created_at).order('created_at', { ascending: false }).limit(20),
       admin.from('estimates').select('id,title,job_name,scope_text,notes,internal_notes,markup_pct,is_locked,lead_id,job_id').eq('id', job.estimate_id).single(),
       admin.from('estimate_lines').select('id,estimate_id,description,phase,cost_code,quantity,uom,unit_cost,labor_cost,material_cost,sub_cost,markup_pct,sort_order,source,source_line_id,cost_item_id,comp_job_id,comp_label,ai_rationale,notes,allowance').eq('estimate_id', job.estimate_id).order('sort_order').limit(1000),
     ])

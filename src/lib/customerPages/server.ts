@@ -276,6 +276,9 @@ export function actionNeedsContractPerm(loaded: LoadedPage, a: OfficeAction): bo
   return false
 }
 
+/** The Estimates a Proposal may hold: on this Lead or Job, and not voided. */
+const usableEstimateIds = (loaded: LoadedPage) => loaded.estimates.filter(e => e.status !== 'voided').map(e => e.id)
+
 async function nextSort(admin: Admin, pageId: string) {
   const { data } = await admin.from('customer_page_items').select('sort_order').eq('customer_page_id', pageId)
     .order('sort_order', { ascending: false }).limit(1).maybeSingle()
@@ -485,7 +488,7 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
     case 'add_file': {
       const mediaId = a.action === 'add_photo'
         ? await savePhoto(admin, page, a.photo, a.caption, userId)
-        : await saveFolderFile(admin, page, a.item_id, a.caption, userId, loaded.media)
+        : await saveFolderFile(admin, page, a.drive_item_id, a.caption, userId, loaded.media)
       try {
         // Picking it is deciding: shown when the office says so, else hidden until someone shows it.
         await insertItem(admin, page.id, { kind: a.action === 'add_photo' ? 'photo' : 'file', media_id: mediaId, shown: a.shown })
@@ -512,7 +515,7 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       // Proposals belong to a Lead (proposal_pages.lead_id), so a Job made without one has none.
       if (!page.lead_id) throw new ActionError('Proposals belong to a Lead, and this Job was made without one.')
       const pieces = a.pieces ?? [newPiece('intro'), newPiece('estimate')]
-      const problem = piecesProblem(pieces, { assetIds: [], estimateIds: loaded.estimates.map(e => e.id) })
+      const problem = piecesProblem(pieces, { assetIds: [], estimateIds: usableEstimateIds(loaded) })
       if (problem) throw new ActionError(problem)
       const name = a.name || `Option ${loaded.proposalPages.length + 1}`
       const { data: pp, error } = await admin.from('proposal_pages').insert({
@@ -531,7 +534,7 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       const { data: files } = await admin.from('proposal_page_assets').select('id, bucket').eq('page_id', pp.id)
       const problem = piecesProblem(a.pieces, {
         assetIds: (files ?? []).filter(f => (f.bucket ?? PROPOSAL_MEDIA_BUCKET) === PROPOSAL_MEDIA_BUCKET).map(f => f.id),
-        estimateIds: loaded.estimates.map(e => e.id),
+        estimateIds: usableEstimateIds(loaded),
       })
       if (problem) throw new ActionError(problem)
       const { error } = await admin.from('proposal_pages').update({

@@ -1,5 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
+import { applyAction, ActionError, type LoadedPage } from './server'
 import { cleanPieces, estimateOfPieces, movePiece, newPiece, piecesProblem } from './proposalPieces'
 
 // A Proposal built from pieces (issue #19, docs/adr/0003): what the office (or Fixer) may save.
@@ -61,4 +62,17 @@ test('move a piece up or down, and a new piece starts empty', () => {
   assert.deepEqual(movePiece(pieces, 'c', 0).map(p => p.id), ['c', 'a', 'b'])
   assert.deepEqual(movePiece(pieces, 'a', 9).map(p => p.id), ['b', 'c', 'a'])
   assert.deepEqual(newPiece('gallery', 'g'), { id: 'g', type: 'gallery', title: '', asset_ids: [] })
+})
+
+test('a voided Estimate can’t be put in a new or saved Proposal', async () => {
+  const loaded = {
+    page: { id: 'cp1', lead_id: 'l1' }, items: [], media: [],
+    proposalPages: [{ id: 'pp1', has_html: false, pieces: [] }],
+    estimates: [{ id: 'e-void', status: 'voided' }],
+  } as unknown as LoadedPage
+  const admin = new Proxy({}, { get: () => () => ({ select: () => ({ eq: async () => ({ data: [] }) }) }) }) as never
+  const pieces = [{ ...newPiece('estimate'), estimate_id: 'e-void' }] as never
+  for (const a of [{ action: 'new_proposal', name: 'X', pieces }, { action: 'save_proposal', proposal_page_id: 'pp1', pieces }] as const) {
+    await assert.rejects(applyAction(admin, loaded, 'u1', a), (e: unknown) => e instanceof ActionError && /Estimate/.test(e.message))
+  }
 })

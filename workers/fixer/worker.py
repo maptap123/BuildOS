@@ -56,6 +56,27 @@ def save(path, state):
             os.close(fd)
 
 
+# What the person sees, by request kind. A Proposal draft (issue #21) never proposes Estimate lines.
+JOB_TEXT = {
+    'estimate': {
+        'progress': 'Fixer is reviewing this estimate',
+        'failed': 'Fixer could not finish this request. Review any saved proposed lines, then try again. The worker may need its Hermes configuration checked.',
+        'stopped': 'Fixer stopped before completing the answer. Review any saved proposed lines before trying again.',
+        'restarted': 'The Fixer worker restarted before finishing. Review any proposed lines before trying again.',
+    },
+    'proposal_draft': {
+        'progress': 'Fixer is reading your notes and files',
+        'failed': 'Fixer could not finish this draft. Check the draft Proposal in the Hidden list, then try again. The worker may need its Hermes configuration checked.',
+        'stopped': 'Fixer stopped before finishing the draft. Check the draft Proposal in the Hidden list before trying again.',
+        'restarted': 'The Fixer worker restarted before finishing the draft. Check the draft Proposal in the Hidden list before trying again.',
+    },
+}
+
+
+def job_text(job, key):
+    return JOB_TEXT.get(job.get('kind') or 'estimate', JOB_TEXT['estimate'])[key]
+
+
 def run_hermes(job, channel):
     """Fresh process and tool registry for each user/estimate. No shared memory."""
     try:
@@ -121,7 +142,7 @@ def run_hermes(job, channel):
             raise RuntimeError('Hermes did not finish')
         channel.send({'action': 'complete', 'text': answer})
     except Exception:
-        channel.send({'action': 'fail', 'text': 'Fixer could not finish this request. Review any saved proposed lines, then try again. The worker may need its Hermes configuration checked.'})
+        channel.send({'action': 'fail', 'text': job_text(job, 'failed')})
     finally:
         channel.close()
 
@@ -134,7 +155,7 @@ def execute(job, journal):
     process.start()
     child.close()
     heartbeat = 0
-    progress = 'Fixer is reviewing this estimate'
+    progress = job_text(job, 'progress')
     try:
         started = time.monotonic()
         while time.monotonic() - started < 28 * 60:
@@ -153,7 +174,7 @@ def execute(job, journal):
                 heartbeat = time.monotonic()
             if not process.is_alive() and not parent.poll():
                 break
-        state.update(action='fail', text='Fixer stopped before completing the answer. Review any saved proposed lines before trying again.')
+        state.update(action='fail', text=job_text(job, 'stopped'))
         save(journal, state)
         return state
     finally:
@@ -168,7 +189,7 @@ def execute(job, journal):
 
 def deliver(state, journal):
     if 'action' not in state:
-        state.update(action='fail', text='The Fixer worker restarted before finishing. Review any proposed lines before trying again.')
+        state.update(action='fail', text=job_text(state['job'], 'restarted'))
         save(journal, state)
     try:
         update(state['job'], state['action'], state['text'])

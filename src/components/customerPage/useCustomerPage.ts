@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { EmailDraft, State } from './types'
 
 /** Where the office reads a Customer Page: a Lead's own, or a Job's (its Lead's page when it has one). */
@@ -18,6 +18,8 @@ export function useCustomerPage(owner: CustomerPageOwner) {
   const [email, setEmail] = useState<EmailDraft | null>(null)
   // Goes up after every change, so the builder's live preview reloads.
   const [version, setVersion] = useState(0)
+  // The last act() failure, readable right after an await (the error state is a render behind).
+  const failure = useRef<string | null>(null)
 
   const load = useCallback(async () => {
     const res = await fetch(source)
@@ -33,6 +35,7 @@ export function useCustomerPage(owner: CustomerPageOwner) {
     if (confirmText && !window.confirm(confirmText)) return false
     setBusy(key)
     setError(null)
+    failure.current = null
     try {
       const res = await fetch(`/api/customer-pages/${state.id}`, {
         method: 'POST',
@@ -46,14 +49,18 @@ export function useCustomerPage(owner: CustomerPageOwner) {
       if (j.email) setEmail(j.email)
       return j.state as State
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That change could not be made')
+      failure.current = e instanceof Error ? e.message : 'That change could not be made'
+      setError(failure.current)
       return false
     } finally {
       setBusy(null)
     }
   }
 
-  return { state, error, setError, busy, email, setEmail, load, act, version }
+  /** Why the last act() failed, if it did. */
+  const lastFailure = () => failure.current
+
+  return { state, error, setError, busy, email, setEmail, load, act, lastFailure, version }
 }
 
 export type CustomerPageHandle = ReturnType<typeof useCustomerPage>

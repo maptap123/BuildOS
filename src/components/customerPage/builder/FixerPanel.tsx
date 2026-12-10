@@ -69,12 +69,15 @@ export function FixerPanel({ page, state, canEdit, onOpen }: {
   async function start() {
     setError(null)
     setStarting(true)
+    // Only once a draft Proposal exists is there an empty one in the Hidden list to mention.
+    let madeDraft = false
     try {
       // 1. A new, hidden Proposal for the draft (the builder's own "New Proposal").
       const before = new Set(state.items.map(i => i.id))
       const next = await page.act('fixer-draft', { action: 'new_proposal', name: 'Draft from Fixer', pieces: [] })
       const made = next ? next.items.find(i => i.kind === 'proposal' && !before.has(i.id) && i.proposal) : null
-      if (!made?.proposal) throw new Error(page.error ?? 'Couldn’t start a draft Proposal.')
+      if (!made?.proposal) throw new Error(page.lastFailure() ?? 'Couldn’t start a draft Proposal.')
+      madeDraft = true
       setDraft({ proposalId: made.proposal.id, itemId: made.id })
       // 2. The office's files become the draft's own files: the only ones Fixer may use.
       if (files.length) await uploadFiles(made.proposal.id, files)
@@ -91,7 +94,8 @@ export function FixerPanel({ page, state, canEdit, onOpen }: {
       setMessage('')
       void load()
     } catch (e) {
-      setError(`${e instanceof Error ? e.message : 'Couldn’t start the draft.'} The empty draft is in the Hidden list; remove it or fill it in yourself.`)
+      const why = e instanceof Error ? e.message : 'Couldn’t start the draft.'
+      setError(madeDraft ? `${why} The empty draft is in the Hidden list; remove it or fill it in yourself.` : why)
     } finally {
       setStarting(false)
     }

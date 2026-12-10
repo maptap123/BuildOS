@@ -193,7 +193,7 @@ function FileChoices({ pageId, isPicked, toggle }: { pageId: string; isPicked: (
               <input
                 type="checkbox"
                 checked={isPicked(`sp-${f.id}`)}
-                onChange={() => toggle({ key: `sp-${f.id}`, label: f.name, body: { action: 'add_file', item_id: f.id } })}
+                onChange={() => toggle({ key: `sp-${f.id}`, label: f.name, body: { action: 'add_file', drive_item_id: f.id } })}
                 className="w-4 h-4 accent-[#091b37]"
               />
               <FileText size={15} className="text-[#465462] shrink-0" />
