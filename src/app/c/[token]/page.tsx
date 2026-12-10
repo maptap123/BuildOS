@@ -41,7 +41,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ token
   const staff = await getStaffViewer()
   if (!staff) await recordView(admin, page)
 
-  const { data: lead } = await admin.from('leads').select('title, client_name, address').eq('id', page.lead_id).maybeSingle()
+  // The header: the Lead's, or for a Job created without a Lead, the Job's.
+  const { data: lead } = page.lead_id
+    ? await admin.from('leads').select('title, client_name, address').eq('id', page.lead_id).maybeSingle()
+    : page.job_id
+      ? await admin.from('jobs').select('title:name, client_name, address:site_address').eq('id', page.job_id).maybeSingle()
+      : { data: null }
 
   const contractRow = view.contract ? loaded.contracts.find(c => c.id === view.contract!.id) ?? null : null
   const contractClauses = contractRow

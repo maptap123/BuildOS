@@ -264,7 +264,12 @@ async function fileSignedPdf(admin: Admin, c: ContractRow, jobId: string, upload
 async function emailSignedPdf(admin: Admin, est: any, c: ContractRow, pdf: Uint8Array) {
   const to = (est.job?.client_email || est.lead?.client_email || '').trim()
   // The Customer Page link only when this Contract is shown there; else the Estimate's link.
-  const { data: page } = await admin.from('customer_pages').select('id, public_token, link_enabled').eq('lead_id', est.lead_id).maybeSingle()
+  // The Lead's page, or for a Job created without a Lead, the Job's own.
+  const { data: page } = est.lead_id
+    ? await admin.from('customer_pages').select('id, public_token, link_enabled').eq('lead_id', est.lead_id).maybeSingle()
+    : c.job_id
+      ? await admin.from('customer_pages').select('id, public_token, link_enabled').eq('job_id', c.job_id).is('lead_id', null).maybeSingle()
+      : { data: null }
   const { data: item } = page?.link_enabled
     ? await admin.from('customer_page_items').select('id').eq('customer_page_id', page.id).eq('contract_id', c.id).eq('shown', true).maybeSingle()
     : { data: null }

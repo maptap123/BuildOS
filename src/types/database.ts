@@ -1126,7 +1126,7 @@ export type Database = {
           id: string
           job_id: string | null
           last_viewed_at: string | null
-          lead_id: string
+          lead_id: string | null
           link_enabled: boolean
           public_token: string
           updated_at: string
@@ -1140,7 +1140,7 @@ export type Database = {
           id?: string
           job_id?: string | null
           last_viewed_at?: string | null
-          lead_id: string
+          lead_id?: string | null
           link_enabled?: boolean
           public_token?: string
           updated_at?: string
@@ -1153,7 +1153,7 @@ export type Database = {
           id?: string
           job_id?: string | null
           last_viewed_at?: string | null
-          lead_id?: string
+          lead_id?: string | null
           link_enabled?: boolean
           public_token?: string
           updated_at?: string

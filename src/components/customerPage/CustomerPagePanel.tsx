@@ -48,7 +48,9 @@ const when = (iso: string) =>
 
 const KIND_ICON = { proposal: FileText, contract: FileSignature, update: Megaphone, change_order: ClipboardPen }
 
-export function CustomerPagePanel({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
+/** On a Lead pass leadId; on a Job pass jobId (the Job's Lead's page when it has one, else its own). */
+export function CustomerPagePanel({ leadId, jobId, canEdit }: { leadId?: string; jobId?: string; canEdit: boolean }) {
+  const source = jobId ? `/api/jobs/${jobId}/customer-page` : `/api/leads/${leadId}/customer-page`
   const [state, setState] = useState<State | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -58,11 +60,11 @@ export function CustomerPagePanel({ leadId, canEdit }: { leadId: string; canEdit
   const [copied, setCopied] = useState(false)
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/leads/${leadId}/customer-page`)
+    const res = await fetch(source)
     const j = await res.json().catch(() => ({}))
     if (!res.ok) return setError(j.error ?? 'Could not load the Customer Page')
     setState(j)
-  }, [leadId])
+  }, [source])
   useEffect(() => { void load() }, [load])
 
   async function act(key: string, body: Record<string, unknown>, confirmText?: string) {

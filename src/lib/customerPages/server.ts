@@ -13,7 +13,7 @@ type Admin = SupabaseClient
 
 export interface CustomerPageRow {
   id: string
-  lead_id: string
+  lead_id: string | null
   job_id: string | null
   public_token: string
   link_enabled: boolean
@@ -97,9 +97,17 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
   const [{ data: items }, { data: proposalPages }, { data: contractRows }, { data: updates }, { data: changeOrders }] = await Promise.all([
     admin.from('customer_page_items').select('id, kind, shown, sort_order, proposal_page_id, contract_id, update_id, change_order_id')
       .eq('customer_page_id', page.id).order('sort_order'),
-    admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, view_count, last_viewed_at')
-      .eq('lead_id', page.lead_id).order('sort_order').order('created_at'),
-    admin.from('contracts').select('*').eq('lead_id', page.lead_id).order('created_at'),
+    // Proposal pages belong to a Lead, so a Job-only page (no Lead) has none.
+    page.lead_id
+      ? admin.from('proposal_pages').select('id, name, status, public_token, estimate_id, html, view_count, last_viewed_at')
+        .eq('lead_id', page.lead_id).order('sort_order').order('created_at')
+      : Promise.resolve({ data: [] as any[] }),
+    // A Lead's Contracts follow the Lead; a Job-only page has the Job's.
+    page.lead_id
+      ? admin.from('contracts').select('*').eq('lead_id', page.lead_id).order('created_at')
+      : page.job_id
+        ? admin.from('contracts').select('*').eq('job_id', page.job_id).order('created_at')
+        : Promise.resolve({ data: [] as ContractRow[] }),
     admin.from('customer_page_updates').select('id, body, posted_at, updated_at, posted_by, poster:posted_by ( full_name )')
       .eq('customer_page_id', page.id).order('posted_at', { ascending: false }),
     // Change Orders belong to the Job, so a page has none until its Lead becomes a Job.
@@ -426,15 +434,19 @@ function itemEvent(loaded: LoadedPage, item: ItemRow): DraftEvent {
 }
 
 export async function customerContact(admin: Admin, page: CustomerPageRow) {
-  const { data: lead } = await admin.from('leads').select('title, client_name, client_email').eq('id', page.lead_id).maybeSingle()
+  const { data: lead } = page.lead_id
+    ? await admin.from('leads').select('title, client_name, client_email').eq('id', page.lead_id).maybeSingle()
+    : { data: null }
   let email = lead?.client_email ?? ''
   let name = lead?.client_name ?? ''
+  let jobName: string | null = null
   if (page.job_id) {
-    const { data: job } = await admin.from('jobs').select('client_name, client_email').eq('id', page.job_id).maybeSingle()
+    const { data: job } = await admin.from('jobs').select('name, client_name, client_email').eq('id', page.job_id).maybeSingle()
     email = job?.client_email || email
     name = job?.client_name || name
+    jobName = job?.name || null
   }
-  return { email: email.trim(), name: name.trim(), projectTitle: lead?.title ?? 'your project' }
+  return { email: email.trim(), name: name.trim(), projectTitle: lead?.title ?? jobName ?? 'your project' }
 }
 
 const SIGN_OFF = 'JDC Remodeling\n(812) 637-2684'

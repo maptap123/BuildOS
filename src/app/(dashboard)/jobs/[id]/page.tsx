@@ -396,10 +396,10 @@ export default async function JobDetailPage({
       )}
 
       {/* Proposal pages live on the lead this job came from — the same pages, editable here. */}
-      {/* Customer Page: the same one as on the lead; Updates are posted from here once work starts. */}
-      {proposalLeadId && (
+      {/* Customer Page (office only): the lead's when the job came from one, else the job's own. */}
+      {access.can('leads', 'view') && (
         <div className="md:col-span-2">
-          <CustomerPagePanel leadId={proposalLeadId} canEdit={access.can('leads', 'edit')} />
+          <CustomerPagePanel jobId={id} canEdit={access.can('leads', 'edit')} />
         </div>
       )}
 
