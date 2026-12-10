@@ -16,8 +16,10 @@ const isItem = (s: Selection, id: string) => 'itemId' in s && s.itemId === id
  * The navy left rail: the Client's page tabs and their items (drag to reorder), the Hidden list,
  * what the Lead or Job has that isn't on the page yet, then Preview and Copy link.
  */
-export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd, onNewUpdate, onNewProposal, onAddMedia, canEdit, busy, clientName, firstName, link, path, linkEnabled }: {
+export function BuilderRail({ rail, hiddenTabs, addable, selection, onSelect, onMove, onAdd, onNewUpdate, onNewProposal, onAddMedia, canEdit, busy, clientName, firstName, link, path, linkEnabled }: {
   rail: Rail<Item>
+  /** Tabs the office turned off: marked Off here. */
+  hiddenTabs: readonly string[]
   addable: Addable
   selection: Selection
   onSelect: (s: Selection) => void
@@ -55,8 +57,10 @@ export function BuilderRail({ rail, addable, selection, onSelect, onMove, onAdd,
               aria-current={isTab(selection, t.key) ? 'true' : undefined}
               className={`${row} ${isTab(selection, t.key) ? 'bg-[#f2b900] text-[#091b37] font-bold' : 'bg-[#1c3157] hover:bg-[#24406e]'}`}
             >
-              <span>{t.label}</span>
-              {t.key !== 'home' && <span className={isTab(selection, t.key) ? '' : 'text-[#b9c3d3]'}>{t.items.length}</span>}
+              <span className={hiddenTabs.includes(t.key) ? 'line-through opacity-70' : ''}>{t.label}</span>
+              {t.key !== 'home' && (hiddenTabs.includes(t.key)
+                ? <span className="text-[11px] font-bold uppercase tracking-wide">Off</span>
+                : <span className={isTab(selection, t.key) ? '' : 'text-[#b9c3d3]'}>{t.items.length}</span>)}
             </button>
             <SortableList items={t.items} enabled={canEdit && t.key !== 'updates' && !busy} onMove={onMove} className="flex flex-col gap-1">
               {(i, _n, d) => (

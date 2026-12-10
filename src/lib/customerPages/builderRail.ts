@@ -1,24 +1,16 @@
-import type { ItemKind } from './view'
+import { TAB_OF_KIND, type ItemKind, type PageTab } from './view'
 
 // The builder's left rail (issue #15): the Client's page tabs with the items each one shows,
 // then everything the Client can't see under "Hidden". Home has no items of its own: it
 // summarizes the other tabs for the Client.
 
-export type RailTabKey = 'home' | 'proposal' | 'estimate' | 'documents' | 'updates'
+export type RailTabKey = 'home' | PageTab
 
 export interface RailItem { id: string; kind: ItemKind; shown: boolean; label: string }
 export interface RailTab<T extends RailItem = RailItem> { key: RailTabKey; label: string; items: T[] }
 export interface Rail<T extends RailItem = RailItem> { tabs: RailTab<T>[]; hidden: T[] }
 
-const TAB_FOR: Record<ItemKind, RailTabKey> = {
-  proposal: 'proposal',
-  estimate: 'estimate',
-  contract: 'documents',
-  change_order: 'documents',
-  photo: 'documents',
-  file: 'documents',
-  update: 'updates',
-}
+const TAB_FOR: Record<ItemKind, RailTabKey> = TAB_OF_KIND
 
 export const tabFor = (kind: ItemKind): RailTabKey => TAB_FOR[kind]
 

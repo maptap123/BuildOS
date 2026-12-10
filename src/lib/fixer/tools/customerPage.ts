@@ -12,6 +12,7 @@ import {
   type CustomerPageRow, type OfficeAction,
 } from '@/lib/customerPages/server'
 import { ensureJobCustomerPage } from '@/lib/customerPages/jobPage'
+import { PAGE_TABS, type PageTab } from '@/lib/customerPages/view'
 import { fail, notFoundError, ok, permError, type FixerTool, type ToolContext, type ToolResult } from './types'
 
 const ASKED = {
@@ -89,7 +90,12 @@ function changeAction(params: Record<string, unknown>): OfficeAction | ToolResul
   if (a === 'choose_proposal') {
     return { action: 'choose', proposal_page_id: typeof params.proposal_page_id === 'string' && params.proposal_page_id ? params.proposal_page_id : null }
   }
-  return fail('action must be show, hide, remove, add or choose_proposal', 400)
+  if (a === 'tab_on' || a === 'tab_off') {
+    return PAGE_TABS.includes(params.tab as PageTab)
+      ? { action: 'set_tab', tab: params.tab as PageTab, visible: a === 'tab_on' }
+      : fail('tab must be proposal, estimate, documents or updates (Home can\'t be turned off)', 400)
+  }
+  return fail('action must be show, hide, remove, add, choose_proposal, tab_on or tab_off', 400)
 }
 
 export const CUSTOMER_PAGE_TOOLS: FixerTool[] = [
@@ -97,14 +103,16 @@ export const CUSTOMER_PAGE_TOOLS: FixerTool[] = [
     name: 'change_customer_page',
     description: 'Change what a Client sees on their Customer Page, ONLY when an Office-team member explicitly asks in their latest message (never on your own, never for a suggestion or a question). Same rules as the office builder. '
       + 'Call get_customer_page first for item ids and the addable list. action: show (the Client sees it; showing a Contract or Change Order offers it for signing), hide, remove (takes it off the page), '
-      + 'add (kind + ref_id from addable; it is added HIDDEN, so to show it call again with show), choose_proposal (mark the Proposal the Client chose; omit proposal_page_id to clear). '
+      + 'add (kind + ref_id from addable; it is added HIDDEN, so to show it call again with show), choose_proposal (mark the Proposal the Client chose; omit proposal_page_id to clear), '
+      + 'tab_off / tab_on with tab (turn one of the Client\'s tabs off, so they see neither it nor anything on it, or back on; Home always stays). '
       + 'The Contract, Change Orders and Estimates need someone who can edit estimates. Quote the request in instruction_quote. '
       + 'An email_draft may come back: it is NOT sent; tell the person they can email the Client from the Customer Page tab. Report only what the result says changed.',
     input_schema: {
       type: 'object',
       properties: {
         ...PAGE,
-        action:  { type: 'string', enum: ['show', 'hide', 'remove', 'add', 'choose_proposal'] },
+        action:  { type: 'string', enum: ['show', 'hide', 'remove', 'add', 'choose_proposal', 'tab_on', 'tab_off'] },
+        tab:     { type: 'string', enum: [...PAGE_TABS], description: 'For tab_on, tab_off' },
         item_id: { type: 'string', description: 'For show, hide, remove: the item id from get_customer_page' },
         kind:    { type: 'string', enum: Object.keys(ADD_KINDS), description: 'For add' },
         ref_id:  { type: 'string', description: 'For add: the id from get_customer_page addable' },

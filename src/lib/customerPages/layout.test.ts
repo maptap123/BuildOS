@@ -1,6 +1,6 @@
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
-import { attentionHref, heroImageFrom, homeTiles, pickTab, tabHref, tabsFor } from './layout'
+import { attentionHref, heroImageFrom, homeTiles, openTab, pickTab, tabHref, tabsFor } from './layout'
 import type { CustomerView } from './view'
 
 // How the Client's page is laid out: which tab is open, where each link goes.
@@ -34,7 +34,7 @@ test('the photo hero is the Proposal’s first web image; inline images and none
 })
 
 function view(over: Partial<CustomerView> = {}): CustomerView {
-  return { attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], estimateTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
+  return { hiddenTabs: [], attention: [], proposals: [], contract: null, updates: [], changeOrders: [], estimates: [], photos: [], files: [], estimateTab: [], documents: [], allowsPhoto: () => false, allowsMedia: () => false, ...over }
 }
 const option2 = { id: 'opt2', name: 'Option 2', public_token: 't2', chosen: true, pieces: null }
 const option1 = { id: 'opt1', name: 'Option 1', public_token: 't1', chosen: false, pieces: null }
@@ -84,4 +84,12 @@ test('the Documents tile counts files and photos when there is no contract yet (
   const docs = homeTiles(view({ files: [plan], photos: [photo, { ...photo, id: 'p2' }] })).find(t => t.tab === 'documents')!
   assert.equal(docs.title, 'Files and photos')
   assert.equal(docs.detail, '1 file · 2 photos')
+})
+
+test('a tab the office turned off is gone from the bar and Home, and its link opens Home', () => {
+  const v = view({ hiddenTabs: ['proposal', 'updates'], estimateTab: [{ estimate, forContract: false }] })
+  assert.deepEqual(tabsFor(v).map(t => t.tab), ['home', 'estimate', 'documents'])
+  assert.deepEqual(homeTiles(v).map(t => t.tab), ['estimate', 'documents'])
+  assert.equal(openTab('proposal', v), 'home')
+  assert.equal(openTab('documents', v), 'documents')
 })

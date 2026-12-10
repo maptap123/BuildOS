@@ -38,13 +38,21 @@ const estimateLabel = (v: CustomerView) => (v.estimateTab.length > 1 ? 'Estimate
 
 /** The tab bar, in order. The Estimate tab is there only when there is an Estimate to show. */
 export function tabsFor(v: CustomerView): { tab: CustomerTab; label: string }[] {
-  return [
+  const all: { tab: CustomerTab; label: string }[] = [
     { tab: 'home', label: 'Home' },
     { tab: 'proposal', label: proposalLabel(v) },
     ...(v.estimateTab.length ? [{ tab: 'estimate' as const, label: estimateLabel(v) }] : []),
     { tab: 'documents', label: 'Documents' },
     { tab: 'updates', label: 'Updates' },
   ]
+  // Tabs the office turned off are gone; Home always stays.
+  return all.filter(t => t.tab === 'home' || !v.hiddenTabs.includes(t.tab))
+}
+
+/** The tab to open: the one in the link, unless the office turned it off (then Home). */
+export function openTab(param: string | string[] | undefined, v: CustomerView): CustomerTab {
+  const tab = pickTab(param)
+  return tab !== 'home' && v.hiddenTabs.includes(tab) ? 'home' : tab
 }
 
 export interface HomeTile { tab: CustomerTab; label: string; title: string; detail: string }
@@ -95,7 +103,7 @@ export function homeTiles(v: CustomerView): HomeTile[] {
       ? { title: plural(v.updates.length, 'update'), detail: `Latest ${shortDate(v.updates[0].posted_at)}` }
       : { title: 'None yet', detail: 'News and photos as work goes' }),
   }
-  return [proposal, ...estimate, documents, updates]
+  return [proposal, ...estimate, documents, updates].filter(t => !v.hiddenTabs.includes(t.tab as Exclude<CustomerTab, 'home'>))
 }
 
 /** A link to a tab of the same page. Home is the plain page link. */

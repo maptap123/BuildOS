@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ExternalLink, Eye, EyeOff, GripVertical, LayoutList
 import { ProposalEditor } from './ProposalEditor'
 import { builderRail, tabFor, type RailTab } from '@/lib/customerPages/builderRail'
 import type { Item, State } from '../types'
+import type { PageTab } from '@/lib/customerPages/view'
 import type { CustomerPageHandle } from '../useCustomerPage'
 import { headingFont } from './brand'
 import type { Selection } from './BuilderRail'
@@ -49,12 +50,18 @@ export function BuilderMiddle({ page, state, tab, item, firstName, canEdit, onSe
                 <Megaphone size={14} /> Write an Update
               </button>
             )}
+            {tab.key !== 'home' && <TabSwitch page={page} state={state} tab={tab.key} firstName={firstName} canEdit={canEdit} />}
             {tab.key === 'proposal' && onNewProposal && (
               <button type="button" disabled={page.busy !== null} onClick={onNewProposal} className="inline-flex items-center gap-1.5 h-10 px-4 rounded-lg bg-[#f2b900] text-[#091b37] text-sm font-bold disabled:opacity-50">
                 <LayoutList size={14} /> Build a Proposal
               </button>
             )}
           </div>
+          {tab.key !== 'home' && (state.hidden_tabs ?? []).includes(tab.key) && (
+            <p className="text-sm text-[#5c4600] bg-[#fff4cc] rounded-lg px-3.5 py-2.5">
+              This tab is turned off: {firstName} doesn’t see it or anything on it. Everything here stays as it is for when you turn it back on.
+            </p>
+          )}
           {tab.key === 'home' && <HomePane page={page} state={state} canEdit={canEdit} />}
           {tab.key !== 'home' && tab.items.length === 0 && (
             <p className={`${card} text-sm text-[#465462]`}>
@@ -115,6 +122,25 @@ function MoveButtons({ disabled, first, last, onMove }: { disabled: boolean; fir
         <ArrowDown size={14} />
       </button>
     </span>
+  )
+}
+
+/** Turn a Client tab off or back on, by hand. */
+function TabSwitch({ page, state, tab, firstName, canEdit }: { page: CustomerPageHandle; state: State; tab: PageTab; firstName: string; canEdit: boolean }) {
+  const on = !(state.hidden_tabs ?? []).includes(tab)
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={!canEdit || page.busy !== null}
+      onClick={() => page.act(`tab-${tab}`, { action: 'set_tab', tab, visible: !on })}
+      title={on ? `Turn this tab off: ${firstName} won’t see it` : `Turn this tab back on for ${firstName}`}
+      className={pill}
+    >
+      {on ? <Eye size={14} /> : <EyeOff size={14} />}
+      {on ? `Tab on for ${firstName}` : 'Tab off'}
+    </button>
   )
 }
 

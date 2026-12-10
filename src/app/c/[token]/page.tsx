@@ -4,7 +4,7 @@ import { Cormorant_Garamond, DM_Sans } from 'next/font/google'
 import { ArrowLeft, CheckCircle2, ChevronRight, Download, ExternalLink, FileText, XCircle } from 'lucide-react'
 import type { CustomerView, MediaRef } from '@/lib/customerPages/view'
 import { EstimateCard, heroFromPieces, piecesSummary, ProposalPieces } from '@/components/customerPage/ProposalPieces'
-import { attentionHref, heroImageFrom, homeTiles, pickTab, tabHref, tabsFor, type CustomerTab } from '@/lib/customerPages/layout'
+import { attentionHref, heroImageFrom, homeTiles, openTab, tabHref, tabsFor, type CustomerTab } from '@/lib/customerPages/layout'
 import { publicCustomerPage } from '@/lib/customerPages/public'
 import { recordView } from '@/lib/customerPages/server'
 import { getStaffViewer } from '@/lib/proposalPages/staff'
@@ -243,11 +243,12 @@ export default async function CustomerPage({ params, searchParams }: {
 }) {
   const { token } = await params
   const query = await searchParams
-  const tab: CustomerTab = pickTab(query.tab)
   const item = typeof query.item === 'string' ? query.item : null
   const p = await publicCustomerPage(token)
   if (!p) return <Unavailable />
   const { admin, page, loaded, view } = p
+  // A tab the office turned off opens Home instead.
+  const tab: CustomerTab = openTab(query.tab, view)
 
   const staff = await getStaffViewer()
   if (!staff) await recordView(admin, page)

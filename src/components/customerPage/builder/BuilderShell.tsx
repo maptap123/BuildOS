@@ -53,6 +53,7 @@ export function BuilderShell({ page, state, canEdit }: { page: CustomerPageHandl
     >
       <BuilderRail
         rail={rail}
+        hiddenTabs={state.hidden_tabs ?? []}
         addable={state.addable}
         selection={item ? { itemId: item.id } : { tab: tab!.key }}
         onSelect={setSelection}

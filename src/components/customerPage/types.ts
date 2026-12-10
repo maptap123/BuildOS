@@ -1,6 +1,6 @@
 import type { Addable } from '@/lib/customerPages/builderRail'
 import type { Piece } from '@/lib/customerPages/proposalPieces'
-import type { ProposalAssetRef } from '@/lib/customerPages/view'
+import type { PageTab, ProposalAssetRef } from '@/lib/customerPages/view'
 
 // What the office sees of a Customer Page (GET /api/{leads|jobs}/[id]/customer-page, officeState()).
 
@@ -26,6 +26,8 @@ export interface State {
   link: string
   path: string
   link_enabled: boolean
+  /** Tabs the office turned off: the Client doesn't see them or anything on them. */
+  hidden_tabs: PageTab[]
   view_count: number
   last_viewed_at: string | null
   customer: { email: string; name: string }

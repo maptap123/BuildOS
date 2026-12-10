@@ -331,3 +331,29 @@ test('a PDF put in a gallery still reaches the Client, as a file link', () => {
   const [prop] = customerView(p).proposals
   assert.deepEqual(prop.pieces, [{ type: 'gallery', title: 'Renderings', photos: [], files: [{ url: 'https://x/plan.pdf', caption: null, name: 'Plan.pdf' }] }])
 })
+
+test('a tab the office turned off takes everything on it out of the Client\u2019s sight', () => {
+  const p = withChangeOrders()
+  p.items.find(i => i.id === 'i3')!.shown = true
+  assert.ok(customerView(p).attention.length > 0)
+  p.hidden_tabs = ['documents']
+  const v = customerView(p)
+  assert.deepEqual(v.hiddenTabs, ['documents'])
+  assert.equal(v.contract, null)
+  assert.deepEqual(v.changeOrders, [])
+  assert.deepEqual(v.documents, [])
+  assert.deepEqual(v.attention, [])
+  // The other tabs are untouched.
+  assert.deepEqual(v.proposals.map(x => x.id), ['opt1'])
+})
+
+test('turning the Estimate tab off hides the Contract\u2019s Estimate too, but not the Contract', () => {
+  const p = withEstimate()
+  p.items.find(i => i.id === 'i3')!.shown = true
+  p.contracts.c1.estimate_id = 'e1'
+  p.hidden_tabs = ['estimate']
+  const v = customerView(p)
+  assert.deepEqual(v.estimateTab, [])
+  assert.deepEqual(v.estimates, [])
+  assert.equal(v.contract?.id, 'c1')
+})

@@ -8,6 +8,21 @@ import type { Piece } from './proposalPieces'
 
 export type ItemKind = 'proposal' | 'contract' | 'update' | 'change_order' | 'estimate' | 'photo' | 'file'
 
+/** The Client's tabs besides Home. The office can turn any of them off by hand. */
+export type PageTab = 'proposal' | 'estimate' | 'documents' | 'updates'
+export const PAGE_TABS: readonly PageTab[] = ['proposal', 'estimate', 'documents', 'updates']
+
+/** The tab an item is on, for the Client and in the builder. */
+export const TAB_OF_KIND: Record<ItemKind, PageTab> = {
+  proposal: 'proposal',
+  estimate: 'estimate',
+  contract: 'documents',
+  change_order: 'documents',
+  photo: 'documents',
+  file: 'documents',
+  update: 'updates',
+}
+
 export interface PageItem {
   id: string
   kind: ItemKind
@@ -113,11 +128,15 @@ export interface CustomerPageData {
   proposal_assets?: Record<string, ProposalAssetRef>
   media?: Record<string, MediaRef>
   chosen_proposal_page_id: string | null
+  /** Tabs the office turned off: they and everything on them are out of the Client's sight. */
+  hidden_tabs?: readonly string[]
 }
 
 export interface AttentionItem { kind: 'sign_contract' | 'sign_change_order'; text: string; ref_id?: string }
 
 export interface CustomerView {
+  /** Tabs the office turned off. */
+  hiddenTabs: PageTab[]
   attention: AttentionItem[]
   proposals: ProposalView[]
   contract: ContractRef | null
@@ -144,7 +163,10 @@ export interface CustomerView {
 }
 
 export function customerView(data: CustomerPageData): CustomerView {
-  const shown = data.items.filter(i => i.shown).sort((a, b) => a.sort_order - b.sort_order)
+  const hiddenTabs = PAGE_TABS.filter(t => data.hidden_tabs?.includes(t))
+  // An item on a tab the office turned off is as good as hidden: nothing on it reaches the Client.
+  const shown = data.items.filter(i => i.shown && !hiddenTabs.includes(TAB_OF_KIND[i.kind]))
+    .sort((a, b) => a.sort_order - b.sort_order)
 
   const proposals = shown
     .filter(i => i.kind === 'proposal' && data.proposals[i.ref_id])
@@ -181,7 +203,7 @@ export function customerView(data: CustomerPageData): CustomerView {
 
   const contractEstimate = contract?.estimate_id && !estimates.some(e => e.id === contract.estimate_id)
     ? clientEstimate(data, contract.estimate_id) : undefined
-  const estimateTab: CustomerView['estimateTab'] = [
+  const estimateTab: CustomerView['estimateTab'] = hiddenTabs.includes('estimate') ? [] : [
     ...estimates.map(estimate => ({ estimate, forContract: estimate.id === contract?.estimate_id })),
     ...(contractEstimate ? [{ estimate: estimateView(contractEstimate), forContract: true }] : []),
   ]
@@ -206,7 +228,7 @@ export function customerView(data: CustomerPageData): CustomerView {
   const updatePhotos = new Set(updates.flatMap(u => u.photo_ids))
   const shownMedia = new Set([...photos, ...files].map(m => m.id))
   return {
-    attention, proposals, contract, updates, changeOrders, estimates, photos, files, estimateTab, documents,
+    hiddenTabs, attention, proposals, contract, updates, changeOrders, estimates, photos, files, estimateTab, documents,
     allowsPhoto: id => updatePhotos.has(id),
     allowsMedia: id => shownMedia.has(id),
   }

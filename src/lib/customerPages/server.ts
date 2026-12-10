@@ -4,7 +4,7 @@ import { absoluteUrl } from '@/lib/appUrl'
 import { draftProblem, estimateTitle, loadEstimate, type ContractRow } from '@/lib/contracts/server'
 import { customerEmailEnabled } from '@/lib/email/customerMail'
 import { CHANGE_ORDER_SELECT, customerStatus, type ChangeOrderRow } from '@/lib/changeOrders/server'
-import type { CustomerPageData, EstimateRef, ItemKind, PageItem, ProposalAssetRef } from './view'
+import { PAGE_TABS, type CustomerPageData, type EstimateRef, type ItemKind, type PageItem, type PageTab, type ProposalAssetRef } from './view'
 import { sortOrderChanges } from './builderRail'
 import { cleanPieces, estimateOfPieces, newPiece, piecesProblem, type Piece } from './proposalPieces'
 import {
@@ -24,6 +24,8 @@ export interface CustomerPageRow {
   public_token: string
   link_enabled: boolean
   chosen_proposal_page_id: string | null
+  /** Tabs the office turned off (view.ts PageTab). */
+  hidden_tabs?: string[] | null
   view_count: number
   last_viewed_at: string | null
 }
@@ -204,6 +206,7 @@ export async function loadCustomerPage(admin: Admin, page: CustomerPageRow): Pro
     estimates: Object.fromEntries(estimates.map(e => [e.id, { ...e, title: estimateLabel(e) }])),
     media: Object.fromEntries(media.map(m => [m.id, mediaRef(m)])),
     chosen_proposal_page_id: page.chosen_proposal_page_id,
+    hidden_tabs: page.hidden_tabs ?? [],
   }
   return {
     page, data, items: (items ?? []) as ItemRow[], proposalPages: pages, proposalAssets, contracts,
@@ -242,6 +245,8 @@ export type OfficeAction =
   | { action: 'add_change_order'; change_order_id: string }
   | { action: 'add_estimate'; estimate_id: string }
   | { action: 'choose'; proposal_page_id: string | null }
+  /** Turn one of the Client's tabs off (and everything on it out of sight) or back on. */
+  | { action: 'set_tab'; tab: PageTab; visible: boolean }
   | { action: 'add_update' | 'edit_update'; update_id?: string; body: string; photos: PhotoInput[]; hidden?: boolean }
   | { action: 'link_disable' | 'link_enable' | 'link_replace' }
   /** Drag to reorder: every item on the page, in its new order (issue #16). */
@@ -305,6 +310,9 @@ export function parseAction(body: any): OfficeAction | null {
   if (a === 'add_change_order') return typeof body.change_order_id === 'string' ? { action: a, change_order_id: body.change_order_id } : null
   if (a === 'add_estimate') return typeof body.estimate_id === 'string' ? { action: a, estimate_id: body.estimate_id } : null
   if (a === 'choose') return { action: a, proposal_page_id: typeof body.proposal_page_id === 'string' ? body.proposal_page_id : null }
+  if (a === 'set_tab') {
+    return PAGE_TABS.includes(body.tab) && typeof body.visible === 'boolean' ? { action: a, tab: body.tab, visible: body.visible } : null
+  }
   if (a === 'add_update' || a === 'edit_update') {
     return {
       action: a,
@@ -451,6 +459,15 @@ export async function applyAction(admin: Admin, loaded: LoadedPage, userId: stri
       if (!e) throw new ActionError('That estimate is not on this lead or job.', 404)
       if (loaded.items.some(i => i.estimate_id === e.id)) throw new ActionError('That estimate is already on the page.', 409)
       await insertItem(admin, page.id, { kind: 'estimate', estimate_id: e.id, shown: false })
+      return null
+    }
+    case 'set_tab': {
+      const hidden = new Set(page.hidden_tabs ?? [])
+      if (a.visible) hidden.delete(a.tab)
+      else hidden.add(a.tab)
+      const { error } = await admin.from('customer_pages')
+        .update({ hidden_tabs: PAGE_TABS.filter(t => hidden.has(t)), updated_at: new Date().toISOString() }).eq('id', page.id)
+      if (error) throw new ActionError(error.message, 500)
       return null
     }
     case 'choose': {
@@ -762,6 +779,7 @@ export async function officeState(admin: Admin, loaded: LoadedPage) {
     link: customerPageUrl(page.public_token),
     path: `/c/${page.public_token}`,
     link_enabled: page.link_enabled,
+    hidden_tabs: page.hidden_tabs ?? [],
     view_count: page.view_count,
     last_viewed_at: page.last_viewed_at,
     customer: who,
