@@ -8,10 +8,12 @@ export const metadata = { title: 'Lead Detail — BuildOS' }
 
 export default async function LeadDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ tab?: string }>
 }) {
-  const { id } = await params
+  const [{ id }, { tab }] = await Promise.all([params, searchParams])
   const auth = await currentAccess()
   if (!auth) redirect('/login')
   const { user, access, db: admin } = auth
@@ -47,6 +49,7 @@ export default async function LeadDetailPage({
       initialActivities={(activities ?? []) as LeadActivity[]}
       users={(users ?? []).map(u => ({ id: u.id, name: u.full_name || u.email }))}
       currentUserId={user.id}
+      tab={tab === 'customer-page' ? 'customer-page' : 'overview'}
       estimateCount={estimateCount ?? 0}
       permissions={{
         can_create: access.can('leads', 'create'),

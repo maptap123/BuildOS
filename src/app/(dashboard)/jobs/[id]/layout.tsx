@@ -8,6 +8,8 @@ import { JobHeaderActions } from '@/components/jobs/JobHeaderActions'
 import { getJobClientContact } from '@/lib/jobClientContact'
 import { JobTrashedNotice } from '@/components/jobs/JobTrashedNotice'
 import { trashDaysLeft } from '@/lib/jobs/trash'
+import { CopyCustomerLinkButton } from '@/components/customerPage/CopyCustomerLinkButton'
+import { JobCustomerPageTabs } from '@/components/customerPage/CustomerPageTabs'
 import type { JobStatus } from '@/types'
 
 export default async function JobLayout({
@@ -27,6 +29,8 @@ export default async function JobLayout({
     getJobClientContact(id),
   ])
   const canEdit = access.can('jobs', 'edit')
+  // Customer Pages are office-only (the leads permission); Crew never see the tab or the link.
+  const canSeeCustomerPage = access.can('leads', 'view')
 
   if (!job) notFound()
 
@@ -75,6 +79,7 @@ export default async function JobLayout({
             initialStatus={job.status as JobStatus}
             canEdit={canEdit}
           />
+          {canSeeCustomerPage && <CopyCustomerLinkButton jobId={job.id} />}
           {canEdit && (
             <Link
               href={`/jobs/${job.id}/edit`}
@@ -93,6 +98,8 @@ export default async function JobLayout({
         jobName={job.name}
         contact={clientContact}
       />
+
+      {canSeeCustomerPage && <JobCustomerPageTabs jobId={job.id} />}
 
       {children}
     </div>
