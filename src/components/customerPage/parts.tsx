@@ -1,63 +1,11 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Calculator, Camera, Check, ClipboardPen, Copy, FileSignature, FileText, Link2, Loader2, Mail, Megaphone, Upload, X } from 'lucide-react'
-import type { EmailDraft, Item, State, UpdatePhoto } from './types'
+import { Camera, Check, Copy, Link2, Loader2, Mail, Upload, X } from 'lucide-react'
+import type { EmailDraft, Item, UpdatePhoto } from './types'
 
 // The Customer Page's office dialogs and menus, used by the builder's middle area:
-// Add to page, the Update editor, and "Email the customer?" after every change.
-
-export function AddMenu({ state, busy, onClose, onAdd, onNewUpdate }: {
-  state: State
-  busy: string | null
-  onClose: () => void
-  onAdd: (body: Record<string, unknown>) => void
-  onNewUpdate: () => void
-}) {
-  const { proposals, contracts, change_orders } = state.addable
-  const estimates = state.addable.estimates ?? []
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Add to page (added hidden, except updates)</p>
-        <button onClick={onClose} className="text-gray-400 hover:text-gray-700" aria-label="Close"><X size={16} /></button>
-      </div>
-      <button onClick={onNewUpdate} className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2">
-        <Megaphone size={14} className="text-[#c9a84c]" /> New update (note + photos)
-      </button>
-      {proposals.map(p => (
-        <button key={p.id} disabled={busy !== null || !p.ready} onClick={() => onAdd({ action: 'add_proposal', proposal_page_id: p.id })}
-          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-2">
-          <FileText size={14} className="text-[#0f2a4a]" /> Proposal: {p.name} {!p.ready && <span className="text-xs text-gray-400">(not built yet)</span>}
-        </button>
-      ))}
-      {contracts.map(c => (
-        <button key={c.id} disabled={busy !== null} onClick={() => onAdd({ action: 'add_contract', contract_id: c.id })}
-          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-2">
-          <FileSignature size={14} className="text-[#0f2a4a]" /> Contract: {c.label} {c.status === 'signed' && <span className="text-xs text-green-600">(signed)</span>}
-        </button>
-      ))}
-      {change_orders.map(c => (
-        <button key={c.id} disabled={busy !== null} onClick={() => onAdd({ action: 'add_change_order', change_order_id: c.id })}
-          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-2">
-          <ClipboardPen size={14} className="text-[#0f2a4a]" /> Change order {c.label} {c.status === 'approved' && <span className="text-xs text-green-600">(approved)</span>}
-        </button>
-      ))}
-      {estimates.map(e => (
-        <button key={e.id} disabled={busy !== null} onClick={() => onAdd({ action: 'add_estimate', estimate_id: e.id })}
-          className="w-full text-left rounded-lg border border-gray-200 px-3 py-2 text-sm hover:bg-gray-50 disabled:opacity-50 flex items-center gap-2">
-          <Calculator size={14} className="text-[#0f2a4a]" /> Estimate: {e.label} <span className="text-xs text-gray-400">(no line prices, one total)</span>
-        </button>
-      ))}
-      {proposals.length === 0 && contracts.length === 0 && change_orders.length === 0 && estimates.length === 0 && (
-        <p className="text-xs text-gray-500">
-          Everything on this {state.has_job ? 'job' : 'lead'} is already on the page. Set up a contract in the estimate builder’s Contract panel
-          {state.has_job ? '; make change orders on the job’s Change Orders tab.' : '.'}
-        </p>
-      )}
-    </div>
-  )
-}
+// the Update editor, and "Email the customer?" after every change.
 
 interface LogPhoto { id: string; url: string | null; taken_at: string | null; created_at: string; caption: string | null }
 

@@ -157,10 +157,10 @@ function HomeTab({ view, title, greeting, hero }: { view: CustomerView; title: s
 }
 
 function ProposalTab({ view, item }: { view: CustomerView; item: string | null }) {
-  const things = [
-    ...view.proposals.map(p => ({ kind: 'proposal' as const, id: p.id, name: p.name, chosen: p.chosen, proposal: p })),
-    ...view.estimates.map(e => ({ kind: 'estimate' as const, id: e.id, name: e.title, chosen: false, estimate: e })),
-  ]
+  // In the order the office dragged them into (issue #16).
+  const things = view.proposalTab.map(x => x.kind === 'proposal'
+    ? { kind: 'proposal' as const, id: x.proposal.id, name: x.proposal.name, chosen: x.proposal.chosen, proposal: x.proposal }
+    : { kind: 'estimate' as const, id: x.estimate.id, name: x.estimate.title, chosen: false, estimate: x.estimate })
   if (!things.length) {
     return (
       <div className="flex flex-col gap-3 px-4 py-5">
@@ -299,45 +299,51 @@ export default async function CustomerPage({ params, searchParams }: {
                 <p className="text-sm leading-relaxed text-[#465462]">Your contract and any change orders will be here, ready to read and sign.</p>
               )}
 
-              {contractRow && view.contract && (
-                <section id="contract" className="scroll-mt-4 space-y-2">
-                  {contractRow.estimate?.public_token && (
-                    <p className="text-right text-sm">
-                      <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#091b37] hover:underline">
-                        See the full estimate <ExternalLink size={13} />
-                      </a>
-                    </p>
-                  )}
-                  <ContractSection
-                    token={contractRow.estimate?.public_token ?? ''}
-                    title="Construction Contract Proposal"
-                    clauses={contractClauses}
-                    payments={contractRow.payments}
-                    ownerNames={contractRow.owner_names}
-                    jdcSignerName={contractRow.jdc_signer_name}
-                    signed={contractRow.status === 'signed' && contractRow.signed_at
-                      ? { names: (contractRow.signers ?? []).map(s => s.name).join(' and '), at: contractRow.signed_at }
-                      : null}
-                    signUrl={`/api/public/customer-pages/${token}/contract`}
-                    pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
-                  />
-                </section>
-              )}
-
-              {changeOrders.length > 0 && (
-                <section className="space-y-3.5">
-                  <h2 className="pt-2 text-xl" style={headingFont}>{changeOrders.length > 1 ? 'Change orders' : 'Change order'}</h2>
-                  {changeOrders.map(({ coId, ...co }) => (
+              {/* In the order the office put them in (issue #16). */}
+              {view.documents.map((d, n) => {
+                if (d.kind === 'contract') {
+                  if (!contractRow) return null
+                  return (
+                    <section key="contract" id="contract" className="scroll-mt-4 space-y-2">
+                      {contractRow.estimate?.public_token && (
+                        <p className="text-right text-sm">
+                          <a href={`/proposals/${contractRow.estimate.public_token}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#091b37] hover:underline">
+                            See the full estimate <ExternalLink size={13} />
+                          </a>
+                        </p>
+                      )}
+                      <ContractSection
+                        token={contractRow.estimate?.public_token ?? ''}
+                        title="Construction Contract Proposal"
+                        clauses={contractClauses}
+                        payments={contractRow.payments}
+                        ownerNames={contractRow.owner_names}
+                        jdcSignerName={contractRow.jdc_signer_name}
+                        signed={contractRow.status === 'signed' && contractRow.signed_at
+                          ? { names: (contractRow.signers ?? []).map(s => s.name).join(' and '), at: contractRow.signed_at }
+                          : null}
+                        signUrl={`/api/public/customer-pages/${token}/contract`}
+                        pdfUrl={`/api/public/customer-pages/${token}/contract-pdf`}
+                      />
+                    </section>
+                  )
+                }
+                const co = changeOrders.find(c => c.coId === d.changeOrder.id)
+                if (!co) return null
+                const { coId, ...rest } = co
+                const firstCo = view.documents.findIndex(x => x.kind === 'change_order') === n
+                return (
+                  <section key={coId} className="space-y-3.5">
+                    {firstCo && <h2 className="pt-2 text-xl" style={headingFont}>{changeOrders.length > 1 ? 'Change orders' : 'Change order'}</h2>}
                     <ChangeOrderSection
-                      key={coId}
                       id={`co-${coId}`}
-                      {...co}
+                      {...rest}
                       signUrl={`/api/public/customer-pages/${token}/change-orders/${coId}`}
                       pdfUrl={`/api/public/customer-pages/${token}/change-orders/${coId}/pdf`}
                     />
-                  ))}
-                </section>
-              )}
+                  </section>
+                )
+              })}
             </div>
           )}
 

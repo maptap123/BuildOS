@@ -1,3 +1,5 @@
+import type { Addable } from '@/lib/customerPages/builderRail'
+
 // What the office sees of a Customer Page (GET /api/{leads|jobs}/[id]/customer-page, officeState()).
 
 export interface UpdatePhoto { id?: string; source: 'upload' | 'log_photo'; storage_path: string | null; log_photo_id: string | null; url: string }
@@ -23,12 +25,7 @@ export interface State {
   customer: { email: string; name: string }
   email_enabled: boolean
   items: Item[]
-  addable: {
-    proposals: { id: string; name: string; ready: boolean }[]
-    contracts: { id: string; label: string; status: string }[]
-    change_orders: { id: string; label: string; status: string }[]
-    estimates?: { id: string; label: string; status: string }[]
-  }
+  addable: Addable
   has_job: boolean
   emails: { id: string; to_address: string; subject: string; status: string; error: string | null; sent_at: string }[]
 }
