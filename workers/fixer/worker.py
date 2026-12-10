@@ -88,7 +88,9 @@ def run_gateway(job, channel):
         req = urllib.request.Request(origin + '/v1/chat/completions', json.dumps({
             'model': 'hermes-agent', 'stream': False,
             'messages': [{'role': 'user', 'content': job['prompt']}],
-        }).encode(), {'Authorization': 'Bearer ' + os.environ['HERMES_API_KEY'], 'Content-Type': 'application/json'})
+        }).encode(), {'Authorization': 'Bearer ' + os.environ['HERMES_API_KEY'], 'Content-Type': 'application/json',
+                      # The tunnel's firewall refuses Python's default User-Agent (Cloudflare 1010).
+                      'User-Agent': 'BuildOS-Fixer-Worker/1.0'})
         with urllib.request.urlopen(req, timeout=26 * 60) as response:
             body = json.load(response)
         answer = ((body.get('choices') or [{}])[0].get('message') or {}).get('content', '').strip()
