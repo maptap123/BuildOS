@@ -78,8 +78,8 @@ export const BUILDOS_GUIDE: BuildosGuide = {
     {
       id: 'customer-page',
       name: 'Customer Page',
-      what: 'The single private link a Client keeps for one Lead and the Job it becomes: Proposal options, the Contract to sign, Change Orders to sign, an "action needed" notice, and Updates (weekly posts with photos the office picks). The office decides everything on it from the Customer Page card on the Lead and Job pages: show, hide, remove, add, post Updates, email the Client the link, turn the link off. Clients never log in.',
-      pages: [],
+      what: 'The single private link a Client keeps for one Lead and the Job it becomes: Proposal options, the Contract to sign, Change Orders to sign, an "action needed" notice, and Updates (weekly posts with photos the office picks). A Job created without a Lead gets its own Customer Page. An Estimate can be shown on it by itself, not only inside a Proposal, and the Client always sees it with no line prices, only the one total. The office builds it on the Customer Page tab: on a Lead it is the tab at /leads/[id]?tab=customer-page, on a Job its own page /jobs/[id]/customer-page. On a computer the tab is the full builder (show, hide, remove, add, post Updates, email the Client the link, turn the link off); on a phone it only shows a preview of what the Client sees. Clients never log in.',
+      pages: ['/jobs/[id]/customer-page'],
       outsidePages: ['/c/[token]'],
       fixer: 'Read a Customer Page as the office sees it: its link, whether it is on, how often the Client opened it, and every item with whether it is shown and where it stands (get_customer_page). Cannot change the page, post an Update or email the Client yet.',
     },
@@ -222,6 +222,7 @@ export const BUILDOS_GUIDE: BuildosGuide = {
     },
   ],
   whatsNew: [
+    { date: '2026-12-10', text: 'Customer Page tab on every Lead and Job: build what the Client sees on a computer, preview it on a phone. Jobs without a Lead now get a Customer Page, and an Estimate can be shown by itself with no line prices.' },
     { date: '2026-12-10', text: 'Fixer can now read Leads, Customer Pages, Proposals, Contracts, Selections, Templates, Vendors, Contacts, Documents and Time Clock Shifts (list_leads, get_lead, get_customer_page, list_proposals, list_contracts, list_selections, list_templates, get_template, list_vendors, list_contacts, list_documents, list_shifts). Read only for now.' },
     { date: '2026-12-10', text: 'Fixer can read this guide of what BuildOS can do (get_buildos_guide), and can open Meetings, Chat, Templates, Owners, Vendors and every other page.' },
     { date: '2026-12-09', text: 'Meetings: record or upload a Meeting under More.' },
