@@ -24,7 +24,7 @@ from pathlib import Path
 SETTINGS = Path(__file__).parent / 'settings.json'
 DEFAULT_PROFILE = Path('/opt/data')
 LOCAL_SOURCES = frozenset({'desktop', 'tui'})
-SESSION_NAMES = ('PLATFORM', 'SOURCE', 'CHAT_ID', 'CHAT_TYPE', 'USER_ID', 'SCOPE_ID', 'KEY')
+SESSION_NAMES = ('PLATFORM', 'SOURCE', 'CHAT_ID', 'CHAT_TYPE', 'USER_ID', 'SCOPE_ID', 'KEY', 'PROFILE')
 ARGUMENTS = {'query', 'chat_id', 'since', 'until', 'around', 'before', 'limit'}
 
 SCHEMA = {
@@ -80,6 +80,13 @@ def authorize(values, settings):
     # The Hermes desktop app: no messaging platform bound at all.
     if values['PLATFORM'] == '' and values['SOURCE'] in LOCAL_SOURCES and not values['SCOPE_ID']:
         return values['SOURCE']
+    # The Hermes desktop app since the Dec 2026 gateway: its turns run on the gateway's own
+    # LOCAL platform (gateway/session_local.py), which only the authenticated gateway assigns;
+    # Discord, SMS, api_server (BuildOS) and webhooks each bind their own platform. Main profile
+    # only: a served secondary profile's local sessions carry its name in PROFILE.
+    if (values['PLATFORM'] == 'local' and values['SOURCE'] == '' and values['PROFILE'] == ''
+            and values['CHAT_TYPE'] == 'dm' and not values['SCOPE_ID']):
+        return 'desktop'
     raise Denied()
 
 
